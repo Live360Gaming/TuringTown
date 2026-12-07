@@ -15,6 +15,24 @@ The server runs the night (`Services/Games/GameNight`, one per room, started by 
 them one after another and keeps the score. `GameCatalog` joins the modules with their `game.json` (title, planner blurb,
 `enabled`), so neither the night nor the coordinator names a game.
 
+## Picking the games
+
+In the TV lobby the host chooses what tonight is (`RoomSettings.Games`, sent with `PUT /api/room/<code>/settings`
+as `games`; phones only see it):
+
+| Pick | What the night does |
+|---|---|
+| **AI picks** (no games, the default) | every enabled game, in the order the AI team plans (Planning) |
+| **A custom order** (several games) | those games in that order: no Planning, but the Scoreboard between games and the Finale |
+| **One game** | just that game: no Planning or Scoreboard. `finalReveal` (on by default) adds the Finale after it, so the room learns who the AI was even in a game that never reveals it |
+
+The room's player limits follow the pick. Each game's `game.json` says how many humans it allows (`players`), and the
+room allows only what every picked game does (every enabled game when the AI picks), within the server's
+`Game:MinPlayers` / `Game:MaxPlayers`. The snapshot's `minPlayers` / `serverMaxPlayers` are those limits, and
+`availableGames` lists what the host can pick. A pick is refused if more players have joined than a game allows, or if
+its games' limits do not overlap. A room at its maximum follows a new maximum; otherwise the host's limit is kept within
+the new range. The bots seated are the same whatever the pick (`GameCatalog.BotCountFor`).
+
 ## Stages
 
 ```

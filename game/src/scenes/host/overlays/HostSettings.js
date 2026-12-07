@@ -125,10 +125,9 @@ export class HostSettings extends Scene {
 
     /** The server is authoritative: render whatever it returns, show its error otherwise. */
     async updateSettings(change) {
-        const {network, roomCode} = this.host;
         try {
             // Applying on the Host emits 'state', which re-renders this panel.
-            this.host.applyState(await network.put(`/api/room/${encodeURIComponent(roomCode)}/settings`, change));
+            await this.host.updateSettings(change);
             this.showMessage('');
         } catch (err) {
             this.showMessage(err.message);

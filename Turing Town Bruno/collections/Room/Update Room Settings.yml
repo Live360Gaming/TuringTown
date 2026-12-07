@@ -14,7 +14,9 @@ http:
     data: |-
       {
         "MaxPlayers": 4,
-        "FamilyFriendly": true
+        "FamilyFriendly": true,
+        "Games": ["shout-out"],
+        "FinalReveal": true
       }
   auth: inherit
 

@@ -7,6 +7,7 @@ import {COLORS, fontPx, HEX, readableOn} from "../../core/theme.js";
 import {hubErrorMessage} from "../../core/gameHub.js";
 import {createAvatar} from "../../core/characters.js";
 import {CHARACTER_KEYS} from "../../constants.js";
+import {lineupLine} from "../../core/lineup.js";
 import {clearCredentials, GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
 
 // Waiting screen: the player has joined and sees the alias and character the server gave them until the host
@@ -120,6 +121,8 @@ export class PlayerLobby extends Scene {
     applyRoom(room) {
         if (!room || this.closed) return;
         this.minPlayers = room.minPlayers ?? 1;
+        // What the host picked to play (the AI's order, the host's order or one game), shown under the status line.
+        this.lineup = lineupLine(room);
         this.updateReady();
     }
 
@@ -141,7 +144,7 @@ export class PlayerLobby extends Scene {
         if (!enough) text = `Waiting for more players (${roster.length}/${this.minPlayers})...`;
         else if (all) text = you.leader ? 'Everyone is ready. Start when you like!' : 'Everyone is ready. Waiting for the host to start...';
         else text = `Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'} to get ready...`;
-        this.statusText.setText(this.session.gameError || text);
+        this.statusText.setText(this.session.gameError || (this.lineup ? `${text}\n${this.lineup}` : text));
     }
 
     showGameError(message) {
@@ -302,7 +305,7 @@ export class PlayerLobby extends Scene {
         const statusY = pickerBottom + 36 * s;
         this.statusText.setPosition(cx, statusY)
             .setFontSize(fontPx(28, s, 16)).setWordWrapWidth(panelW - 60 * s);
-        const readyY = Math.max(cy + 215 * v, statusY + 74 * s);
+        const readyY = Math.max(cy + 215 * v, statusY + 96 * s);
         this.readyBtn.setPosition(cx, readyY).setScale(Math.max(s, 0.6));
         this.startBtn.setPosition(cx, readyY + 70 * v).setScale(Math.max(s, 0.6));
         this.quitBtn.setPosition(cx, cy + panelH / 2 - 60 * s).setScale(Math.max(s, 0.6));

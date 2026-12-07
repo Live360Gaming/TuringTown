@@ -8,6 +8,12 @@ namespace TuringTown.Services.Games;
 public sealed record NightGameEntry(PlannableGame Info, Func<IGameEngine> Create);
 
 /// <summary>
+/// The games the host picked, in order (see <see cref="RoomSettings.Games"/>). The night then skips Planning. After a
+/// single game, the Finale is played only when <paramref name="FinalReveal"/> is on.
+/// </summary>
+public sealed record NightLineup(IReadOnlyList<NightGameEntry> Order, bool FinalReveal);
+
+/// <summary>
 /// Runs one game night for a room: the AI team plans the order (Planning), each game is played in turn with a
 /// Scoreboard between them, and the Finale shows whether the humans or the AI scored more. Then the room goes back to
 /// the lobby and the bots leave. The same seats play every game. See docs/game-night.md.
@@ -26,6 +32,7 @@ public sealed class GameNight : IDisposable
     private readonly ILogger _logger;
     private readonly Action<GameNight>? _onFinished;
     private readonly NightContext _context;
+    private readonly NightLineup? _lineup;
     private readonly CancellationTokenSource _cts = new();
 
     // Everything below is guarded by _gate.
@@ -48,7 +55,8 @@ public sealed class GameNight : IDisposable
         GameNightOptions options,
         ILogger logger,
         Action<GameNight>? onFinished = null,
-        NightContext? context = null)
+        NightContext? context = null,
+        NightLineup? lineup = null)
     {
         _room = room;
         _catalog = catalog;
@@ -59,6 +67,7 @@ public sealed class GameNight : IDisposable
         _logger = logger;
         _onFinished = onFinished;
         _context = context ?? new NightContext();
+        _lineup = lineup is { Order.Count: > 0 } ? lineup : null;
     }
 
     /// <summary>What the AI team knows about the night so far (shared by every bot).</summary>
@@ -118,7 +127,7 @@ public sealed class GameNight : IDisposable
         {
             await _broadcaster.RosterChanged(_room);
 
-            IReadOnlyList<NightGameEntry> order = await PlanAsync();
+            IReadOnlyList<NightGameEntry> order = _lineup is { } picked ? UseLineup(picked) : await PlanAsync();
             List<NightGame> played = [];
 
             for (int i = 0; i < order.Count; i++)
@@ -131,7 +140,8 @@ public sealed class GameNight : IDisposable
                     await ScoreboardAsync(played, ToNightGame(order[i + 1]));
             }
 
-            await FinaleAsync();
+            // A single game the host picked ends without the Finale when the host turned the final reveal off.
+            if (_lineup is not { Order.Count: 1, FinalReveal: false }) await FinaleAsync();
         }
         catch (OperationCanceledException)
         {
@@ -186,6 +196,14 @@ public sealed class GameNight : IDisposable
         await EnterStageAsync(Stage.Planning, reveal, new PlanningData(order.Select(ToNightGame).ToArray(), line));
         await _clock.WaitAsync(reveal);
         return order;
+    }
+
+    /// <summary>The host picked the games: no Planning stage, but the AI team still learns the order.</summary>
+    private IReadOnlyList<NightGameEntry> UseLineup(NightLineup lineup)
+    {
+        _context.SetPlan(lineup.Order.Select(e => e.Info.Title).ToArray());
+        _context.SetScore(Standings(), null);
+        return lineup.Order;
     }
 
     /// <summary>The planner's line is shown on every screen, so it is kept short and single-line.</summary>

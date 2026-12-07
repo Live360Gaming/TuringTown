@@ -60,8 +60,9 @@ served under a sub-path).
   Planning (the AI team picks the order of the games) → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on
   points, on the same seats (`GameCatalog.BotCountFor`). Each game is an `IGameModule` (registered with `AddGames` in
   `Program.cs`, titled and described for the planner by its `game.json`) that makes an `IGameEngine`, which returns a
-  `GameOutcome` and never resets the room; the night keeps the score and hides the team totals until every bot is unmasked. Details in
-  [docs/game-night.md](docs/game-night.md).
+  `GameOutcome` and never resets the room. The host can replace the AI's order with its own, or play one game
+  (`RoomSettings.Games` and `FinalReveal`), and the room's player limits follow the games picked. The night keeps the
+  score and hides the team totals until every bot is unmasked. Details in [docs/game-night.md](docs/game-night.md).
 - **The games.** Turing Town (a social-deduction game: AI bots hide among humans, then chat and vote) is run by
   `Services/Games/TuringTownEngine`. It walks the stages
   Tutorial → Onboarding → RapidFire → Voting → HotTopic → Discussion (hot seat) → Discussion → Voting → Reveal →

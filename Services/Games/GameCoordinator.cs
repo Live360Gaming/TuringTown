@@ -36,12 +36,23 @@ public sealed class GameCoordinator(
         // Every enabled game a night can play (see GameCatalog), each making a fresh engine on the night's agents.
         IReadOnlyList<NightGameEntry> games = catalog.EntriesFor(new GameContext(room, set, context));
         GameNight gameNight = new(room, games, set.Planner ?? planner, broadcaster, time, night.Value.Clone(),
-            loggerFactory.CreateLogger<GameNight>(), finished => Finished(room, finished), context);
+            loggerFactory.CreateLogger<GameNight>(), finished => Finished(room, finished), context, LineupFor(room, games));
 
         if (set.Lease is not null) _leases[gameNight] = set.Lease;
         _nights[room.Code] = gameNight;
         gameNight.Start();
         return RoomStartError.None;
+    }
+
+    /// <summary>The games the host picked, in order, or null when the AI picks the order (see <see cref="RoomSettings.Games"/>).</summary>
+    private static NightLineup? LineupFor(Room room, IReadOnlyList<NightGameEntry> games)
+    {
+        RoomSettings settings = room.GetSnapshot().Settings;
+        NightGameEntry[] order = settings.Games
+            .Select(id => games.FirstOrDefault(g => g.Info.GameId == id))
+            .OfType<NightGameEntry>()
+            .ToArray();
+        return order.Length > 0 ? new NightLineup(order, settings.FinalReveal) : null;
     }
 
     public bool TryGetNight(Room room, out GameNight? gameNight) => _nights.TryGetValue(room.Code, out gameNight);

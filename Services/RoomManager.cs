@@ -1,22 +1,25 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services;
 
 /// <summary>
-/// Manages the currently running rooms.
+/// Manages the currently running rooms. Each room offers the enabled games, so its player limits follow the ones the
+/// host picks.
 /// </summary>
-public class RoomManager(IOptions<GameOptions> options)
+public class RoomManager(IOptions<GameOptions> options, GameCatalog games)
 {
     private readonly ConcurrentDictionary<RoomCode, Room> _rooms = new();
+    private readonly IReadOnlyList<LobbyGame> _lobbyGames = games.LobbyGames();
 
     /// <summary>
     /// Creates a new room with the given code, or returns the existing one.
     /// </summary>
     /// <param name="roomCode"></param>
     /// <returns></returns>
-    public Room GetOrCreateRoom(RoomCode roomCode) => _rooms.GetOrAdd(roomCode, rc => new Room(rc, options.Value));
+    public Room GetOrCreateRoom(RoomCode roomCode) => _rooms.GetOrAdd(roomCode, rc => new Room(rc, options.Value, _lobbyGames));
 
     /// <summary>
     /// Looks up an existing room without creating it.

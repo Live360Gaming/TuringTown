@@ -11,6 +11,7 @@ import {COLORS, HEX, prefersReducedMotion, textStyle} from "../../core/theme.js"
 import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
 import {LOBBY_TRACK, loadStageMusic, playTrack} from "../../minigames/turing-town/music.js";
 import {getMusic} from "../../core/music.js";
+import {lineupLine} from "../../core/lineup.js";
 
 // Overlay scenes launched on top of the lobby (see scenes/host/overlays).
 const OVERLAYS = ['HostSettings', 'QuitConfirm'];
@@ -24,6 +25,13 @@ const SETTINGS_W = 160;
 const START_W = 250;
 const SETTINGS_X = MARQUEE_RIGHT - 28 - SETTINGS_W / 2;
 const START_X = SETTINGS_X - SETTINGS_W / 2 - 16 - START_W / 2;
+
+// The games panel under the marquee: a row of chips (AI picks, then one per game) and, for a single game, the final reveal.
+const GAMES_LABEL_Y = 196;
+const GAMES_ROW_Y = 244;
+const REVEAL_ROW_Y = 304;
+const CHIP_W = 230;
+const CHIP_GAP = 16;
 
 // The host's lobby. It creates the room once, then keeps the GameSession for the whole visit: when a game ends the
 // director brings the host back here and the same room is reused (see core/director.js).
@@ -43,6 +51,7 @@ export class Host extends Scene {
         this.setInputEnabled(true);
 
         this.closed = false;
+        this.savingGames = false;
         this.startPulse = null;
         this.starting = false;
         this.rosterItems = [];
@@ -69,9 +78,13 @@ export class Host extends Scene {
         this.statusText = this.add.text(HOST_CENTER_X, MARQUEE_Y + MARQUEE_H + 14, '',
             textStyle('bodyOnArt', {fontSize: '20px', color: COLORS.pink})).setOrigin(0.5);
         createTextButton(this, SETTINGS_X, MARQUEE_Y + MARQUEE_H / 2, 'Settings', () => this.openOverlay('HostSettings'), {width: SETTINGS_W, height: 60, fontSize: '24px'});
-        // What tonight is: the AI picks the games, and the side with more points at the end wins.
-        this.add.text(HOST_CENTER_X, MARQUEE_Y + MARQUEE_H + 50, "GAME NIGHT: HUMANS VS AI. The AI picks tonight's games.",
+        // What tonight is: the games (the AI's pick or the host's), and the side with more points at the end wins.
+        this.lineupText = this.add.text(HOST_CENTER_X, MARQUEE_Y + MARQUEE_H + 50, '',
             textStyle('bodyOnArt', {fontSize: '22px', color: COLORS.cyan})).setOrigin(0.5);
+        this.add.text(HOST_CENTER_X, GAMES_LABEL_Y, 'GAMES: tap them in the order to play, or let the AI pick',
+            textStyle('meta', {fontSize: '16px'})).setOrigin(0.5);
+        this.gameChips = [];
+        this.drawGames();
 
         // Initialize the network manager
         this.network = new NetworkManager({baseUrl: window.location.origin});
@@ -324,11 +337,71 @@ export class Host extends Scene {
         leaveToMenu(this);
     }
 
+    /**
+     * The games panel: "AI picks" and one chip per game the room offers. Tapping a game adds it to the order (its
+     * number shows on the chip) or takes it out; "AI picks" clears the order. With exactly one game picked, a toggle
+     * chooses whether the final reveal (every role, Humans vs AI) follows it. The server decides; this only redraws.
+     */
+    drawGames() {
+        this.gameChips.forEach(chip => chip.destroy());
+        this.gameChips = [];
+        const {availableGames = [], settings = {}, phase} = this.state;
+        const picked = settings.games ?? [];
+        this.lineupText.setText(`GAME NIGHT: HUMANS VS AI. ${lineupLine(this.state)}`);
+
+        const chips = [{id: null, title: 'AI picks'}, ...availableGames];
+        const rowW = chips.length * CHIP_W + (chips.length - 1) * CHIP_GAP;
+        chips.forEach((game, i) => {
+            const order = game.id === null ? -1 : picked.indexOf(game.id);
+            const on = game.id === null ? picked.length === 0 : order >= 0;
+            const label = order >= 0 ? `${order + 1}. ${game.title}` : game.title;
+            const x = HOST_CENTER_X - rowW / 2 + CHIP_W / 2 + i * (CHIP_W + CHIP_GAP);
+            const chip = createTextButton(this, x, GAMES_ROW_Y, label, () => this.pickGame(game.id),
+                {width: CHIP_W, height: 52, fontSize: '22px', variant: on ? 'secondary' : 'ghost'});
+            chip.setEnabled(phase === 'Lobby');
+            this.gameChips.push(chip);
+        });
+
+        if (picked.length === 1) {
+            const reveal = createTextButton(this, HOST_CENTER_X, REVEAL_ROW_Y,
+                `Final reveal: ${settings.finalReveal ? 'ON' : 'OFF'}`, () => this.saveGames({finalReveal: !settings.finalReveal}),
+                {width: 300, height: 48, fontSize: '20px', variant: settings.finalReveal ? 'secondary' : 'ghost'});
+            reveal.setEnabled(phase === 'Lobby');
+            this.gameChips.push(reveal);
+        }
+    }
+
+    /** "AI picks" (id null) clears the order; a game is added to the end of the order, or taken out if it is in it. */
+    pickGame(id) {
+        const picked = this.state.settings?.games ?? [];
+        const games = id === null ? [] : picked.includes(id) ? picked.filter(g => g !== id) : [...picked, id];
+        this.saveGames({games});
+    }
+
+    async saveGames(change) {
+        if (this.savingGames) return;
+        this.savingGames = true;
+        try {
+            await this.updateSettings(change);
+            this.statusText.setText('');
+        } catch (err) {
+            if (!this.closed) this.statusText.setText(err.message);
+        } finally {
+            this.savingGames = false;
+        }
+    }
+
+    /** Sends a settings change (host only). The server's answer is applied; its refusal is thrown as an Error. */
+    async updateSettings(change) {
+        this.applyState(await this.network.put(`/api/room/${encodeURIComponent(this.roomCode)}/settings`, change));
+    }
+
     /** Stores the latest server state and tells any open overlay (e.g. HostSettings) about it. */
     applyState(state) {
         const seatsChanged = this.state?.settings?.maxPlayers !== state.settings?.maxPlayers;
         this.state = state;
         this.updateLobbyStatus();
+        if (this.gameChips) this.drawGames();
         // The lineup shows one seat per allowed player, so it is redrawn when the host changes the limit.
         if (seatsChanged && this.session) this.drawRoster(this.session.roster);
         this.events.emit('state', state);

@@ -9,7 +9,14 @@ namespace TuringTown.Services.Games;
 /// <param name="Name">The title the screens and the planner use.</param>
 /// <param name="Planner">What the AI planner is told about the game (its rules and how it scores), or null.</param>
 /// <param name="Enabled">The <c>"enabled"</c> flag (true when missing): whether a night may play the game.</param>
-public sealed record GameDefinition(string Id, string Name, string? Planner, bool Enabled);
+public sealed record GameDefinition(string Id, string Name, string? Planner, bool Enabled)
+{
+    /// <summary>The fewest humans the game can be played with (<c>"players": {"min"}</c>), or null for no limit of its own.</summary>
+    public int? MinPlayers { get; init; }
+
+    /// <summary>The most humans the game can be played with (<c>"players": {"max"}</c>), or null for no limit of its own.</summary>
+    public int? MaxPlayers { get; init; }
+}
 
 /// <summary>
 /// The games' definitions, <c>game/src/minigames/&lt;id&gt;/data/game.json</c>, embedded in the server. A definition's
@@ -48,7 +55,10 @@ public sealed class GameDefinitions
             string name = root.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? id : id;
             string? planner = root.TryGetProperty("planner", out JsonElement p) ? p.GetString() : null;
             bool enabled = !root.TryGetProperty("enabled", out JsonElement flag) || flag.GetBoolean();
-            yield return new GameDefinition(id, name, planner, enabled);
+            JsonElement players = root.TryGetProperty("players", out JsonElement pl) ? pl : default;
+            int? Limit(string key) =>
+                players.ValueKind == JsonValueKind.Object && players.TryGetProperty(key, out JsonElement v) ? v.GetInt32() : null;
+            yield return new GameDefinition(id, name, planner, enabled) { MinPlayers = Limit("min"), MaxPlayers = Limit("max") };
         }
     }
 }

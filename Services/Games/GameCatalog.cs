@@ -1,3 +1,4 @@
+using TuringTown.Models;
 using TuringTown.Services.Ai;
 
 namespace TuringTown.Services.Games;
@@ -50,6 +51,13 @@ public sealed class GameCatalog
         GameDefinition definition = _definitions.Find(module.GameId)!;
         return new PlannableGame(module.GameId, definition.Name, definition.Planner!);
     }
+
+    /// <summary>The games the host can pick in the lobby (the enabled ones), with the humans each allows (its game.json).</summary>
+    public IReadOnlyList<LobbyGame> LobbyGames() =>
+        _modules.Where(m => _definitions.IsEnabled(m.GameId))
+            .Select(m => _definitions.Find(m.GameId)!)
+            .Select(d => new LobbyGame(d.Id, d.Name, d.MinPlayers ?? 1, d.MaxPlayers ?? int.MaxValue))
+            .ToArray();
 
     /// <summary>The games a night may play (the enabled ones), each making a fresh engine on the night's context.</summary>
     public IReadOnlyList<NightGameEntry> EntriesFor(GameContext context) =>

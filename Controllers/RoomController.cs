@@ -111,10 +111,12 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
         return Ok(room.GetSnapshot());
     }
 
-    public readonly record struct UpdateSettingsReq(int? MaxPlayers, bool? FamilyFriendly);
+    /// <param name="Games">The games to play, in order (empty: the AI picks); null leaves them as they are.</param>
+    /// <param name="FinalReveal">For a single game: whether the night's Finale follows it.</param>
+    public readonly record struct UpdateSettingsReq(int? MaxPlayers, bool? FamilyFriendly, string[]? Games = null, bool? FinalReveal = null);
 
     /// <summary>
-    /// Changes session settings. Host only (X-Host-Token header), lobby only.
+    /// Changes session settings, including which games to play. Host only (X-Host-Token header), lobby only.
     /// </summary>
     [HttpPut("{code}/settings")]
     public async Task<IActionResult> UpdateSettings(string code, [FromBody] UpdateSettingsReq req)
@@ -128,13 +130,16 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
         if (!room.IsHost(Request.Headers[HostTokenHeader].FirstOrDefault()))
             return StatusCode(StatusCodes.Status403Forbidden, new {Error = "Only the host can change settings."});
 
-        string? error = room.TryUpdateSettings(req.MaxPlayers, req.FamilyFriendly) switch
+        string? error = room.TryUpdateSettings(req.MaxPlayers, req.FamilyFriendly, req.Games, req.FinalReveal) switch
         {
             RoomSettingsError.None => null,
             RoomSettingsError.NotInLobby => "Settings are locked once the game has started.",
             RoomSettingsError.BelowMinimum => "That is below the minimum number of players.",
-            RoomSettingsError.AboveServerMaximum => "That is above the maximum allowed for this server.",
+            RoomSettingsError.AboveServerMaximum => "That is above the most players this room's games allow.",
             RoomSettingsError.BelowPlayerCount => "The limit cannot be lower than the number of players already in the room.",
+            RoomSettingsError.UnknownGame => "Pick each game once, from the games shown.",
+            RoomSettingsError.GamesDoNotFit => "Those games cannot be played with the same number of players.",
+            RoomSettingsError.TooManyPlayersForGames => "Too many players have joined for that game.",
             _ => "Invalid settings."
         };
 

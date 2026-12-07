@@ -70,7 +70,9 @@ public class GameNightTests
         public List<GameState> States { get; } = [];
         public Dictionary<string, FakeEngine> Engines { get; } = [];
 
-        public NightHarness(int humans, IGameNightPlanner planner, Func<Room, GameOutcome> a, Func<Room, GameOutcome> b)
+        /// <param name="lineup">The games the host picked, by id (null: the planner picks the order).</param>
+        public NightHarness(int humans, IGameNightPlanner planner, Func<Room, GameOutcome> a, Func<Room, GameOutcome> b,
+            string[]? lineup = null, bool finalReveal = true)
         {
             Room = new Room(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
             for (int i = 0; i < humans; i++)
@@ -89,7 +91,9 @@ public class GameNightTests
             });
 
             GameNightOptions options = new() { PlanningMaxSeconds = 5, PlanRevealSeconds = 1, ScoreboardSeconds = 30, FinaleSeconds = 30, TuringTownWinPoints = 1000 };
-            Night = new GameNight(Room, [Entry("a", a), Entry("b", b)], planner, this, Time, options, NullLogger.Instance);
+            NightGameEntry[] all = [Entry("a", a), Entry("b", b)];
+            NightLineup? picked = lineup is null ? null : new NightLineup(lineup.Select(id => all.Single(e => e.Info.GameId == id)).ToArray(), finalReveal);
+            Night = new GameNight(Room, all, planner, this, Time, options, NullLogger.Instance, lineup: picked);
             Night.Start();
         }
 
@@ -336,5 +340,41 @@ public class GameNightTests
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(Stage.Lobby, h.Room.State.Stage);
         Assert.False(h.Engines.ContainsKey("b"));
+    }
+
+    [Fact]
+    public async Task A_host_picked_order_skips_planning_but_keeps_the_scoreboard_and_finale()
+    {
+        bool asked = false;
+        NightHarness h = new(3, new FixedPlanner(() => { asked = true; return new GameNightPlan(["a", "b"], "AI"); }), NoPoints, NoPoints,
+            lineup: ["b", "a"]);
+
+        await h.PlayThroughAsync("b", "a");
+        Assert.False(asked);
+        Assert.DoesNotContain(h.States, s => s.Stage == Stage.Planning);
+        Assert.Equal("a", h.Last<ScoreboardData>(Stage.Scoreboard).Next?.GameId);
+        Assert.Equal(["B", "A"], h.Night.Context.Snapshot().Games);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_single_game_ends_with_the_finale_only_when_the_final_reveal_is_on(bool finalReveal)
+    {
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints, lineup: ["b"], finalReveal: finalReveal);
+
+        await h.AtAsync("b", Stage.Results);
+        h.Continue();
+        if (finalReveal)
+        {
+            await h.AtAsync(GameIds.Night, Stage.Finale);
+            h.Continue();
+        }
+        await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(Stage.Lobby, h.Room.State.Stage);
+        Assert.False(h.Engines.ContainsKey("a"));
+        Assert.DoesNotContain(h.States, s => s.Stage is Stage.Planning or Stage.Scoreboard);
+        Assert.Equal(finalReveal, h.States.Any(s => s.Stage == Stage.Finale));
     }
 }
