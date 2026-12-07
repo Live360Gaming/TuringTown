@@ -327,16 +327,23 @@ public class StorageSafetyAndWiringTests
             b.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings)));
 
     [Fact]
-    public void The_game_data_turns_witty_bits_off_for_now()
+    public void The_game_data_enables_every_game()
     {
         // The "enabled" flag in each minigame's data/game.json, embedded in the server.
         GameDefinitions data = GameDefinitions.FromEmbeddedData();
         Assert.True(data.IsEnabled(GameIds.TuringTown));
-        Assert.False(data.IsEnabled(GameIds.WittyBits));
-        Assert.True(GameDefinitions.AllEnabled().IsEnabled(GameIds.WittyBits));
+        Assert.True(data.IsEnabled(GameIds.WittyBits));
+        Assert.True(data.IsEnabled(GameIds.ShoutOut));
+
+        // A game switched off in its data is left out, unless a test turns every game on.
+        GameDefinition switchedOff = new(GameIds.WittyBits, "Witty Bits", "a game", Enabled: false);
+        GameDefinitions off = new([switchedOff]);
+        Assert.False(off.IsEnabled(GameIds.WittyBits));
+        Assert.True(off.IsEnabled(GameIds.ShoutOut));
+        Assert.True(new GameDefinitions([switchedOff], forceEnabled: true).IsEnabled(GameIds.WittyBits));
 
         using WebApplicationFactory<Program> app = App(new());
-        Assert.False(app.Services.GetRequiredService<GameDefinitions>().IsEnabled(GameIds.WittyBits));
+        Assert.True(app.Services.GetRequiredService<GameDefinitions>().IsEnabled(GameIds.WittyBits));
     }
 
     [Fact]

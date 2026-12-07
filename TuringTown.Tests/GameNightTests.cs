@@ -79,7 +79,7 @@ public class GameNightTests
                 Room.SetConnected(p!.Id, $"conn-{i}");
                 Room.TrySetReady(p.Id, true);
             }
-            Assert.Equal(RoomStartError.None, Room.TryStart(GameNight.BotCountFor));
+            Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
             NightGameEntry Entry(string id, Func<Room, GameOutcome> outcome) => new(new PlannableGame(id, id.ToUpperInvariant(), "a game"), () =>
             {
@@ -154,7 +154,7 @@ public class GameNightTests
     [InlineData(6, 2)]
     public void A_night_seats_enough_bots_for_turing_town_and_at_least_four_players(int humans, int bots)
     {
-        Assert.Equal(bots, GameNight.BotCountFor(humans));
+        Assert.Equal(bots, TestSeats.BotCountFor(humans));
     }
 
     [Theory]
@@ -164,13 +164,13 @@ public class GameNightTests
     [InlineData(8, 10)]
     public void A_full_room_needs_a_face_per_seat(int maxHumans, int seats)
     {
-        Assert.Equal(seats, GameNight.SeatsFor(maxHumans));
+        Assert.Equal(seats, TestSeats.SeatsFor(maxHumans));
     }
 
     [Fact]
     public async Task The_server_refuses_a_player_limit_the_character_art_cannot_seat()
     {
-        int tooMany = Enumerable.Range(1, 50).First(h => GameNight.SeatsFor(h) > Characters.All.Length);
+        int tooMany = Enumerable.Range(1, 50).First(h => TestSeats.SeatsFor(h) > Characters.All.Length);
         await using var factory = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>().WithWebHostBuilder(b =>
             b.UseSetting("Game:MaxPlayers", tooMany.ToString()));
         Assert.ThrowsAny<Exception>(() => factory.CreateClient());

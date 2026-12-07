@@ -7,12 +7,13 @@ points wins the night. There are three games, [Turing Town](game-flow.md), [Witt
 plays every **enabled** one and the AI only chooses the order.
 
 **Turning a game off.** Each game's `game/src/minigames/<id>/data/game.json` has an `"enabled"` flag (true when missing).
-The server embeds these files (`GameDefinitions`) and leaves a disabled game out of the night. **Witty Bits is disabled for
-now**, so a night is Turing Town and Shout Out in the order the AI picks. Set the flag to `true` to bring it back; a rebuild is
-needed, since the files are compiled into the server.
+The server embeds these files (`GameDefinitions`) and leaves a disabled game out of the night. All three games are enabled.
+Changing a flag needs a rebuild, since the files are compiled into the server.
 
 The server runs the night (`Services/Games/GameNight`, one per room, started by `GameCoordinator`). Each game is an
-`IGameEngine`; the night plays them one after another and keeps the score.
+`IGameModule` registered in `Program.cs` (`AddGames`), which makes a fresh `IGameEngine` for each night; the night plays
+them one after another and keeps the score. `GameCatalog` joins the modules with their `game.json` (title, planner blurb,
+`enabled`), so neither the night nor the coordinator names a game.
 
 ## Stages
 
@@ -35,8 +36,10 @@ back to the lobby. The bots leave only then.
 
 ## Seats
 
-`GameNight.BotCountFor`: enough bots for Turing Town (1 for up to 4 humans, 2 for more) **and** at least four players in
-all, which Witty Bits needs. So 2 humans get 2 bots, 3 or 4 get 1, and 5 or more get 2. The same seats (alias and
+`GameCatalog.BotCountFor`: enough bots for every registered game, each saying what it needs in its module's `SeatRules`
+(the fewest seats, and the fewest bots for a number of humans). Turing Town needs 1 bot for up to 4 humans and 2 for more;
+Witty Bits needs at least four players in all; Shout Out plays with anyone. So 2 humans get 2 bots, 3 or 4 get 1, and 5 or
+more get 2. A game switched off in its `game.json` still counts, so the seats never depend on the data. The same seats (alias and
 character) play every game of the night, and everyone is back in play at the start of each game (`Room.ReviveAll`).
 
 ## Score
@@ -100,8 +103,13 @@ The optional `GameNight` section (`GameNightOptions`):
 1. Write an `IGameEngine` (see `WittyBitsEngine` for a small one; `GameStages` and `GameClock` do the stage and pause
    plumbing). Its `PlayAsync` ends when its Results stage is over and returns a `GameOutcome`: a `Winner` for a team game,
    or `SeatPoints` for a points game. It never resets the room.
-2. Give it a `data/game.json` with `"id"` and `"enabled"`. Add a `GameIds` constant, any new `Stage` values and data records (no role in any of them), and a `NightGameEntry` in
-   `GameCoordinator.Catalog` with a description the planner can read.
-3. Add `minigames/<id>/` on the client: `index.js` with the scenes (`<GameId>Host<Stage>`, `<GameId>Player<Stage>`),
+2. Write its `IGameModule` (see `ShoutOutModule`): its id, its `SeatRules`, and `Create(GameContext)`, which makes the
+   engine from the night's room, agents and `NightContext` (pass that to its bots). Register it with its options section
+   in `Program.cs`: `games.Add<MyGameModule, MyGameOptions>(MyGameOptions.SectionName)`.
+3. Give it a `data/game.json` with `"id"`, `"name"`, `"planner"` (what the AI planner is told: the rules and how it
+   scores) and `"enabled"`. The app does not start if a registered game has no name or planner blurb. Add a `GameIds`
+   constant, any new `Stage` values and data records (no role in any of them).
+4. Add `minigames/<id>/` on the client: `index.js` with the scenes (`<GameId>Host<Stage>`, `<GameId>Player<Stage>`),
    `music.js` (`trackFor`, registered in `minigames/stageMusic.js`) and `data/`. Spread the scenes in `main.js`.
-4. If the game needs more seats, raise `GameNight.BotCountFor`. Pass the `NightContext` to its bots.
+5. Run the tests: `GameModuleContractTests` plays every registered game on the app's own settings (to the end with
+   nobody acting and a player dropping, paused, cancelled) and checks no role field is ever broadcast.

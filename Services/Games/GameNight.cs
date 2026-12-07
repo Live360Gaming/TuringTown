@@ -64,16 +64,6 @@ public sealed class GameNight : IDisposable
     /// <summary>What the AI team knows about the night so far (shared by every bot).</summary>
     public NightContext Context => _context;
 
-    /// <summary>
-    /// The seats for a night: enough bots for Turing Town (1 for up to 4 humans, 2 for more), and enough for at least
-    /// four players, which Witty Bits needs. So 2 humans get 2 bots, 3 or 4 get 1, and 5 or more get 2.
-    /// </summary>
-    public static int BotCountFor(int humans) => Math.Max(TuringTownEngine.BotCountFor(humans), Math.Max(0, 4 - humans));
-
-    /// <summary>The most seats (humans plus bots) a room of up to <paramref name="maxHumans"/> humans can fill.</summary>
-    public static int SeatsFor(int maxHumans) =>
-        Enumerable.Range(1, Math.Max(1, maxHumans)).Max(humans => humans + BotCountFor(humans));
-
     /// <summary>Completes when the night has ended and the room is back in the lobby.</summary>
     public Task Completion => _loop ?? Task.CompletedTask;
 

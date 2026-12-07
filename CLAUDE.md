@@ -58,8 +58,9 @@ served under a sub-path).
   server pushes again as `RoomChanged` on every roster or settings change (nothing polls `GET /api/room/<code>`).
 - **The game night.** `StartGame` starts a `Services/Games/GameNight` (one per room, started by `GameCoordinator`):
   Planning (the AI team picks the order of the games) → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on
-  points, on the same seats (`GameNight.BotCountFor`). Each game is an `IGameEngine` that returns a `GameOutcome` and never
-  resets the room; the night keeps the score and hides the team totals until every bot is unmasked. Details in
+  points, on the same seats (`GameCatalog.BotCountFor`). Each game is an `IGameModule` (registered with `AddGames` in
+  `Program.cs`, titled and described for the planner by its `game.json`) that makes an `IGameEngine`, which returns a
+  `GameOutcome` and never resets the room; the night keeps the score and hides the team totals until every bot is unmasked. Details in
   [docs/game-night.md](docs/game-night.md).
 - **The games.** Turing Town (a social-deduction game: AI bots hide among humans, then chat and vote) is run by
   `Services/Games/TuringTownEngine`. It walks the stages

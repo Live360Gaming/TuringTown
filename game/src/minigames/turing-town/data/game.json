@@ -4,6 +4,7 @@
   "enabled": true,
   "name": "Turing Town",
   "description": "A social-deduction party game. One or two AI bots hide among the human players. Everyone answers an onboarding form, then chats anonymously (only an alias like \"Purple Mango\", never real names or personal details) for a timed discussion, then votes someone out. Humans win by voting out every bot. The bots win by surviving until they match the humans.",
+  "planner": "Social deduction. The AI players hide among the humans, everyone chats anonymously, then votes someone out. The humans win by voting out every AI; the AI wins by surviving. The winning side gets a flat bonus.",
   "players": { "min": 2, "max": 4 },
   "content": {
     "itemsPerRound": 3,

@@ -4,9 +4,10 @@
   "enabled": true,
   "name": "Witty Bits",
   "description": "A comedy-writing party game. Every player (humans and hidden AI players alike) writes short funny answers to prompts. Two answers to the same prompt go head to head with no names shown, and everyone else votes for the funnier one. Points are shared by vote, round two is worth double, and in the Last Bit everyone answers one prompt.",
+  "planner": "Comedy writing. Every player writes funny answers to prompts; two answers go head to head with no names shown and everyone else votes. Points are shared by vote, round 2 is worth double, and the last round has everyone answer one prompt. Each team scores the average points of its players.",
   "players": {
-    "min": 4,
-    "max": 10
+    "min": 2,
+    "max": 4
   },
   "content": {
     "itemsPerRound": "one prompt per player",

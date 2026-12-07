@@ -4,7 +4,8 @@
   "enabled": true,
   "name": "Shout Out",
   "description": "Buzz-in trivia. The room votes for categories, then each question shows on the TV with four answers. The first player to buzz in on their phone picks one: right earns points, wrong costs points and the question opens up for everyone else. The last questions are worth double.",
-  "players": { "min": 2, "max": 10 },
+  "planner": "Buzz-in trivia. The room picks categories, then a question and four answers show on the TV; the first player to buzz in answers. Right earns points, wrong costs points and the others get a go. The last questions are worth double. Each team scores the average points of its players.",
+  "players": { "min": 2, "max": 4 },
   "content": {
     "itemsPerRound": "one question per turn",
     "rounds": 1,

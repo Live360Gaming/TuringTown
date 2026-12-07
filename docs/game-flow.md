@@ -55,9 +55,9 @@ then calls `TransitionDone(beat)`. It also ends after `TransitionMaxSeconds`, an
 - **The show host** (`IShowHost`) writes a run sheet during the Tutorial (five questions, a hot topic, a line per beat)
   and, from the five answers, the hot topic. It is never told a role or a form answer, and the server keeps the timings,
   draw, votes and winner. Anything it writes that fails the checks is replaced by built-in content.
-- **Bots.** The night seats them (`GameNight.BotCountFor`): Turing Town's own rule is 1 bot for 2-4 humans and 2 for 5
-  or more (`TuringTownEngine.BotCountFor`), and the night adds enough for four players in all, so 2 humans play with 2
-  bots. Bots are seated when the night starts, with an alias and
+- **Bots.** The night seats them (`GameCatalog.BotCountFor`): Turing Town's own rule is 1 bot for 2-4 humans and 2 for 5
+  or more (`TuringTownEngine.BotCountFor`, its module's `SeatRules`), and the night adds enough for four players in all
+  (Witty Bits), so 2 humans play with 2 bots. Bots are seated when the night starts, with an alias and
   character from the same pool as humans, and are removed when the night ends.
 - **Onboarding questions** are opinions and hot takes ("is a hot dog a sandwich?", "what is the most overrated food?"), and come in three kinds (`kind`): `Text` (free text), `SingleChoice` (pick exactly one of 2-6
   options, usually four, `minSelect = maxSelect = 1`) and `MultiChoice` (3-6 options, pick `minSelect`..`maxSelect`).

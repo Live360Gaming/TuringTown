@@ -63,7 +63,7 @@ internal sealed class WittyHarness : IRoomBroadcaster
             Room.SetConnected(p!.Id, $"conn-{i}");
             Room.TrySetReady(p.Id, true);
         }
-        Assert.Equal(RoomStartError.None, Room.TryStart(GameNight.BotCountFor));
+        Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
         Engine = new WittyBitsEngine(Room, Agent, prompts ?? new BuiltInWittyPrompts(), contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance);
         Outcome = Task.Run(Engine.PlayAsync);

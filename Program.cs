@@ -20,22 +20,26 @@ builder.Services.AddOptions<GameOptions>()
     .Bind(builder.Configuration.GetSection(GameOptions.SectionName))
     .ValidateDataAnnotations()
     // A full room (humans plus the bots the night seats) must not need more faces than there is character art.
-    .Validate(o => GameNight.SeatsFor(o.MaxPlayers) <= Characters.All.Length,
+    .Validate<GameCatalog>((o, games) => games.SeatsFor(o.MaxPlayers) <= Characters.All.Length,
         $"Game:MaxPlayers is too high for the character art: a full room needs a face per seat, and there are {Characters.All.Length}. Add human sprites (Models/Characters.cs, constants.js) first.")
     .ValidateOnStart();
 
 builder.Services.AddSingleton<RoomManager>();
 
-// Turing Town: the game engine, its timings, and the AI behind the bots.
+// The clock every game runs on (tests swap in a fake one).
 builder.Services.AddSingleton(TimeProvider.System);
 
 // Which seasonal art the clients show (Christmas in December, or forced by Season:Mode).
 builder.Services.Configure<SeasonOptions>(builder.Configuration.GetSection(SeasonOptions.SectionName));
 builder.Services.AddSingleton<SeasonProvider>();
-builder.Services.Configure<TuringTownOptions>(builder.Configuration.GetSection(TuringTownOptions.SectionName));
 builder.Services.Configure<GameNightOptions>(builder.Configuration.GetSection(GameNightOptions.SectionName));
-builder.Services.Configure<WittyBitsOptions>(builder.Configuration.GetSection(WittyBitsOptions.SectionName));
-builder.Services.Configure<ShoutOutOptions>(builder.Configuration.GetSection(ShoutOutOptions.SectionName));
+
+// The games a night can play. Each is one module (Services/Games/<Game>Module.cs) with its own options section, so the
+// night and the coordinator never name a game. Its title, planner blurb and "enabled" flag are in game/src/minigames/<id>/data/game.json.
+builder.Services.AddGames(builder.Configuration, games => games
+    .Add<TuringTownModule, TuringTownOptions>(TuringTownOptions.SectionName)
+    .Add<WittyBitsModule, WittyBitsOptions>(WittyBitsOptions.SectionName)
+    .Add<ShoutOutModule, ShoutOutOptions>(ShoutOutOptions.SectionName));
 
 // The AI. The tunables are in the "Ai" section of appsettings.json. Where the model lives (Endpoint, Deployment, ApiKey) is the
 // "Foundry" section: user secrets in Development, the same keys as environment variables (Foundry__Endpoint) in production.
@@ -137,8 +141,6 @@ builder.Services.AddSingleton<IContentFilter>(sp =>
 
 // The AI team's coach, which picks the order of the night's games (a random order offline).
 builder.Services.AddSingleton<IGameNightPlanner, ScriptedGameNightPlanner>();
-// Which games a night may play: the "enabled" flag in each minigame's data/game.json.
-builder.Services.AddSingleton(GameDefinitions.FromEmbeddedData());
 builder.Services.AddSingleton<IRoomBroadcaster, SignalRRoomBroadcaster>();
 builder.Services.AddSingleton<GameCoordinator>();
 

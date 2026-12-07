@@ -49,8 +49,10 @@ Each mini game owns all three in its own folder (see [Layout](#layout)), so addi
 
 - `description` and `constraints` are the game-specific part of the agent prompt. Everything the agent needs to
   know about the game must be here, not hard-coded in a prompt string.
-- `players` is **presentation only**. The server stays authoritative for limits (`GameOptions`, `appsettings.json`).
-  The client must never be the source of a rule the server has to enforce.
+- `players` is **presentation only**: how many humans can be in the room, the same as the server's defaults
+  (`Game:MinPlayers` / `Game:MaxPlayers`). Bots are not counted: the night adds them to fill each game's seats (its
+  module's `SeatRules`). The server stays authoritative for limits (`GameOptions`, `appsettings.json`), and the client
+  must never be the source of a rule the server has to enforce.
 - `tones` lists which variants the game supports. Every game must support `family`.
 
 ### 2. Content schema: `content.schema.json`

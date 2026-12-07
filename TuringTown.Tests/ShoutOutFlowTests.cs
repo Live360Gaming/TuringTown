@@ -61,7 +61,7 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
             Room.SetConnected(p!.Id, $"conn-{i}");
             Room.TrySetReady(p.Id, true);
         }
-        Assert.Equal(RoomStartError.None, Room.TryStart(GameNight.BotCountFor));
+        Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
         Engine = new ShoutOutEngine(Room, trivia ?? new FixedTrivia(10), new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance,
             night: null, random: random ?? (() => 0.99));
