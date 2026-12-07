@@ -251,3 +251,50 @@ html, body {
     background: var(--tt-mention-color, var(--tt-cyan));
     box-shadow: 0 0 0 2px var(--tt-bg);
 }
+
+/* Long words (a pasted URL, "aaaaaaaa...") break instead of pushing the card wider than the screen. */
+.tt-q-text,
+.tt-choice span,
+.tt-input,
+.tt-mention span,
+.tt-answer {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* The five-questions vote on a phone: one block per player with their answers; tap a block to suspect them. */
+.tt-answers {
+    display: flex !important;
+    flex-direction: column;
+    gap: 10px;
+    box-sizing: border-box;
+    padding: 2px 6px 2px 2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.tt-answer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: none;
+    text-align: left;
+    cursor: pointer;
+    background: var(--tt-surface-raised);
+}
+
+.tt-answer strong {
+    font-weight: 800;
+    font-size: 17px;
+}
+
+.tt-answer div {
+    color: var(--tt-text);
+    font-weight: 600;
+}
+
+.tt-answer.on {
+    border-color: #39FF14;
+    box-shadow: 0 0 0 3px #39FF14;
+}

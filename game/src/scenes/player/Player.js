@@ -1,10 +1,12 @@
 import * as Phaser from "phaser";
 import {Scene} from "phaser";
 import {NetworkManager} from "../../core/network.js";
-import {enterFullWindow} from "../../core/scaling.js";
+import {enterFullWindow, safeInsets} from "../../core/scaling.js";
 import {createTextButton} from "../../core/ui/Button.js";
 import {drawPanel} from "../../core/ui/Panel.js";
-import {fontPx} from "../../core/theme.js";
+import {COLORS, textStyle} from "../../core/theme.js";
+import {measure} from "../../core/stage/playerMetrics.js";
+import {visibleArea, watchViewport} from "../../core/viewport.js";
 import {loadCredentials, saveCredentials} from "../../core/session.js";
 
 // Players can be on a phone or a laptop, so unlike the Host this scene fills the whole window
@@ -32,7 +34,7 @@ export class Player extends Scene {
         // Rounded card the form sits on (redrawn in layout()).
         this.panel = this.add.graphics();
 
-        this.titleText = this.add.text(0, 0, 'Enter Room Code', {color: '#ffffff'})
+        this.titleText = this.add.text(0, 0, 'Enter Room Code', textStyle('title', {strokeThickness: 0}))
             .setOrigin(0.5)
             .setResolution(window.devicePixelRatio);
 
@@ -59,50 +61,70 @@ export class Player extends Scene {
             if (e.key === 'Enter') this.join();
         });
 
-        this.statusText = this.add.text(0, 0, '', {color: '#ffffff', align: 'center'})
+        this.statusText = this.add.text(0, 0, '', textStyle('body', {color: COLORS.text, align: 'center', wordWrap: {width: 300, useAdvancedWrap: true}}))
             .setOrigin(0.5)
             .setResolution(window.devicePixelRatio);
 
-        this.joinBtn = createTextButton(this, 0, 0, 'Join', () => this.join(), {width: 360, height: 80, fontSize: '40px', variant: 'primary'});
-        this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => this.quit(), {width: 360, height: 80, fontSize: '40px', variant: 'ghost'});
+        this.joinBtn = createTextButton(this, 0, 0, 'Join', () => this.join(), {variant: 'primary'});
+        this.quitBtn = createTextButton(this, 0, 0, 'Back', () => this.quit(), {variant: 'ghost'});
 
         this.input.keyboard.on('keydown-ESC', () => this.quit());
 
         this.layout();
         this.scale.on('resize', this.layout, this);
-        this.events.once('shutdown', () => this.scale.off('resize', this.layout, this));
+        const unwatch = watchViewport(() => this.layout());
+        this.events.once('shutdown', () => {
+            this.scale.off('resize', this.layout, this);
+            unwatch();
+        });
     }
 
-    /** Position and size everything from the current window size. */
+    /** Position and size everything from the current window size (and what the keyboard leaves visible). */
     layout() {
+        if (this.sys.settings.status >= Phaser.Scenes.SHUTDOWN) return;
         const {width, height} = this.scale;
-        const cx = width / 2;
-        const cy = height / 2;
-
-        // UI scale: 1 at 720px on the short side, clamped so it stays readable on tiny/huge screens.
-        const s = Phaser.Math.Clamp(Math.min((width - 32) / 560, height / 720), 0.5, 1.5);
+        const view = visibleArea(height);
+        const m = measure({width, height: view.keyboard > 0 ? view.height : height, top: view.keyboard > 0 ? view.top : 0, safe: safeInsets()});
+        const gap = m.space.lg;
 
         // Background covers the whole window (cropping rather than letterboxing).
-        this.background.setPosition(cx, cy)
+        this.background.setPosition(width / 2, height / 2)
             .setScale(Math.max(width / this.background.width, height / this.background.height));
 
-        // Card: portrait panel centred on screen, like the mockup.
-        const panelW = 560 * s;
-        const panelH = 700 * s;
-        drawPanel(this.panel, cx - panelW / 2, cy - panelH / 2, panelW, panelH, s);
+        // A compact form, centred: it never needs to be wider than a code and a button.
+        const w = Math.min(m.panelW - 2 * m.pad, 420);
+        this.titleText.setFontSize(m.type.title + 4);
+        this.statusText.setFontSize(m.type.body).setWordWrapWidth(w, true);
+        const inputH = Math.max(m.button.height, Math.round(60 * m.u));
+        const statusH = this.statusText.text ? this.statusText.height + gap : 0;
+        const contentH = this.titleText.height + gap + inputH + gap + statusH + m.button.height * 2 + m.space.md;
+        const cardW = w + 2 * m.pad;
+        const cardH = Math.min(m.panelH, contentH + 2 * m.pad + m.space.md);
+        const top = m.cy - cardH / 2;
+        drawPanel(this.panel, m.cx - cardW / 2, top, cardW, cardH, m.u);
 
-        this.titleText.setPosition(cx, cy - 250 * s).setFontSize(fontPx(44, s, 24));
-        this.statusText.setPosition(cx, cy - 30 * s).setFontSize(fontPx(28, s, 16))
-            .setWordWrapWidth(panelW - 60 * s);
-
-        this.codeInput.setPosition(cx, cy - 150 * s);
-        this.codeInput.node.style.width = `${420 * s}px`;
-        this.codeInput.node.style.fontSize = `${Math.max(20, 44 * s)}px`;
+        let y = top + m.pad + m.space.sm;
+        this.titleText.setPosition(m.cx, y + this.titleText.height / 2);
+        y += this.titleText.height + gap;
+        this.codeInput.node.style.width = `${w}px`;
+        this.codeInput.node.style.height = `${inputH}px`;
+        this.codeInput.node.style.fontSize = `${Math.max(20, Math.round(30 * m.u))}px`;
         // Phaser caches the element's size for centring, so re-measure after changing it.
         this.codeInput.updateSize();
+        this.codeInput.setPosition(m.cx, y + inputH / 2);
+        y += inputH + gap;
+        if (statusH) {
+            this.statusText.setPosition(m.cx, y + this.statusText.height / 2);
+            y += statusH;
+        }
+        this.joinBtn.resize(w, m.button.height, m.type.button + 2).setPosition(m.cx, y + m.button.height / 2);
+        y += m.button.height + m.space.md;
+        this.quitBtn.resize(w, m.button.height, m.type.button).setPosition(m.cx, y + m.button.height / 2);
+    }
 
-        this.joinBtn.setPosition(cx, cy + 100 * s).setScale(Math.max(s, 0.6));
-        this.quitBtn.setPosition(cx, cy + 220 * s).setScale(Math.max(s, 0.6));
+    setStatus(text) {
+        this.statusText.setText(text);
+        this.layout();
     }
 
     /** Leave the join screen and go back to the main menu. */
@@ -115,7 +137,7 @@ export class Player extends Scene {
         if (!roomCode || this.joining) return;
 
         this.joining = true;
-        this.statusText.setText('Joining...');
+        this.setStatus('Joining...');
 
         try {
             const joined = await this.network.post('/api/room/join', {roomCode});
@@ -129,7 +151,7 @@ export class Player extends Scene {
             saveCredentials(credentials);
             this.scene.start('PlayerLobby', credentials);
         } catch (err) {
-            this.statusText.setText(err.message);
+            this.setStatus(err.message);
         } finally {
             this.joining = false;
         }

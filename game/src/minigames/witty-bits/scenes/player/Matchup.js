@@ -1,11 +1,9 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {addHoverFill, BTN} from '../../../../core/ui/Button.js';
+import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {COLORS} from '../../../../core/theme.js';
 import {myAnswers} from './Writing.js';
 
-const CARD_W = 500;
-const SELECTED = 0x39ff14;
 
 // Vote for the funnier answer. You can change your vote until time is up. Authors sit their own matchup out.
 export class WittyBitsPlayerMatchup extends PlayerStage {
@@ -15,7 +13,7 @@ export class WittyBitsPlayerMatchup extends PlayerStage {
 
     build() {
         const {lastBit, prompt, answers = [], authors = []} = this.session.state.data ?? {};
-        this.promptText = this.addText(prompt ?? '', {fontStyle: 'bold', align: 'center'}).setColor(COLORS.gold);
+        this.promptText = this.addText(prompt ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
         this.cards = [];
 
@@ -31,47 +29,32 @@ export class WittyBitsPlayerMatchup extends PlayerStage {
     }
 
     createCard(answer, own) {
-        const label = this.add.text(0, 0, own ? `${answer.text}\n(yours)` : answer.text, {
-            fontSize: '24px', color: own ? COLORS.textDim : '#ffffff', align: 'center', wordWrap: {width: CARD_W - 40},
-        }).setOrigin(0.5);
-        const height = Math.max(90, label.height + 36);
-        const bg = this.add.rectangle(0, 0, CARD_W, height, BTN).setStrokeStyle(3, 0xffffff);
-        const container = this.add.container(0, 0, [bg, label]);
-        container.cardHeight = height;
-
-        if (!own) {
-            bg.setInteractive({useHandCursor: true});
-            addHoverFill(bg);
-            bg.on('pointerup', () => this.vote(answer, bg));
-        } else {
-            bg.setAlpha(0.5);
-        }
-        return {container, bg};
+        const card = createChoiceCard(this, own ? `${answer.text} (yours)` : answer.text, () => this.vote(answer, card), {dim: own});
+        return card;
     }
 
-    async vote(answer, bg) {
+    async vote(answer, card) {
         try {
             await this.session.invoke('CastWittyVote', answer.id);
-            this.cards.forEach(card => card.bg.setStrokeStyle(3, 0xffffff));
-            bg.setStrokeStyle(6, SELECTED);
-            this.statusText.setText('Vote in! You can change it until time is up.');
+            this.cards.forEach(c => c.setPicked(false));
+            card.setPicked(true);
+            this.statusText.setText('Vote in! You can change it until time is up.').setColor(COLORS.green);
         } catch (err) {
-            this.statusText.setText(hubErrorMessage(err));
+            this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);
         }
+        this.relayout();
     }
 
     layout(m) {
-        const wrap = m.panelW - 50 * m.s;
-        this.promptText.setPosition(m.cx, m.top + 150 * m.s).setFontSize(m.fs(28, 18)).setWordWrapWidth(wrap);
-        const statusY = this.promptText.y + this.promptText.height / 2 + 40 * m.s;
-        this.statusText.setPosition(m.cx, this.cards.length ? statusY : m.cy).setFontSize(m.fs(22, 16)).setWordWrapWidth(wrap);
-
-        const scale = Math.min(m.s, (m.panelW - 30) / CARD_W);
-        let y = statusY + 40 * m.s;
-        this.cards.forEach(({container}) => {
-            const h = container.cardHeight * scale;
-            container.setScale(scale).setPosition(m.cx, y + h / 2);
-            y += h + 14 * m.s;
-        });
+        const {content} = this.frame(m);
+        this.fitBlock(this.promptText, m.type.heading + 2, content.w);
+        this.fitBlock(this.statusText, this.cards.length ? m.type.body : m.type.heading, content.w);
+        if (this.cards.length === 0) {
+            this.stack([this.promptText, this.statusText], content);
+            return;
+        }
+        // Two answers side by side when there is room, so they read as a head-to-head.
+        const cols = content.w >= 520 ? Math.min(2, this.cards.length) : 1;
+        layoutCardGrid(this, this.cards, content, cols, m, {before: [this.promptText, this.statusText], fontSize: m.type.heading});
     }
 }

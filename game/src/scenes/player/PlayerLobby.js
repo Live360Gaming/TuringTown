@@ -3,7 +3,8 @@ import {Scene} from "phaser";
 import {enterFullWindow, safeInsets} from "../../core/scaling.js";
 import {createTextButton} from "../../core/ui/Button.js";
 import {drawPanel} from "../../core/ui/Panel.js";
-import {COLORS, fontPx, HEX, readableOn} from "../../core/theme.js";
+import {COLORS, HEX, readableOn, textStyle} from "../../core/theme.js";
+import {measure} from "../../core/stage/playerMetrics.js";
 import {hubErrorMessage} from "../../core/gameHub.js";
 import {createAvatar} from "../../core/characters.js";
 import {CHARACTER_KEYS} from "../../constants.js";
@@ -49,15 +50,15 @@ export class PlayerLobby extends Scene {
         this.pickerNext = createTextButton(this, 0, 0, '›', () => this.scrollPicker(1), {width: 44, height: 70, fontSize: '40px', variant: 'ghost'});
         this.pickerPrev.setVisible(false);
         this.pickerNext.setVisible(false);
-        this.nameText = this.add.text(0, 0, '', {color: '#ffffff'}).setOrigin(0.5).setResolution(window.devicePixelRatio);
-        this.titleText = this.add.text(0, 0, '', {color: '#ffffff'}).setOrigin(0.5).setResolution(window.devicePixelRatio);
-        this.statusText = this.add.text(0, 0, 'Connecting...', {color: '#ffffff', align: 'center'}).setOrigin(0.5).setResolution(window.devicePixelRatio);
-        this.readyBtn = createTextButton(this, 0, 0, 'Ready', () => this.toggleReady(), {width: 360, height: 70, fontSize: '36px', variant: 'primary'});
+        this.nameText = this.add.text(0, 0, '', textStyle('title', {color: COLORS.text, strokeThickness: 0})).setOrigin(0.5).setResolution(window.devicePixelRatio);
+        this.titleText = this.add.text(0, 0, '', textStyle('meta', {color: COLORS.cyan})).setOrigin(0.5).setResolution(window.devicePixelRatio);
+        this.statusText = this.add.text(0, 0, 'Connecting...', textStyle('body', {color: COLORS.text, align: 'center'})).setOrigin(0.5).setResolution(window.devicePixelRatio);
+        this.readyBtn = createTextButton(this, 0, 0, "I'm ready", () => this.toggleReady(), {variant: 'primary'});
         // Only the first player to join (the leader) sees this one.
-        this.startBtn = createTextButton(this, 0, 0, 'Start Game', () => this.startGame(), {width: 360, height: 70, fontSize: '36px'});
+        this.startBtn = createTextButton(this, 0, 0, 'Start Game', () => this.startGame());
         this.startBtn.setVisible(false);
         this.minPlayers = 1;
-        this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => this.quit(), {width: 360, height: 80, fontSize: '40px', variant: 'ghost'});
+        this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => this.quit(), {variant: 'ghost'});
 
         this.input.keyboard.on('keydown-ESC', () => this.quit());
 
@@ -98,7 +99,7 @@ export class PlayerLobby extends Scene {
             // The room is gone or the seat is no longer ours (e.g. the server restarted): forget it, so the
             // next visit to the join screen asks for a code again.
             clearCredentials();
-            if (!this.closed) this.statusText.setText(hubErrorMessage(err));
+            if (!this.closed) this.setStatus(hubErrorMessage(err));
         }
     }
 
@@ -136,7 +137,9 @@ export class PlayerLobby extends Scene {
         const all = roster.length > 0 && waiting === 0;
         const enough = roster.length >= this.minPlayers;
 
-        this.readyBtn.setLabel(you.ready ? 'Not ready' : 'Ready');
+        // Ready is a switch: pink while you still need to tap it, green once you have (tap again to undo).
+        this.readyBtn.setVariant(you.ready ? 'on' : 'primary').setLabel(you.ready ? '✓ Ready (undo)' : "I'm ready");
+        const leaderChanged = this.startBtn.visible !== !!you.leader;
         this.startBtn.setVisible(!!you.leader);
         this.startBtn.setEnabled(all && enough);
 
@@ -144,11 +147,20 @@ export class PlayerLobby extends Scene {
         if (!enough) text = `Waiting for more players (${roster.length}/${this.minPlayers})...`;
         else if (all) text = you.leader ? 'Everyone is ready. Start when you like!' : 'Everyone is ready. Waiting for the host to start...';
         else text = `Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'} to get ready...`;
-        this.statusText.setText(this.session.gameError || (this.lineup ? `${text}\n${this.lineup}` : text));
+        this.setStatus(this.session.gameError || (this.lineup ? `${text}\n${this.lineup}` : text));
+        // The leader's Start button adds a row to the footer.
+        if (leaderChanged) this.layout();
     }
 
     showGameError(message) {
-        this.statusText.setText(message);
+        this.setStatus(message);
+    }
+
+    /** The status line can wrap to more lines, which moves what is under it, so lay out again. */
+    setStatus(text) {
+        if (this.statusText.text === text) return;
+        this.statusText.setText(text);
+        this.layout();
     }
 
     async toggleReady() {
@@ -157,7 +169,7 @@ export class PlayerLobby extends Scene {
         try {
             await this.session.invoke('SetReady', ready);
         } catch (err) {
-            if (!this.closed) this.statusText.setText(hubErrorMessage(err));
+            if (!this.closed) this.setStatus(hubErrorMessage(err));
         }
     }
 
@@ -165,7 +177,7 @@ export class PlayerLobby extends Scene {
         try {
             await this.session.invoke('StartGame');
         } catch (err) {
-            if (!this.closed) this.statusText.setText(hubErrorMessage(err));
+            if (!this.closed) this.setStatus(hubErrorMessage(err));
         }
     }
 
@@ -262,7 +274,7 @@ export class PlayerLobby extends Scene {
             await this.session.invoke('ChangeCharacter', characterId);
         } catch (err) {
             // Most likely someone grabbed it first; the roster update that follows dims it.
-            if (!this.closed) this.statusText.setText(hubErrorMessage(err));
+            if (!this.closed) this.setStatus(hubErrorMessage(err));
         }
     }
 
@@ -281,57 +293,128 @@ export class PlayerLobby extends Scene {
 
     layout() {
         const {width, height} = this.scale;
-        const safe = safeInsets();
-        const cx = width / 2;
-        const availH = height - 32 - safe.top - safe.bottom;
-        const cy = safe.top + 16 + availH / 2;
-        // Sizes follow the card's width; vertical spacing also uses spare screen height on tall phones.
-        const s = Phaser.Math.Clamp(Math.min((width - 32 - safe.left - safe.right) / 560, availH / 840), 0.5, 1.5);
-        const v = Phaser.Math.Clamp(Math.max(s, availH / 840), s, 1.4);
-
+        const m = measure({width, height, safe: safeInsets()});
+        const gap = m.space.md;
         this.background.setPosition(width / 2, height / 2)
             .setScale(Math.max(width / this.background.width, height / this.background.height));
 
-        const panelW = 560 * s;
-        const panelH = 840 * v;
-        drawPanel(this.panel, cx - panelW / 2, cy - panelH / 2, panelW, panelH, s);
+        // Sizes first (text wraps to the column it sits in), then positions.
+        const twoCol = m.columns === 2;
+        const innerW = m.panelW - 2 * m.pad;
+        const colW = twoCol ? (innerW - m.space.xl) / 2 : innerW;
+        const quitW = Math.max(72, Math.round(76 * m.u));
+        const topRowH = Math.min(44, m.button.height - 4);
+        this.quitBtn.resize(quitW, topRowH, m.type.small);
+        this.titleText.setFontSize(m.type.body);
+        this.nameText.setFontSize(m.type.title + 4);
+        this.fitName(colW);
+        this.statusText.setFontSize(m.type.body).setWordWrapWidth(colW, true);
 
-        this.avatar?.setPosition(cx, cy - 300 * v).setScale(s * 1.1);
-        this.nameText.setPosition(cx, cy - 190 * v).setFontSize(fontPx(38, s, 22));
-        this.titleText.setPosition(cx, cy - 150 * v).setFontSize(fontPx(34, s, 18));
+        // The buttons at the bottom: Ready (and Start for the leader) side by side when there is room.
+        const buttons = [this.readyBtn, this.startBtn].filter(b => b.visible);
+        const side = m.cls !== 'phone';
+        const btnRows = side ? 1 : buttons.length;
+        const footerH = btnRows * m.button.height + (btnRows - 1) * gap;
 
-        const pickerBottom = this.layoutPicker(cx, cy - 60 * v, panelW, availH, s);
+        // What is left for the hero (avatar) once the picker, the status and the footer have their room.
+        const pickerCell = Math.min(m.compact ? 64 : 92, Math.max(52, colW / 4.2));
+        const pickerRows = this.pickerRows(colW, pickerCell);
+        const pickerH = pickerRows * pickerCell;
+        const fixed = topRowH + gap + this.nameText.height + gap + pickerH + gap + this.statusText.height + m.space.lg + footerH;
+        const maxCardH = m.panelH;
+        let hero;
+        if (twoCol) hero = Math.min(180, maxCardH - 2 * m.pad - topRowH - gap - this.nameText.height - gap - footerH - m.space.lg);
+        else hero = Math.min(200, colW * 0.5, maxCardH - 2 * m.pad - fixed - gap);
+        hero = Math.max(56, hero);
 
-        const statusY = pickerBottom + 36 * s;
-        this.statusText.setPosition(cx, statusY)
-            .setFontSize(fontPx(28, s, 16)).setWordWrapWidth(panelW - 60 * s);
-        const readyY = Math.max(cy + 215 * v, statusY + 96 * s);
-        this.readyBtn.setPosition(cx, readyY).setScale(Math.max(s, 0.6));
-        this.startBtn.setPosition(cx, readyY + 70 * v).setScale(Math.max(s, 0.6));
-        this.quitBtn.setPosition(cx, cy + panelH / 2 - 60 * s).setScale(Math.max(s, 0.6));
+        // On a big screen the card hugs what is on it instead of filling the window.
+        const needH = twoCol ? maxCardH : Math.min(maxCardH, 2 * m.pad + fixed + gap + hero);
+        const cardH = m.cls === 'tablet' ? needH : maxCardH;
+        const top = m.cy - cardH / 2;
+        const left = m.left;
+        drawPanel(this.panel, left, top, m.panelW, cardH, m.u);
+
+        // Top row: the room code, and Quit in the corner.
+        const rowY = top + m.pad + topRowH / 2;
+        this.quitBtn.setPosition(left + m.panelW - m.pad - quitW / 2, rowY);
+        this.titleText.setPosition(left + m.pad, rowY).setOrigin(0, 0.5);
+        this.fitTitle(innerW - quitW - gap);
+
+        const footerTop = top + cardH - m.pad - footerH;
+        let y = rowY + topRowH / 2 + gap;
+        const leftCx = twoCol ? left + m.pad + colW / 2 : m.cx;
+        const rightCx = twoCol ? left + m.panelW - m.pad - colW / 2 : m.cx;
+
+        if (twoCol) {
+            // Left: you. Right: the picker and the status, centred in the space above the buttons.
+            const blockH = hero + gap + this.nameText.height;
+            const midY = (y + footerTop - m.space.lg) / 2;
+            this.avatar?.setPosition(leftCx, midY - blockH / 2 + hero / 2).setScale(hero / 200);
+            this.nameText.setPosition(leftCx, midY - blockH / 2 + hero + gap + this.nameText.height / 2);
+            const rightH = pickerH + gap + this.statusText.height;
+            let ry = midY - rightH / 2;
+            const pickerBottom = this.layoutPicker(rightCx, ry, colW, pickerCell);
+            this.statusText.setPosition(rightCx, pickerBottom + gap + this.statusText.height / 2);
+        } else {
+            this.avatar?.setPosition(m.cx, y + hero / 2).setScale(hero / 200);
+            y += hero + gap;
+            this.nameText.setPosition(m.cx, y + this.nameText.height / 2);
+            y += this.nameText.height + gap;
+            const pickerBottom = this.layoutPicker(m.cx, y, colW, pickerCell);
+            this.statusText.setPosition(m.cx, pickerBottom + gap + this.statusText.height / 2);
+        }
+
+        // The footer.
+        if (side) {
+            const w = Math.min(360, (innerW - (buttons.length - 1) * gap) / buttons.length);
+            const start = m.cx - (buttons.length * w + (buttons.length - 1) * gap) / 2;
+            buttons.forEach((b, i) => b.resize(w, m.button.height, m.type.button).setPosition(start + w / 2 + i * (w + gap), footerTop + m.button.height / 2));
+        } else {
+            buttons.forEach((b, i) => b.resize(innerW, m.button.height, m.type.button)
+                .setPosition(m.cx, footerTop + m.button.height / 2 + i * (m.button.height + gap)));
+        }
+    }
+
+    /** The alias in big letters, shrunk (never cut) to fit the column. */
+    fitName(width) {
+        for (let size = parseInt(this.nameText.style.fontSize, 10); size > 16 && this.nameText.width > width; size--) {
+            this.nameText.setFontSize(size);
+        }
+    }
+
+    fitTitle(width) {
+        for (let size = parseInt(this.titleText.style.fontSize, 10); size > 13 && this.titleText.width > width; size--) {
+            this.titleText.setFontSize(size);
+        }
+    }
+
+    /** How many rows the picker takes in a column `width` wide with tiles `cell` px. */
+    pickerRows(width, cell) {
+        const count = this.pickerTiles.length || CHARACTER_KEYS.length;
+        const maxCols = Math.max(3, Math.floor(width / cell));
+        if (count > maxCols * 2) return 1;
+        return count <= maxCols ? 1 : 2;
     }
 
     /**
-     * The character picker, centred on row y. Up to two rows it is a grid; with more characters than two rows hold it
-     * becomes one row that scrolls (drag, wheel or the arrows), so it never pushes the buttons off the card however
-     * many characters there are. Returns the picker's bottom edge.
+     * The character picker, its first row's top at `top`. Up to two rows it is a grid; with more characters than two
+     * rows hold it becomes one row that scrolls (drag, wheel or the arrows), so it never pushes the buttons off the
+     * card however many characters there are. Returns the picker's bottom edge.
      */
-    layoutPicker(cx, y, panelW, availH, s) {
+    layoutPicker(cx, top, innerW, cell) {
         const count = this.pickerTiles.length;
         const picker = this.picker;
-        if (count === 0) return y;
-        const innerW = panelW - 40 * s;
-        const minCell = Phaser.Math.Clamp(96 * s, 64, 110);
-        const maxCols = Math.max(3, Math.floor(innerW / minCell));
+        if (count === 0) return top;
+        const maxCols = Math.max(3, Math.floor(innerW / cell));
         const grid = count <= maxCols * 2;
         picker.mode = grid ? 'grid' : 'strip';
+        const y = top + cell / 2;
+        const scale = (cell - 8) / PICK_SIZE;
 
         if (grid) {
             // One row if they fit, else two balanced rows (7 is 4 + 3); a short last row is centred.
             const cols = count <= maxCols ? count : Math.ceil(count / 2);
-            const cell = Math.min(110, innerW / Math.max(cols, 3), availH * 0.14);
             const rows = Math.ceil(count / cols);
-            const scale = (cell - 10) / PICK_SIZE;
             this.pickerTiles.forEach((tile, i) => {
                 const row = Math.floor(i / cols);
                 const inRow = Math.min(cols, count - row * cols);
@@ -341,30 +424,27 @@ export class PlayerLobby extends Scene {
             picker.view = null;
             picker.maxScroll = 0;
             this.pickerStrip.clearMask();
-            this.placePickerZone(cx - (cols * cell) / 2, y - cell / 2, cols * cell, rows * cell);
+            this.placePickerZone(cx - (cols * cell) / 2, top, cols * cell, rows * cell);
             this.setPickerScroll(0);
-            return y + (rows - 1) * cell + cell / 2;
+            return top + rows * cell;
         }
 
-        const cell = Math.min(110, Math.max(minCell, availH * 0.12));
-        const arrowScale = Math.max(s, 0.6);
-        const arrowW = 44 * arrowScale;
+        const arrowW = 44;
         const view = {x: cx - innerW / 2 + arrowW, w: innerW - 2 * arrowW};
         // Show whole tiles: the view is a whole number of cells wide, centred between the arrows.
         const visible = Math.max(1, Math.floor(view.w / cell));
         view.x += (view.w - visible * cell) / 2;
         view.w = visible * cell;
-        const scale = (cell - 10) / PICK_SIZE;
         this.pickerTiles.forEach((tile, i) => tile.setPosition(view.x + cell / 2 + i * cell, y).setScale(scale));
 
         picker.cell = cell;
         picker.view = view;
         picker.maxScroll = Math.max(0, count * cell - view.w);
-        this.pickerClip.clear().fillStyle(0xffffff).fillRect(view.x, y - cell / 2, view.w, cell);
+        this.pickerClip.clear().fillStyle(0xffffff).fillRect(view.x, top, view.w, cell);
         this.pickerStrip.setMask(this.pickerClip.createGeometryMask());
-        this.placePickerZone(view.x, y - cell / 2, view.w, cell);
-        this.pickerPrev.setPosition(view.x - arrowW / 2 - 4, y).setScale(arrowScale);
-        this.pickerNext.setPosition(view.x + view.w + arrowW / 2 + 4, y).setScale(arrowScale);
+        this.placePickerZone(view.x, top, view.w, cell);
+        this.pickerPrev.resize(arrowW, Math.min(70, cell), 32).setPosition(view.x - arrowW / 2 - 4, y);
+        this.pickerNext.resize(arrowW, Math.min(70, cell), 32).setPosition(view.x + view.w + arrowW / 2 + 4, y);
 
         // The first time, bring your own character into view.
         let scroll = picker.scroll;
@@ -376,7 +456,7 @@ export class PlayerLobby extends Scene {
             }
         }
         this.setPickerScroll(scroll);
-        return y + cell / 2;
+        return top + cell;
     }
 
     placePickerZone(x, y, w, h) {

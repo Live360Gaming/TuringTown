@@ -43,16 +43,17 @@ export class GameNightPlayerFinale extends NightScreen {
 
     build() {
         super.build();
-        this.quipText = this.addText('', {align: 'center'});
-        this.quipText.setText(goodbyeText(this.session.state.data?.goodbye));
+        this.quipText = this.addText(goodbyeText(this.session.state.data?.goodbye), {align: 'center', fontStyle: 'italic'});
+    }
+
+    blocks() {
+        return [this.titleText, this.bodyText, this.detailText, this.quipText, this.errorText];
     }
 
     layout(m) {
+        // Below the night's result, in the same stack.
+        this.quipText && this.fitBlock(this.quipText, m.type.small + 1, m.panelW - 2 * m.pad);
         super.layout(m);
-        // Below the lines above; the button and any error move down to make room.
-        this.quipText?.setPosition(m.cx, m.cy + 170 * m.s).setFontSize(m.fs(22, 15)).setWordWrapWidth(m.panelW - 60 * m.s);
-        this.continueBtn.setY(m.cy + 255 * m.s);
-        this.errorText.setY(m.cy + 315 * m.s);
     }
 
     lines({winner, teams = {humans: 0, ai: 0}, roles = []}) {

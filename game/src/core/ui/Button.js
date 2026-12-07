@@ -17,26 +17,34 @@ const VARIANTS = {
     primary: {fill: HEX.pink, hover: 0xff86cc, border: 0xffffff, label: COLORS.bgDeep, role: 'button'},
     secondary: {fill: BTN, hover: BTN_HOVER, border: HEX.cyan, label: COLORS.text, role: 'buttonAlt'},
     ghost: {fill: null, hover: HEX.surfaceRaised, border: HEX.border, label: COLORS.text, role: 'buttonAlt'},
+    // A choice that is switched on (Ready, a picked game): green, so it reads differently from the pink call to action.
+    on: {fill: HEX.green, hover: 0x7dff63, border: 0xffffff, label: COLORS.bgDeep, role: 'button'},
+    // A choice that is switched off, drawn over art: a dark plate, so it still reads as a button.
+    chip: {fill: HEX.bgDeep, fillAlpha: 0.88, hover: HEX.surfaceRaised, border: HEX.cyan, borderAlpha: 0.7, label: COLORS.text, role: 'buttonAlt'},
 };
 
 /**
- * Rounded label button. Returns a container (with setEnabled/setLabel) so it can be grouped into panels.
- * `variant` is 'primary' (pink, for the one main action), 'secondary' (blue, the default) or 'ghost'.
+ * Rounded label button. Returns a container (with setEnabled/setLabel/setVariant/resize) so it can be grouped into
+ * panels. `variant` is 'primary' (pink, for the one main action), 'secondary' (blue, the default), 'ghost', 'on' or
+ * 'chip'. The label shrinks (then ends in "…") to fit the button, so a long label never spills out.
  */
 export function createTextButton(scene, x, y, label, onClick, {width = 300, height = 70, fontSize = '32px', variant = 'secondary'} = {}) {
-    const look = VARIANTS[variant] ?? VARIANTS.secondary;
+    let look = VARIANTS[variant] ?? VARIANTS.secondary;
     let enabled = true;
     let hover = false;
-    const radius = Math.min(18, height / 2);
+    let size = {width, height, font: parseInt(fontSize, 10) || 32};
+    let full = label;
 
     const gfx = scene.add.graphics();
     const draw = () => {
+        const {width: w, height: h} = size;
+        const radius = Math.min(18, h / 2);
         gfx.clear();
         const fill = !enabled ? BTN_DISABLED : hover ? look.hover : look.fill;
-        if (fill !== null) gfx.fillStyle(fill, 1).fillRoundedRect(-width / 2, -height / 2, width, height, radius);
-        else if (hover && enabled) gfx.fillStyle(look.hover, 1).fillRoundedRect(-width / 2, -height / 2, width, height, radius);
-        gfx.lineStyle(2, enabled ? look.border : HEX.border, enabled ? 1 : 0.6)
-            .strokeRoundedRect(-width / 2, -height / 2, width, height, radius);
+        if (fill !== null) gfx.fillStyle(fill, hover || !enabled ? 1 : look.fillAlpha ?? 1).fillRoundedRect(-w / 2, -h / 2, w, h, radius);
+        else if (hover && enabled) gfx.fillStyle(look.hover, 1).fillRoundedRect(-w / 2, -h / 2, w, h, radius);
+        gfx.lineStyle(2, enabled ? look.border : HEX.border, enabled ? look.borderAlpha ?? 1 : 0.6)
+            .strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
     };
 
     // The hit area is a zone, so it stays rectangular and at least as big as the drawn button.
@@ -44,18 +52,62 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
         .setInteractive({useHandCursor: true})
         .on('pointerover', () => { hover = true; draw(); })
         .on('pointerout', () => { hover = false; draw(); })
-        .on('pointerup', () => enabled && onClick());
-    const text = scene.add.text(0, 0, label, textStyle(look.role, {fontSize, color: look.label})).setOrigin(0.5);
+        .on('pointerup', () => enabled && button.visible && onClick());
+    const text = scene.add.text(0, 0, label, textStyle(look.role, {fontSize, color: look.label})).setOrigin(0.5)
+        .setResolution(window.devicePixelRatio || 1);
     const button = scene.add.container(x, y, [gfx, hit, text]);
-    draw();
+
+    // Shrinks the label to the button's inner width, down to 70% of its size, then cuts it with an ellipsis.
+    const fitLabel = () => {
+        const room = size.width - Math.min(28, size.height * 0.5);
+        text.setText(full);
+        const floor = Math.max(12, Math.round(size.font * 0.7));
+        for (let px = size.font; px >= floor; px--) {
+            text.setFontSize(px);
+            if (text.width <= room) return;
+        }
+        let cut = full;
+        while (text.width > room && cut.length > 1) {
+            cut = cut.slice(0, -1);
+            text.setText(`${cut.trimEnd()}…`);
+        }
+    };
+    const restyle = () => {
+        text.setStyle(textStyle(look.role, {fontSize: `${size.font}px`, color: enabled ? look.label : COLORS.textDim}))
+            .setAlpha(enabled ? 1 : 0.5);
+        fitLabel();
+        draw();
+    };
+    restyle();
 
     button.setEnabled = on => {
         enabled = on;
         hit.input.cursor = on ? 'pointer' : 'default';
-        text.setAlpha(on ? 1 : 0.5).setColor(on ? look.label : COLORS.textDim);
-        draw();
+        restyle();
+        return button;
     };
-    button.setLabel = value => text.setText(value);
+    button.setLabel = value => {
+        full = value;
+        fitLabel();
+        return button;
+    };
+    button.setVariant = name => {
+        const next = VARIANTS[name] ?? VARIANTS.secondary;
+        if (next === look) return button;
+        look = next;
+        restyle();
+        return button;
+    };
+    /** Resizes the drawn button, its hit area and its label, so layouts size buttons instead of scaling them. */
+    button.resize = (w, h, fontPx = size.font) => {
+        size = {width: Math.round(w), height: Math.round(h), font: Math.round(fontPx)};
+        hit.setSize(size.width, size.height);
+        hit.input.hitArea.setTo(0, 0, size.width, size.height);
+        button.setScale(1);
+        restyle();
+        return button;
+    };
+    button.buttonSize = () => ({...size});
     return button;
 }
 

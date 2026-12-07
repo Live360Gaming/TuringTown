@@ -29,15 +29,22 @@ export class TuringTownPlayerReveal extends PlayerStage {
     }
 
     layout(m) {
-        this.title.setPosition(m.cx, m.top + 120 * m.s).setFontSize(m.fs(36, 22));
-
+        const {content} = this.frame(m);
+        this.fitBlock(this.title, m.type.title, content.w);
+        const items = [this.title];
         if (this.avatar) {
-            this.avatar.setPosition(m.cx, m.cy - 60 * m.s).setScale(m.s);
-            this.nameText.setPosition(m.cx, m.cy + 80 * m.s).setFontSize(m.fs(36, 22));
-            this.verdictText.setPosition(m.cx, m.cy + 135 * m.s).setFontSize(m.fs(34, 22));
-            this.meText.setPosition(m.cx, m.cy + 195 * m.s).setFontSize(m.fs(26, 16));
+            // The avatar takes what height is left after the words, within reason.
+            const size = Math.max(72, Math.min(200, content.h * 0.38, content.w * 0.5));
+            this.avatar.setScale(size / 200);
+            this.avatar.layoutHeight = size;
+            this.fitBlock(this.nameText, m.type.title + 2, content.w);
+            this.fitBlock(this.verdictText, m.type.title, content.w);
+            this.fitBlock(this.meText, m.type.body, content.w);
+            items.push(this.avatar, this.nameText, this.verdictText, this.meText);
         } else {
-            this.verdictText.setPosition(m.cx, m.cy).setFontSize(m.fs(30, 18)).setWordWrapWidth(m.panelW - 60 * m.s);
+            this.fitBlock(this.verdictText, m.type.heading, content.w);
+            items.push(this.verdictText);
         }
+        this.stack(items, content);
     }
 }

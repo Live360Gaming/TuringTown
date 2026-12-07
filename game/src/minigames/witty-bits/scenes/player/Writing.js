@@ -29,11 +29,11 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         this.sent = new Set();
         this.sending = false;
 
-        this.title = this.addText(lastBit ? 'The Last Bit' : 'Be funny!', {fontStyle: 'bold'});
+        this.title = this.addText(lastBit ? 'The Last Bit' : 'Be funny!', {fontStyle: '800'});
         this.statusText = this.addText('', {align: 'center'});
 
         if (this.prompts.length === 0) {
-            this.statusText.setText('Sit back: the others are writing.');
+            this.setStatus('Sit back: the others are writing.');
             return;
         }
 
@@ -85,12 +85,12 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         if (this.sending) return;
         const todo = this.fields.filter(f => !this.sent.has(f.prompt.promptId) && tidy(f.input.value));
         if (todo.length === 0) {
-            this.statusText.setText('Write an answer first.');
+            this.setStatus('Write an answer first.');
             return;
         }
 
         this.sending = true;
-        this.statusText.setText('Sending...');
+        this.setStatus('Sending...');
         try {
             for (const field of todo) {
                 const text = tidy(field.input.value);
@@ -105,10 +105,10 @@ export class WittyBitsPlayerWriting extends PlayerStage {
                 this.showWaiting();
                 this.relayout();
             } else {
-                this.statusText.setText('Sent! Now the other one.');
+                this.setStatus('Sent! Now the other one.');
             }
         } catch (err) {
-            this.statusText.setText(hubErrorMessage(err));
+            this.setStatus(hubErrorMessage(err));
         } finally {
             this.sending = false;
         }
@@ -117,21 +117,37 @@ export class WittyBitsPlayerWriting extends PlayerStage {
     showWaiting() {
         if (!this.fields || this.sent.size < this.fields.length) return;
         const {done, total} = this.session.progress;
-        this.statusText.setText(`All sent!\nWaiting for everyone${total > 0 ? ` (${done}/${total})` : ''}`);
+        this.setStatus(`All sent!\nWaiting for everyone${total > 0 ? ` (${done}/${total})` : ''}`);
+    }
+
+    /** A message under the form, or in the middle once it is done. Its height can change, so lay out again. */
+    setStatus(text) {
+        this.statusText.setText(text);
+        if (this.metrics) this.relayout();
     }
 
     layout(m) {
-        this.title.setPosition(m.cx, m.top + 130 * m.s).setFontSize(m.fs(40, 22));
+        const {content} = this.frame(m);
         const formOpen = this.form?.active;
-        this.statusText.setPosition(m.cx, formOpen ? m.bottom - 50 * m.s : m.cy)
-            .setFontSize(m.fs(26, 16)).setWordWrapWidth(m.panelW - 60 * m.s);
-
-        if (formOpen) {
-            const formTop = m.top + 175 * m.s;
-            this.form.setOrigin(0.5, 0).setPosition(m.cx, formTop);
-            this.form.node.style.width = `${m.panelW - 32}px`;
-            this.form.node.style.maxHeight = `${Math.max(160, m.bottom - formTop - 70 * m.s)}px`;
-            this.form.updateSize();
+        this.fitBlock(this.title, m.type.title, content.w);
+        this.fitBlock(this.statusText, formOpen ? m.type.small + 1 : m.type.heading, content.w);
+        if (!formOpen) {
+            this.stack([this.title, this.statusText], content);
+            return;
         }
+
+        // The title on top, any message at the bottom, and the form (which scrolls, with its button pinned) between.
+        const gap = m.space.md;
+        this.title.setPosition(content.cx, content.y + this.title.height / 2);
+        const statusH = this.statusText.text ? this.statusText.height + gap : 0;
+        this.statusText.setPosition(content.cx, content.y + content.h - this.statusText.height / 2);
+        const formTop = content.y + this.title.height + gap;
+        const formH = Math.max(120, content.y + content.h - statusH - formTop);
+        this.form.setOrigin(0.5, 0).setPosition(content.cx, formTop);
+        this.form.node.style.width = `${content.w}px`;
+        this.form.node.style.height = `${formH}px`;
+        this.form.node.style.maxHeight = `${formH}px`;
+        // Phaser caches the element's size for centring, so re-measure after changing it.
+        this.form.updateSize();
     }
 }

@@ -1,6 +1,8 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {ChatFeed} from '../../../../core/ui/ChatFeed.js';
+import {createPlatedText, drawPlate} from '../../../../core/ui/Plate.js';
+import {COLORS, HEX} from '../../../../core/theme.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {chatHint, hotSeatCard, roundTitle} from '../../rounds.js';
 import {buzz, hapticsEnabled, hapticsSupported, setHapticsEnabled} from '../../../../core/haptics.js';
@@ -20,7 +22,7 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         });
         this.canWrite = !this.session.spectating;
 
-        this.title = this.addText(roundTitle(this.session.state), {fontStyle: 'bold'}).setOrigin(0, 0.5);
+        this.title = this.addText(roundTitle(this.session.state), {fontStyle: '800'}).setOrigin(0, 0.5);
 
         // Each phone can turn its own buzz off. Hidden where the browser cannot vibrate at all (iPhones).
         this.buzzBtn = null;
@@ -35,9 +37,14 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
 
         // The round's instruction sits here until something more urgent (a mention, an error) needs the line.
         const data = this.session.state.data;
-        const lead = data?.hotSeat?.id === this.session.you?.id ? 'You are on the hot seat!' : chatHint(data);
-        this.hint = [lead, hotSeatCard(data)].filter(Boolean).join('\n');
+        this.hint = data?.hotSeat?.id === this.session.you?.id ? 'You are on the hot seat!' : chatHint(data);
         this.statusText = this.addText(this.canWrite ? this.hint : 'You were voted out. You can only watch now.', {align: 'center'});
+        // The hot seat's question and the answer under their name, on a card of its own.
+        const card = hotSeatCard(data);
+        this.card = createPlatedText(this, card, {style: {fontStyle: '700'}, look: {edge: HEX.gold, edgeAlpha: 0.7, alpha: 0.6}});
+        this.card.setVisible(!!card);
+        // A faint plate behind the chat, so the log reads as one box.
+        this.feedPlate = this.add.graphics();
 
         // Lines that @mention you are shown in gold.
         this.feed = new ChatFeed(this, {highlightPlayerId: this.session.you?.id ?? null});
@@ -215,8 +222,8 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         if (!me || message.playerId === me.id || !message.mentions?.includes(me.id)) return;
 
         buzz([120, 60, 120]);
-        this.statusText.setText(`${message.alias} mentioned you`).setColor('#ffd54a');
-        this.time.delayedCall(4000, () => this.statusText.setText(this.hint).setColor('#ffffff'));
+        this.setStatus(`${message.alias} mentioned you`, '#ffd54a');
+        this.time.delayedCall(4000, () => this.setStatus(this.hint));
     }
 
     /** Tells the room while there is text in the box. Repeats every few seconds, so a stuck flag is refreshed or expires. */
@@ -241,45 +248,67 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
             await this.session.invoke('SendChat', text);
             input.value = '';
             this.reportTyping(true);
-            this.statusText.setText(this.hint);
+            this.setStatus(this.hint);
         } catch (err) {
-            this.statusText.setText(hubErrorMessage(err));
+            this.setStatus(hubErrorMessage(err), COLORS.danger);
         } finally {
             this.sending = false;
         }
     }
 
+    /** A new status line can be taller or shorter, so the screen is laid out again. */
+    setStatus(text, color = COLORS.text) {
+        this.statusText.setText(text).setColor(color);
+        this.relayout();
+    }
+
     layout(m) {
-        const pad = 24 * m.s;
-        // The hot seat's question and answer need a few more lines above the chat.
-        const feedTop = m.top + (this.session.state.data?.kind === 'HotSeat' ? 250 : 150) * m.s;
-        const inputTop = m.bottom - 90 * m.s;
+        const rowH = this.canWrite ? m.button.height : 0;
+        const {content, footer} = this.frame(m, {extra: rowH});
+        const gap = m.space.md;
+        // On a short, wide screen the round's info sits on the left and the chat on the right.
+        const twoCol = m.columns === 2;
+        const infoW = twoCol ? Math.round(content.w * 0.42) : content.w;
 
-        // The @mention popup floats over the feed, so the feed can use all the room down to the chat box.
-        const feedBottom = inputTop - 22 * m.s;
+        // Title row: the round's name, with the buzz switch on the right.
+        const buzzW = Math.max(96, Math.round(104 * m.u));
+        const rowY = content.y + 22 * m.u;
+        this.buzzBtn?.resize(buzzW, Math.min(44, m.button.height - 6), m.type.small)
+            .setPosition(content.x + infoW - buzzW / 2, rowY);
+        const titleRoom = infoW - (this.buzzBtn ? buzzW + gap : 0);
+        this.title.setPosition(content.x, rowY);
+        this.fitText(this.title, m.type.title, titleRoom, 18);
+        const infoTop = rowY + 22 * m.u + gap;
 
-        this.title.setPosition(m.left + pad, m.top + 120 * m.s).setFontSize(m.fs(34, 22));
-        this.buzzBtn?.setPosition(m.right - pad - 55, m.top + 120 * m.s);
-        // On a narrow phone, shrink the title so it never runs under the button.
-        const buttonsLeft = this.buzzBtn ? this.buzzBtn.x - 55 : m.right;
-        this.fitText(this.title, m.fs(34, 22), buttonsLeft - 10 - (m.left + pad));
-        this.statusText.setPosition(m.cx, m.top + (this.session.state.data?.kind === 'HotSeat' ? 215 : 175) * m.s).setFontSize(m.fs(22, 16)).setWordWrapWidth(m.panelW - 2 * pad);
+        // The hint and the hot seat card scroll if they need more room than they get.
+        this.fitBlock(this.statusText, m.type.body, infoW);
+        this.card.relayout(infoW, m.type.body);
+        const natural = (this.statusText.text ? this.statusText.height + m.space.md : 0) + (this.card.visible ? this.card.layoutHeight : 0);
+        const infoH = twoCol ? content.y + content.h - infoTop : Math.min(natural, Math.round(content.h * 0.42));
+        this.stack([this.statusText, this.card], {x: content.x, y: infoTop, w: infoW, h: Math.max(0, infoH)}, {align: 'top', gap: m.space.md});
 
+        const feed = twoCol
+            ? {x: content.x + infoW + gap * 1.5, y: content.y, w: content.w - infoW - gap * 1.5, h: content.h}
+            : {x: content.x, y: infoTop + infoH + (infoH > 0 ? gap : 0), w: content.w, h: 0};
+        if (!twoCol) feed.h = content.y + content.h - feed.y;
+        drawPlate(this.feedPlate, feed.x - 6, feed.y - 6, feed.w + 12, feed.h + 12, {alpha: 0.35, edgeAlpha: 0.25, radius: 12});
         this.feed.resize({
-            x: m.left + pad, y: feedTop + 36 * m.s, width: m.panelW - 2 * pad, height: feedBottom - feedTop - 36 * m.s,
-            fontSize: m.fs(20, 15), avatarSize: Math.max(32, 40 * m.s),
+            x: feed.x + 4, y: feed.y + 2, width: feed.w - 14, height: feed.h - 4,
+            fontSize: Math.max(15, m.type.body - 1), avatarSize: Math.round(34 * m.u),
         });
 
         if (this.canWrite && this.chatInput.active) {
-            const sendWidth = 110 * m.s;
-            const inputWidth = m.panelW - 3 * pad - sendWidth;
-            this.chatInput.setPosition(m.left + pad + inputWidth / 2, inputTop + 30 * m.s);
-            this.chatInput.node.style.width = `${inputWidth}px`;
-            this.inputEl.style.fontSize = `${Math.max(16, 24 * m.s)}px`;
-            // The popup can grow up to the top of the feed, then scrolls.
-            this.mentionList.style.maxHeight = `${Math.max(120, feedBottom - feedTop)}px`;
+            const sendW = Math.max(96, Math.round(104 * m.u));
+            const inputW = footer.w - sendW - gap;
+            const rowCenter = footer.y + rowH / 2;
+            this.chatInput.node.style.width = `${inputW}px`;
+            this.inputEl.style.height = `${rowH}px`;
+            this.inputEl.style.fontSize = `${Math.max(16, m.type.body)}px`;
+            // The popup can grow up to the top of the chat, then scrolls.
+            this.mentionList.style.maxHeight = `${Math.max(120, rowCenter - content.y - rowH)}px`;
             this.chatInput.updateSize();
-            this.sendBtn.setPosition(m.right - pad - sendWidth / 2, inputTop + 30 * m.s).setScale(Math.max(m.s, 0.8));
+            this.chatInput.setPosition(footer.x + inputW / 2, rowCenter);
+            this.sendBtn.resize(sendW, rowH, m.type.button).setPosition(footer.x + footer.w - sendW / 2, rowCenter);
         }
     }
 }

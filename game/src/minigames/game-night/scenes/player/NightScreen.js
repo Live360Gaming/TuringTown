@@ -10,13 +10,13 @@ import {COLORS} from '../../../../core/theme.js';
  */
 export class NightScreen extends PlayerStage {
     build() {
-        this.titleText = this.addText('', {fontStyle: 'bold', align: 'center'});
+        this.titleText = this.addText('', {fontStyle: '800', align: 'center'});
         this.bodyText = this.addText('', {align: 'center'});
         this.detailText = this.addText('', {align: 'center'}).setColor(COLORS.gold);
         this.errorText = this.addText('', {align: 'center'}).setColor(COLORS.danger);
 
-        this.continueBtn = createTextButton(this, 0, 0, this.continueLabel ?? 'Continue', () => this.continue(),
-            {width: 300, height: 64, fontSize: '28px', variant: 'primary'});
+        this.continueBtn = createTextButton(this, 0, 0, this.continueLabel ?? 'Continue', () => this.continue(), {variant: 'primary'});
+        this.setActions([this.continueBtn]);
 
         this.listen(this.session, 'state', () => this.show());
         this.listen(this.session, 'roster', () => this.show());
@@ -34,6 +34,7 @@ export class NightScreen extends PlayerStage {
         this.bodyText.setText(body);
         this.detailText.setText(detail);
         this.continueBtn.setVisible(!!this.continueLabel && !!this.session.you?.leader);
+        if (this.metrics) this.relayout();
     }
 
     continue() {
@@ -42,6 +43,7 @@ export class NightScreen extends PlayerStage {
         this.session.invoke('ContinueNight').catch(err => {
             this.continueBtn.setEnabled(true);
             this.errorText.setText(hubErrorMessage(err));
+            this.relayout();
         });
     }
 
@@ -51,12 +53,17 @@ export class NightScreen extends PlayerStage {
         return mine < 0 ? null : {rank: mine + 1, points: standings[mine].points, of: standings.length};
     }
 
+    /** The texts this screen stacks, top to bottom. Subclasses may add their own. */
+    blocks() {
+        return [this.titleText, this.bodyText, this.detailText, this.errorText];
+    }
+
     layout(m) {
-        const wrap = m.panelW - 60 * m.s;
-        this.titleText.setPosition(m.cx, m.cy - 150 * m.s).setFontSize(m.fs(42, 22)).setWordWrapWidth(wrap);
-        this.bodyText.setPosition(m.cx, m.cy - 30 * m.s).setFontSize(m.fs(26, 16)).setWordWrapWidth(wrap);
-        this.detailText.setPosition(m.cx, m.cy + 80 * m.s).setFontSize(m.fs(26, 16)).setWordWrapWidth(wrap);
-        this.continueBtn.setPosition(m.cx, m.cy + 190 * m.s);
-        this.errorText.setPosition(m.cx, m.cy + 255 * m.s).setFontSize(m.fs(18, 14)).setWordWrapWidth(wrap);
+        const {content} = this.frame(m);
+        this.fitBlock(this.titleText, m.type.title + 4, content.w);
+        this.fitBlock(this.bodyText, m.type.heading, content.w);
+        this.fitBlock(this.detailText, m.type.body, content.w);
+        this.fitBlock(this.errorText, m.type.small, content.w);
+        this.stack(this.blocks(), content);
     }
 }

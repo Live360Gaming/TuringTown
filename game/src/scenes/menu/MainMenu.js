@@ -44,12 +44,14 @@ export class MainMenu extends Scene {
     layout() {
         const {width, height} = this.scale;
         const buttonHeight = 170;
+        const gap = 16;
         const buttonScale = (btn) => this.baseScale * 432 / btn.width;
-        // Shrink the buttons on small screens so they always fit.
-        this.baseScale = Math.min(1, width / 720, height / 600);
+        // As wide as a phone allows (so the small print on the buttons stays readable), never taller than the screen.
+        this.baseScale = Math.min(1.15, (width - 32) / 432, (height - 48) / (2 * buttonHeight + gap));
 
-        this.hostBtn.setPosition(width / 2, height / 2 - (buttonHeight / 2) * this.baseScale);
-        this.playerBtn.setPosition(width / 2, height / 2 + (buttonHeight / 2) * this.baseScale);
+        const half = (buttonHeight * this.baseScale + gap) / 2;
+        this.hostBtn.setPosition(width / 2, height / 2 - half);
+        this.playerBtn.setPosition(width / 2, height / 2 + half);
         this.hostBtn.setScale(buttonScale(this.hostBtn));
         this.playerBtn.setScale(buttonScale(this.playerBtn));
         this.notice?.setPosition(width / 2, 16).setWordWrapWidth(width - 32);

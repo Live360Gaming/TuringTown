@@ -2,6 +2,7 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {roundTitle} from '../../rounds.js';
+import {COLORS} from '../../../../core/theme.js';
 
 // The five public questions, one at a time. Each answer is sent as it is typed, so nothing is lost when time runs out.
 export class TuringTownPlayerRapidFire extends PlayerStage {
@@ -15,10 +16,10 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         this.sent = this.questions.map(() => '');
         this.index = 0;
 
-        this.title = this.addText(roundTitle(this.session.state), {fontStyle: 'bold'});
-        this.countText = this.addText('', {align: 'center'});
-        this.questionText = this.addText('', {align: 'center'});
-        this.statusText = this.addText('Everyone will see these answers.', {align: 'center'});
+        this.title = this.addText(roundTitle(this.session.state), {fontStyle: '800'});
+        this.countText = this.addText('', {align: 'center', fontFamily: '"Space Mono", monospace'}).setColor(COLORS.cyan);
+        this.questionText = this.addText('', {align: 'center', fontStyle: '800'}).setColor(COLORS.gold);
+        this.statusText = this.addText('Everyone will see these answers.', {align: 'center'}).setColor(COLORS.textMuted);
 
         const input = document.createElement('input');
         input.placeholder = 'Your answer';
@@ -35,8 +36,9 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         });
         this.inputEl = input;
         this.answerInput = this.add.dom(0, 0, input);
-        this.backBtn = createTextButton(this, 0, 0, 'Back', () => this.move(-1), {width: 130, height: 56, fontSize: '24px', variant: 'ghost'});
-        this.nextBtn = createTextButton(this, 0, 0, 'Next', () => this.move(1), {width: 170, height: 56, fontSize: '26px'});
+        this.backBtn = createTextButton(this, 0, 0, 'Back', () => this.move(-1), {variant: 'ghost'});
+        this.nextBtn = createTextButton(this, 0, 0, 'Next', () => this.move(1), {variant: 'primary'});
+        this.setActions([this.backBtn, this.nextBtn], {row: true});
         this.show();
     }
 
@@ -44,6 +46,9 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         this.countText.setText(`Question ${this.index + 1} of ${this.questions.length}`);
         this.questionText.setText(this.questions[this.index] ?? '');
         this.inputEl.value = this.answers[this.index];
+        this.backBtn.setEnabled(this.index > 0);
+        this.nextBtn.setLabel(this.index === this.questions.length - 1 ? 'Done' : 'Next');
+        if (this.metrics) this.relayout();
     }
 
     move(step) {
@@ -55,7 +60,9 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
             this.show();
         } else if (step > 0) {
             const missing = this.answers.filter(a => !a.trim()).length;
-            this.statusText.setText(missing ? `${missing} still blank. Use Back to fill them in.` : 'All five are in. Watch the TV.');
+            this.statusText.setText(missing ? `${missing} still blank. Use Back to fill them in.` : 'All five are in. Watch the TV.')
+                .setColor(missing ? COLORS.gold : COLORS.green);
+            this.relayout();
         }
     }
 
@@ -67,21 +74,25 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
             await this.session.invoke('SubmitRapidAnswer', `q${index + 1}`, text);
         } catch (err) {
             this.sent[index] = '';
-            this.statusText.setText(`Question ${index + 1}: ${hubErrorMessage(err)}`);
+            this.statusText.setText(`Question ${index + 1}: ${hubErrorMessage(err)}`).setColor(COLORS.danger);
+            this.relayout();
         }
     }
 
     layout(m) {
-        const pad = 24 * m.s;
-        const wrap = m.panelW - 2 * pad;
-        this.title.setPosition(m.cx, m.top + 120 * m.s).setFontSize(m.fs(36, 22));
-        this.countText.setPosition(m.cx, m.top + 175 * m.s).setFontSize(m.fs(22, 14));
-        this.questionText.setPosition(m.cx, m.top + 250 * m.s).setFontSize(m.fs(30, 18)).setWordWrapWidth(wrap);
-        this.inputEl.style.width = `${wrap}px`;
-        this.inputEl.style.fontSize = `${Math.max(16, 24 * m.s)}px`;
-        this.answerInput.setPosition(m.cx, m.top + 350 * m.s).updateSize();
-        this.backBtn.setPosition(m.cx - 100 * m.s, m.top + 440 * m.s).setScale(Math.max(m.s, 0.8));
-        this.nextBtn.setPosition(m.cx + 80 * m.s, m.top + 440 * m.s).setScale(Math.max(m.s, 0.8));
-        this.statusText.setPosition(m.cx, m.top + 520 * m.s).setFontSize(m.fs(20, 14)).setWordWrapWidth(wrap);
+        const rowH = m.button.height;
+        // The answer box sits right above Back / Next, pinned to the bottom with them.
+        const {content, footer} = this.frame(m, {extra: rowH});
+        this.fitBlock(this.title, m.type.title, content.w);
+        this.fitBlock(this.countText, m.type.small, content.w);
+        this.fitBlock(this.questionText, m.type.heading + 2, content.w);
+        this.fitBlock(this.statusText, m.type.small + 1, content.w);
+        this.stack([this.title, this.countText, this.questionText, this.statusText], content);
+
+        this.inputEl.style.width = `${footer.w}px`;
+        this.inputEl.style.height = `${rowH}px`;
+        this.inputEl.style.fontSize = `${Math.max(16, m.type.body)}px`;
+        this.answerInput.updateSize();
+        this.answerInput.setPosition(footer.x + footer.w / 2, footer.y + rowH / 2);
     }
 }

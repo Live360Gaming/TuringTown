@@ -1,7 +1,7 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {addHoverFill, BTN} from '../../../../core/ui/Button.js';
-import {COLORS} from '../../../../core/theme.js';
+import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
+import {COLORS, textStyle} from '../../../../core/theme.js';
 
 const BUZZ_READY = 0xff2d6f;
 const BUZZ_WAIT = 0x55597d;
@@ -16,11 +16,11 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
     build() {
         const data = this.session.state.data ?? {};
         this.out = (data.out ?? []).includes(this.session.you?.id);
-        this.questionText = this.addText(data.text ?? '', {fontStyle: 'bold', align: 'center'}).setColor(COLORS.gold);
+        this.questionText = this.addText(data.text ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
 
         this.button = this.add.circle(0, 0, 150, BUZZ_WAIT).setStrokeStyle(8, 0xffffff).setInteractive({useHandCursor: true});
-        this.buttonLabel = this.add.text(0, 0, 'BUZZ', {fontSize: '64px', fontStyle: 'bold', color: '#ffffff'}).setOrigin(0.5);
+        this.buttonLabel = this.add.text(0, 0, 'BUZZ', textStyle('button', {fontSize: '64px', color: COLORS.text})).setOrigin(0.5).setResolution(window.devicePixelRatio);
         this.button.on('pointerdown', () => this.buzz());
         this.input.keyboard.on('keydown-SPACE', () => this.buzz());
 
@@ -56,14 +56,29 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
     }
 
     layout(m) {
-        const wrap = m.panelW - 50 * m.s;
-        this.questionText.setPosition(m.cx, m.top + m.headerH + 80 * m.s).setFontSize(m.fs(26, 16)).setWordWrapWidth(wrap);
-        const radius = Math.min(m.panelW * 0.36, (m.bottom - m.top) * 0.22);
-        const y = m.cy + 70 * m.s;
+        const {content} = this.frame(m);
+        const gap = m.space.lg;
+        // A short, wide screen: the question on the left, the buzzer on the right.
+        const twoCol = m.columns === 2;
+        const qW = twoCol ? Math.round(content.w * 0.55) : content.w;
+        this.fitBlock(this.questionText, m.type.heading + 2, qW);
+        if (this.questionText.height > content.h * (twoCol ? 0.9 : 0.42)) this.fitBlock(this.questionText, m.type.body, qW);
+        const area = twoCol
+            ? {x: content.x + qW + gap, y: content.y, w: content.w - qW - gap, h: content.h}
+            : {x: content.x, y: content.y + this.questionText.height + gap, w: content.w, h: content.h - this.questionText.height - gap};
+        this.fitBlock(this.statusText, m.type.body, area.w);
+
+        if (twoCol) this.questionText.setPosition(content.x + qW / 2, content.y + content.h / 2);
+        else this.questionText.setPosition(content.cx, content.y + this.questionText.height / 2);
+
+        // The buzzer takes the room that is left, above the status line.
+        const statusH = this.statusText.height + m.space.md;
+        const radius = Math.max(48, Math.min(area.w * 0.42, (area.h - statusH) / 2 - m.space.sm, 170));
+        const y = area.y + (area.h - statusH) / 2;
         // Scaled rather than resized, so the tap area grows with it.
-        this.button.setPosition(m.cx, y).setScale(radius / 150);
-        this.buttonLabel.setPosition(m.cx, y).setFontSize(Math.max(28, radius * 0.42));
-        this.statusText.setPosition(m.cx, y + radius + 40 * m.s).setFontSize(m.fs(24, 16)).setWordWrapWidth(wrap);
+        this.button.setPosition(area.x + area.w / 2, y).setScale(radius / 150);
+        this.buttonLabel.setPosition(area.x + area.w / 2, y).setFontSize(Math.max(24, Math.round(radius * 0.4)));
+        this.statusText.setPosition(area.x + area.w / 2, y + radius + m.space.md + this.statusText.height / 2);
     }
 }
 
@@ -76,46 +91,45 @@ export class ShoutOutPlayerBuzzed extends PlayerStage {
     build() {
         const data = this.session.state.data ?? {};
         this.mine = data.buzzerId === this.session.you?.id;
-        this.questionText = this.addText(data.text ?? '', {fontStyle: 'bold', align: 'center'}).setColor(COLORS.gold);
+        this.questionText = this.addText(data.text ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText(this.mine ? 'Your answer?' : `${data.buzzerAlias ?? 'Someone'} buzzed in!`, {align: 'center'});
         this.cards = this.mine ? (data.options ?? []).map(option => this.createCard(option)) : [];
         if (this.mine) navigator.vibrate?.([40, 40, 40]);
     }
 
     createCard(option) {
-        const bg = this.add.rectangle(0, 0, 480, 84, BTN).setStrokeStyle(3, 0xffffff).setInteractive({useHandCursor: true});
-        addHoverFill(bg);
-        const label = this.add.text(0, 0, `${option.id.toUpperCase()}   ${option.text}`, {
-            fontSize: '28px', color: '#ffffff', align: 'center', wordWrap: {width: 440},
-        }).setOrigin(0.5);
-        const container = this.add.container(0, 0, [bg, label]);
-        bg.on('pointerup', () => this.answer(option.id, bg));
-        return {container, bg};
+        const card = createChoiceCard(this, `${option.id.toUpperCase()}   ${option.text}`, () => this.answer(option.id, card));
+        return card;
     }
 
-    answer(id, bg) {
+    answer(id, card) {
         if (this.answered) return;
         this.answered = true;
-        bg.setStrokeStyle(6, 0x39ff14);
+        card.setPicked(true);
         this.session.invoke('ShoutOutAnswer', id)
-            .then(() => this.statusText.setText('Locked in! Look at the TV.'))
+            .then(() => this.setStatus('Locked in! Look at the TV.'))
             .catch(err => {
                 this.answered = false;
-                this.statusText.setText(hubErrorMessage(err));
+                card.setPicked(false);
+                this.setStatus(hubErrorMessage(err));
             });
     }
 
+    setStatus(text) {
+        this.statusText.setText(text);
+        this.relayout();
+    }
+
     layout(m) {
-        const wrap = m.panelW - 50 * m.s;
-        this.questionText.setPosition(m.cx, m.top + m.headerH + 70 * m.s).setFontSize(m.fs(24, 16)).setWordWrapWidth(wrap);
-        const statusY = this.questionText.y + this.questionText.height / 2 + 40 * m.s;
-        this.statusText.setPosition(m.cx, this.cards.length ? statusY : m.cy).setFontSize(m.fs(28, 18)).setWordWrapWidth(wrap);
-        const scale = Math.min(m.s, (m.panelW - 30) / 480);
-        let y = statusY + 40 * m.s;
-        this.cards.forEach(({container}) => {
-            const h = 84 * scale;
-            container.setScale(scale).setPosition(m.cx, y + h / 2);
-            y += h + 14 * m.s;
-        });
+        const {content} = this.frame(m);
+        this.fitBlock(this.questionText, m.type.heading, content.w);
+        this.fitBlock(this.statusText, this.cards.length ? m.type.body : m.type.title, content.w);
+        if (this.cards.length === 0) {
+            this.stack([this.questionText, this.statusText], content);
+            return;
+        }
+        // The four answers: one column on a phone, two across on a wider or shorter screen.
+        const cols = content.w >= 520 ? 2 : 1;
+        layoutCardGrid(this, this.cards, content, cols, m, {before: [this.questionText, this.statusText]});
     }
 }

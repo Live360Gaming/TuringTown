@@ -7,15 +7,22 @@ import {listen} from './listen.js';
 import {getSession, leaveToMenu} from '../session.js';
 import {attachCountdown} from '../countdown.js';
 import {createAvatar} from '../characters.js';
-import {COLORS, HEX, fontPx, textStyle} from '../theme.js';
+import {COLORS, HEX, textStyle} from '../theme.js';
+import {measure, regions} from './playerMetrics.js';
+import {ScrollArea} from './ScrollArea.js';
+import {visibleArea, watchViewport} from '../viewport.js';
 
 /**
- * Base for a screen on a player's phone or laptop during a game. It fills the whole window and draws the card
- * every screen sits on, with the player's own avatar and alias at the top, the stage countdown and a small
- * Quit button. Subclasses create their objects in `build()` and position them in `layout(m)`.
+ * Base for a screen on a player's phone, tablet or laptop during a game. It fills the window and draws the card every
+ * screen sits on, with a header (the player's avatar and alias, the stage countdown and Quit), a content area and a
+ * footer for the screen's buttons, which is pinned so the main action is always on screen.
  *
- * `layout` gets the metrics `m`: {cx, cy, s, width, height, panelW, panelH, left, right, top, bottom}, where `s`
- * is the scale factor for this window size and the rest describe the card.
+ * Subclasses create their objects in `build()` and place them in `layout(m)`. `m` comes from `measure()` in
+ * playerMetrics.js ({cls, compact, columns, cx, cy, left, right, top, bottom, panelW, panelH, headerH, pad, type,
+ * space, button, ...}). In `layout`, a screen usually calls:
+ *  - `this.frame(m, {extra})`: the content and footer boxes (`extra` is footer room for the screen's own inputs),
+ *  - `this.stack(items, content)`: stacks texts and cards in the content box, centred, scrolling if they overflow,
+ *  - and the footer actions registered in `build()` with `this.setActions([...])` are placed for it.
  */
 export class PlayerStage extends Scene {
     constructor(key, {escapeLeaves = true} = {}) {
@@ -43,16 +50,28 @@ export class PlayerStage extends Scene {
             .setOrigin(0, 0.5).setResolution(window.devicePixelRatio);
         this.timerText = this.add.text(0, 0, '', textStyle('timer', {stroke: undefined, strokeThickness: 0}))
             .setOrigin(1, 0.5).setResolution(window.devicePixelRatio);
-        this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => leaveToMenu(this), {width: 84, height: 44, fontSize: '20px', variant: 'ghost'});
+        this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => leaveToMenu(this), {width: 84, height: 44, fontSize: '18px', variant: 'ghost'});
 
         if (this.escapeLeaves) this.input.keyboard.on('keydown-ESC', () => leaveToMenu(this));
         attachCountdown(this, this.session, this.timerText);
+
+        this.scroller = new ScrollArea(this);
+        // Scene objects are reused, so forget the last visit's layout until this one is laid out.
+        this.metrics = null;
+        this.secretPill = null;
+        this.actions = [];
+        this.actionsRow = false;
 
         this.build();
         this.buildSecret();
         this.relayout();
         this.scale.on('resize', this.relayout, this);
-        this.events.once('shutdown', () => this.scale.off('resize', this.relayout, this));
+        // iPhones keep the page size when the keyboard opens and only shrink what is visible.
+        const unwatch = watchViewport(() => this.relayout());
+        this.events.once('shutdown', () => {
+            this.scale.off('resize', this.relayout, this);
+            unwatch();
+        });
     }
 
     /** Create this screen's objects. */
@@ -61,49 +80,104 @@ export class PlayerStage extends Scene {
     /** Position this screen's objects. Called on every resize. */
     layout() {}
 
-    relayout() {
-        const {width, height} = this.scale;
-        const cx = width / 2;
-        const cy = height / 2;
-        // The card fills the screen (inside a gutter and the notch margins) instead of a fixed 560x700 shape.
-        // `s` is the card's width relative to a 560px card, so subclass geometry still scales as before.
-        const safe = safeInsets();
-        const gutter = 16;
-        const panelW = Math.min(width - 2 * gutter - safe.left - safe.right, 600);
-        const panelH = Math.min(height - 2 * gutter - safe.top - safe.bottom, 920);
-        const s = Phaser.Math.Clamp(panelW / 560, 0.5, 1.5);
-        const cy2 = safe.top + gutter + (height - safe.top - safe.bottom - 2 * gutter) / 2;
-        const headerH = Math.max(60, 90 * s);
-        const m = {
-            cx, cy: cy2, s, width, height, panelW, panelH, safe, headerH,
-            left: cx - panelW / 2, right: cx + panelW / 2, top: cy2 - panelH / 2, bottom: cy2 + panelH / 2,
-            fs: (px, min = 14) => fontPx(px, s, min),
-        };
+    /**
+     * The buttons pinned to the bottom of the card, in order. With `row`, they sit side by side (Back / Next);
+     * otherwise the first is full width and any others stack above it on a phone or beside it on a wide screen.
+     * Hidden buttons take no room.
+     */
+    setActions(buttons, {row = false} = {}) {
+        this.actions = buttons.filter(Boolean);
+        this.actionsRow = row;
+    }
 
-        this.background.setPosition(cx, cy)
+    relayout() {
+        // A late viewport event can arrive after the scene has gone.
+        if (this.sys.settings.status >= Phaser.Scenes.SHUTDOWN) return;
+        const {width, height} = this.scale;
+        // With an iPhone keyboard up, lay the card out in the band that is still visible.
+        const view = visibleArea(height);
+        const m = measure({width, height: view.keyboard > 0 ? view.height : height, top: view.keyboard > 0 ? view.top : 0, safe: safeInsets()});
+        m.keyboard = view.keyboard;
+        // Older names, still used by a few helpers.
+        m.s = m.u;
+        m.fs = (px, min = 14) => Math.max(min, Math.round(px * m.u));
+        this.metrics = m;
+
+        this.background.setPosition(width / 2, height / 2)
             .setScale(Math.max(width / this.background.width, height / this.background.height));
 
-        drawPanel(this.panel, m.left, m.top, panelW, panelH, s, {headerH});
+        drawPanel(this.panel, m.left, m.top, m.panelW, m.panelH, m.u, {headerH: m.headerH});
+        this.layoutHeader(m);
+        this.layout(m);
+        this.layoutSecret(m);
+    }
 
-        // Header: portrait with a ring in the player's color, the alias, the countdown and Quit.
-        const hy = m.top + headerH / 2;
-        const avatarSize = Math.min(56, headerH - 12);
-        const ax = m.left + 14 + avatarSize / 2;
+    // The header: portrait with a ring in the player's color, the alias, the countdown and Quit.
+    layoutHeader(m) {
+        const hy = m.top + m.headerH / 2;
+        const avatarSize = Math.min(m.compact ? 38 : 48, m.headerH - 14);
+        const ax = m.left + m.pad * 0.8 + avatarSize / 2;
         this.youAvatar?.setPosition(ax, hy).setScale(avatarSize / 72);
         this.youRing.clear();
         if (this.session.you) {
             this.youRing.lineStyle(3, Phaser.Display.Color.HexStringToColor(this.session.you.color).color, 1)
-                .strokeCircle(ax, hy, avatarSize / 2 + 1);
+                .strokeCircle(ax, hy, avatarSize / 2 + 2);
         }
-        const quitX = m.right - 12 - 42;
+        const quitW = Math.max(64, Math.round(68 * m.u));
+        const quitH = Math.min(44, m.headerH - 8);
+        this.quitBtn.resize(quitW, quitH, m.type.small);
+        const quitX = m.right - m.pad * 0.8 - quitW / 2;
         this.quitBtn.setPosition(quitX, hy);
-        this.timerText.setPosition(quitX - 42 - 10, hy).setFontSize(m.fs(32, 22));
-        const nameLeft = ax + avatarSize / 2 + 12;
-        this.fitText(this.youText, m.fs(26, 16), this.timerText.x - this.timerText.width - 10 - nameLeft);
+        this.timerText.setFontSize(m.type.timer).setPosition(quitX - quitW / 2 - m.space.md, hy);
+        const timerW = this.timerText.visible && this.timerText.text ? this.timerText.width + m.space.md : 0;
+        const nameLeft = ax + avatarSize / 2 + m.space.md;
+        this.fitText(this.youText, m.type.name, quitX - quitW / 2 - m.space.md - timerW - nameLeft, 13);
         this.youText.setPosition(nameLeft, hy);
+    }
 
-        this.layout(m);
-        this.layoutSecret(m);
+    /**
+     * The content and footer boxes for this screen. `extra` is footer room (px) the screen needs for its own things
+     * above the actions (a text box). The actions registered with `setActions` are placed in the footer here.
+     */
+    frame(m, {extra = 0} = {}) {
+        const actions = this.actions.filter(b => b.visible);
+        const gap = m.space.md;
+        // Side by side on a wide or short screen (and for Back / Next pairs); stacked on a portrait phone, with the
+        // first (main) action at the bottom, under the thumb.
+        const sideBySide = this.actionsRow || m.cls !== 'phone';
+        const rows = !actions.length ? [] : sideBySide ? [actions] : actions.map(b => [b]).reverse();
+        const actionsH = rows.length ? rows.length * m.button.height + (rows.length - 1) * gap : 0;
+        const pillH = this.secretPill?.visible ? m.type.small + m.space.sm : 0;
+        const footerH = extra + actionsH + (extra && actionsH ? gap : 0);
+        const {content, footer} = regions(m, footerH);
+        content.h -= pillH;
+        this.secretBottom = content.y + content.h + pillH / 2 + m.space.xs;
+
+        let y = footer.y + footer.h - actionsH + m.button.height / 2;
+        for (const row of rows) {
+            // A lone action on a wide card does not need to stretch edge to edge.
+            const cap = row.length === 1 && m.cls !== 'phone' ? 420 : Infinity;
+            const w = Math.min(cap, (footer.w - (row.length - 1) * gap) / row.length);
+            const start = footer.x + (footer.w - (row.length * w + (row.length - 1) * gap)) / 2;
+            row.forEach((btn, i) => btn.resize(w, m.button.height, m.type.button).setPosition(start + w / 2 + i * (w + gap), y));
+            y += m.button.height + gap;
+        }
+        footer.extraH = extra;
+        return {content, footer};
+    }
+
+    /** Stacks items in the content box (centred, scrolling when they overflow). See ScrollArea.layout. */
+    stack(items, box, opts = {}) {
+        const m = this.metrics;
+        this.scroller.add(items.map(item => item?.obj ?? item));
+        return this.scroller.layout(items, box, {gap: m.space.lg, ...opts});
+    }
+
+    /** Sets a text's size and wrap width (long words break instead of running off the card). */
+    fitBlock(text, fontSize, width) {
+        text.setFontSize(fontSize);
+        text.setWordWrapWidth(width, true);
+        return text;
     }
 
     /**
@@ -141,27 +215,37 @@ export class PlayerStage extends Scene {
     }
 
     layoutSecret(m) {
-        this.secretPill?.setPosition(m.cx, m.bottom - 22 * m.s).setFontSize(m.fs(18, 13));
+        if (this.secretPill?.visible) {
+            this.secretPill.setFontSize(m.type.small).setPosition(m.cx, this.secretBottom ?? m.bottom - m.pad);
+        }
         const card = this.secretCard;
         if (!card) return;
-        const w = m.panelW - 30 * m.s;
+        const w = Math.min(m.panelW - 2 * m.space.md, 520);
+        const inner = w - 2 * m.pad;
         card.shade.setSize(m.width, m.height);
-        card.title.setFontSize(m.fs(38, 22)).setWordWrapWidth(w - 40 * m.s);
-        card.text.setFontSize(m.fs(24, 15)).setWordWrapWidth(w - 50 * m.s);
-        const h = card.title.height + card.text.height + 160 * m.s;
+        this.fitBlock(card.title, m.type.title, inner);
+        this.fitBlock(card.text, m.type.body, inner);
+        card.ok.resize(Math.min(inner, 300), m.button.height, m.type.button);
+        // Never taller than the screen: the text shrinks a step on a short screen.
+        const maxH = m.panelH - 2 * m.space.md;
+        let h = card.title.height + card.text.height + m.button.height + 2 * m.pad + 2 * m.space.lg;
+        if (h > maxH) {
+            this.fitBlock(card.text, m.type.small, inner);
+            h = Math.min(maxH, card.title.height + card.text.height + m.button.height + 2 * m.pad + 2 * m.space.lg);
+        }
         const top = m.cy - h / 2;
         card.plate.clear().fillStyle(HEX.surface, 1).fillRoundedRect(m.cx - w / 2, top, w, h, 22)
             .lineStyle(4, HEX.gold, 1).strokeRoundedRect(m.cx - w / 2, top, w, h, 22);
-        card.title.setPosition(m.cx, top + 30 * m.s + card.title.height / 2);
-        card.text.setPosition(m.cx, card.title.y + card.title.height / 2 + 20 * m.s + card.text.height / 2);
-        card.ok.setPosition(m.cx, top + h - 50 * m.s).setScale(Math.max(m.s, 0.6));
+        card.title.setPosition(m.cx, top + m.pad + card.title.height / 2);
+        card.text.setPosition(m.cx, card.title.y + card.title.height / 2 + m.space.lg + card.text.height / 2);
+        card.ok.setPosition(m.cx, top + h - m.pad - m.button.height / 2);
     }
 
-    /** Shrinks a single-line text to fit `maxWidth`, down to 13px, then cuts it with an ellipsis. */
-    fitText(text, fontSize, maxWidth) {
+    /** Shrinks a single-line text to fit `maxWidth`, down to `min` px, then cuts it with an ellipsis. */
+    fitText(text, fontSize, maxWidth, min = 13) {
         const full = text.getData('full') ?? text.text;
         text.setData('full', full).setText(full);
-        for (let size = fontSize; size >= 13; size--) {
+        for (let size = fontSize; size >= min; size--) {
             text.setFontSize(size);
             if (text.width <= maxWidth) return;
         }
@@ -177,8 +261,15 @@ export class PlayerStage extends Scene {
         listen(this, emitter, event, handler);
     }
 
-    /** A text object that stays sharp on high-DPI phones. */
+    /** A text object that stays sharp on high-DPI phones, and whose long words wrap instead of spilling out. */
     addText(text = '', style = {}) {
-        return this.add.text(0, 0, text, textStyle('body', {color: COLORS.text, ...style})).setOrigin(0.5).setResolution(window.devicePixelRatio);
+        return this.add.text(0, 0, text, textStyle('body', {color: COLORS.text, wordWrap: {width: 300, useAdvancedWrap: true}, ...style}))
+            .setOrigin(0.5).setResolution(window.devicePixelRatio);
+    }
+
+    /** Sets a text's full content (for texts that fitText may have shortened). */
+    setFullText(text, value) {
+        text.setData('full', value).setText(value);
+        return text;
     }
 }

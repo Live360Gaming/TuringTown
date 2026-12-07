@@ -1,6 +1,7 @@
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
+import {COLORS} from '../../../../core/theme.js';
 
 // One short answer to the hot topic. It stays hidden unless it is the one shown on the hot seat.
 export class TuringTownPlayerHotTopic extends PlayerStage {
@@ -10,9 +11,9 @@ export class TuringTownPlayerHotTopic extends PlayerStage {
 
     build() {
         this.sending = false;
-        this.title = this.addText('One more question', {fontStyle: 'bold'});
-        this.promptText = this.addText(this.session.state.data?.topic ?? '', {align: 'center'});
-        this.statusText = this.addText('Nobody sees this yet. It may come back.', {align: 'center'});
+        this.title = this.addText('One more question', {fontStyle: '800'});
+        this.promptText = this.addText(this.session.state.data?.topic ?? '', {align: 'center', fontStyle: '800'}).setColor(COLORS.gold);
+        this.statusText = this.addText('Nobody sees this yet. It may come back.', {align: 'center'}).setColor(COLORS.textMuted);
 
         // A real HTML input so phones bring up their keyboard.
         const input = document.createElement('input');
@@ -25,7 +26,7 @@ export class TuringTownPlayerHotTopic extends PlayerStage {
         });
         this.inputEl = input;
         this.answerInput = this.add.dom(0, 0, input);
-        this.sendBtn = createTextButton(this, 0, 0, 'Send', () => this.send(), {width: 160, height: 56, fontSize: '26px'});
+        this.sendBtn = createTextButton(this, 0, 0, 'Send', () => this.send(), {variant: 'primary'});
     }
 
     async send() {
@@ -34,23 +35,33 @@ export class TuringTownPlayerHotTopic extends PlayerStage {
         this.sending = true;
         try {
             await this.session.invoke('SubmitHotTopic', text);
-            this.statusText.setText('Locked in. You can change it until time is up.');
+            this.statusText.setText('Locked in. You can change it until time is up.').setColor(COLORS.green);
         } catch (err) {
-            this.statusText.setText(hubErrorMessage(err));
+            this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);
         } finally {
+            this.relayout();
             this.sending = false;
         }
     }
 
     layout(m) {
-        const pad = 24 * m.s;
-        const wrap = m.panelW - 2 * pad;
-        this.title.setPosition(m.cx, m.top + 120 * m.s).setFontSize(m.fs(36, 22));
-        this.promptText.setPosition(m.cx, m.top + 220 * m.s).setFontSize(m.fs(30, 18)).setWordWrapWidth(wrap);
-        this.inputEl.style.width = `${wrap}px`;
-        this.inputEl.style.fontSize = `${Math.max(16, 24 * m.s)}px`;
-        this.answerInput.setPosition(m.cx, m.top + 330 * m.s).updateSize();
-        this.sendBtn.setPosition(m.cx, m.top + 420 * m.s).setScale(Math.max(m.s, 0.8));
-        this.statusText.setPosition(m.cx, m.top + 500 * m.s).setFontSize(m.fs(22, 16)).setWordWrapWidth(wrap);
+        const rowH = m.button.height;
+        const {content, footer} = this.frame(m, {extra: rowH});
+        this.fitBlock(this.title, m.type.title, content.w);
+        this.fitBlock(this.promptText, m.type.heading + 2, content.w);
+        this.fitBlock(this.statusText, m.type.small + 1, content.w);
+        this.stack([this.title, this.promptText, this.statusText], content);
+
+        // The answer box and Send share the footer row, so the keyboard never hides Send.
+        const gap = m.space.md;
+        const sendW = Math.max(100, Math.round(110 * m.u));
+        const inputW = footer.w - sendW - gap;
+        const rowY = footer.y + rowH / 2;
+        this.inputEl.style.width = `${inputW}px`;
+        this.inputEl.style.height = `${rowH}px`;
+        this.inputEl.style.fontSize = `${Math.max(16, m.type.body)}px`;
+        this.answerInput.updateSize();
+        this.answerInput.setPosition(footer.x + inputW / 2, rowY);
+        this.sendBtn.resize(sendW, rowH, m.type.button).setPosition(footer.x + footer.w - sendW / 2, rowY);
     }
 }

@@ -1,6 +1,7 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
+import {COLORS} from '../../../../core/theme.js';
 
 // The end of the game, on the phone. The host, or the leader (the first player), decides when the night moves on.
 export class TuringTownPlayerResults extends PlayerStage {
@@ -14,30 +15,34 @@ export class TuringTownPlayerResults extends PlayerStage {
         const {winner, hotSeatWasTheirs, roles = []} = this.session.state.data ?? {};
         const humansWon = winner === 'Humans';
         const imposter = roles.find(r => r.imposter);
-        this.title = this.addText(humansWon ? 'The humans win!' : 'The bots win!', {fontStyle: 'bold', align: 'center'});
+        this.title = this.addText(humansWon ? 'The humans win!' : 'The bots win!', {fontStyle: '800', align: 'center'});
         this.subText = this.addText([humansWon ? 'A bot was caught.' : 'The bots blended in perfectly.',
             hotSeatWasTheirs === true ? 'The hot seat answer really was theirs.' : hotSeatWasTheirs === false ? 'Somebody else wrote the hot seat answer.' : '',
             imposter?.playerId === this.session.you?.id ? 'You were the Imposter! Your bonus shows on the scoreboard.'
                 : imposter ? `${imposter.alias} was the Imposter.` : '',
         ].filter(Boolean).join('\n'), {align: 'center'});
-        this.hintText = this.addText('Look at the TV to see who was who.', {align: 'center'});
+        this.hintText = this.addText('Look at the TV to see who was who.', {align: 'center'}).setColor(COLORS.textMuted);
 
         // Only the leader (the first player to join) can move the night on to the next game.
-        this.errorText = this.addText('', {align: 'center'}).setColor('#ff4d4d');
-        this.againBtn = createTextButton(this, 0, 0, 'Continue', () => this.playAgain(), {width: 300, height: 64, fontSize: '30px', variant: 'primary'});
+        this.errorText = this.addText('', {align: 'center'}).setColor(COLORS.danger);
+        this.againBtn = createTextButton(this, 0, 0, 'Continue', () => this.playAgain(), {variant: 'primary'});
         this.againBtn.setVisible(!!this.session.you?.leader);
+        this.setActions([this.againBtn]);
     }
 
     playAgain() {
-        this.session.invoke('ContinueNight').catch(err => this.errorText.setText(hubErrorMessage(err)));
+        this.session.invoke('ContinueNight').catch(err => {
+            this.errorText.setText(hubErrorMessage(err));
+            this.relayout();
+        });
     }
 
     layout(m) {
-        const wrap = m.panelW - 60 * m.s;
-        this.title.setPosition(m.cx, m.cy - 80 * m.s).setFontSize(m.fs(48, 22)).setWordWrapWidth(wrap);
-        this.subText.setPosition(m.cx, m.cy + 20 * m.s).setFontSize(m.fs(28, 16)).setWordWrapWidth(wrap);
-        this.hintText.setPosition(m.cx, m.cy + 120 * m.s).setFontSize(m.fs(24, 16)).setWordWrapWidth(wrap);
-        this.againBtn.setPosition(m.cx, m.cy + 210 * m.s);
-        this.errorText.setPosition(m.cx, m.cy + 275 * m.s).setFontSize(m.fs(18, 14)).setWordWrapWidth(wrap);
+        const {content} = this.frame(m);
+        this.fitBlock(this.title, m.type.title + 6, content.w);
+        this.fitBlock(this.subText, m.type.body, content.w);
+        this.fitBlock(this.hintText, m.type.small + 1, content.w);
+        this.fitBlock(this.errorText, m.type.small, content.w);
+        this.stack([this.title, this.subText, this.hintText, this.errorText], content);
     }
 }

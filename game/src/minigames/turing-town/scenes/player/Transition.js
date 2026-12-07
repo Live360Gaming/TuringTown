@@ -1,6 +1,7 @@
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {COLORS} from '../../../../core/theme.js';
+import {COLORS, HEX, readableOn} from '../../../../core/theme.js';
+import {createPlatedText} from '../../../../core/ui/Plate.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {TRANSITIONS} from '../../data/transitions.js';
 
@@ -12,11 +13,15 @@ export class TuringTownPlayerTransition extends PlayerStage {
 
     build() {
         this.timerText.setVisible(false);
-        this.title = this.addText('', {fontStyle: 'bold', align: 'center'}).setColor(COLORS.gold);
+        this.title = this.addText('', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.captionText = this.addText('', {align: 'center'});
-        this.detailText = this.addText('', {align: 'center', fontStyle: 'bold'});
-        this.skipBtn = createTextButton(this, 0, 0, 'Skip', () => this.skip(), {width: 220, height: 60, fontSize: '26px'});
+        // Who is on the hot seat (a heading), then their question and the answer under their name (a quote card).
+        this.nameText = this.addText('', {align: 'center', fontStyle: '800'});
+        this.quoteCard = createPlatedText(this, '', {style: {fontStyle: '700'}, look: {edge: HEX.gold, edgeAlpha: 0.7, alpha: 0.6}});
+        this.detailText = this.addText('', {align: 'center', fontStyle: 'italic'}).setColor(COLORS.gold);
+        this.skipBtn = createTextButton(this, 0, 0, 'Skip', () => this.skip());
         this.skipBtn.setVisible(!!this.session.you?.leader);
+        this.setActions([this.skipBtn]);
 
         this.listen(this.session, 'state', () => this.showBeat());
         this.showBeat();
@@ -29,12 +34,13 @@ export class TuringTownPlayerTransition extends PlayerStage {
         this.title.setText(step.title);
         this.captionText.setText(step.caption);
 
-        let detail = data.hostLine ?? '';
-        if (data.hotSeat) {
-            detail = data.hotSeat.id === this.session.you?.id ? 'It is YOU.' : data.hotSeat.alias;
-            if (data.beat === 'answer') detail += `\n${data.topic}\n"${data.answer ?? 'said nothing'}"`;
-        }
-        this.detailText.setText(detail);
+        const hot = data.hotSeat;
+        this.detailText.setText(hot ? '' : data.hostLine ?? '');
+        this.nameText.setText(!hot ? '' : hot.id === this.session.you?.id ? 'It is YOU!' : hot.alias)
+            .setColor(hot ? readableOn(hot.color) : COLORS.text);
+        const quote = hot && data.beat === 'answer' ? `${data.topic}\n"${data.answer ?? 'said nothing'}"` : '';
+        this.quoteCard.setText(quote).setVisible(!!quote);
+        if (this.metrics) this.relayout();
     }
 
     skip() {
@@ -42,10 +48,12 @@ export class TuringTownPlayerTransition extends PlayerStage {
     }
 
     layout(m) {
-        const wrap = m.panelW - 60 * m.s;
-        this.title.setPosition(m.cx, m.top + 140 * m.s).setFontSize(m.fs(36, 20)).setWordWrapWidth(wrap);
-        this.captionText.setPosition(m.cx, m.top + 280 * m.s).setFontSize(m.fs(26, 16)).setWordWrapWidth(wrap);
-        this.detailText.setPosition(m.cx, m.top + 460 * m.s).setFontSize(m.fs(28, 16)).setWordWrapWidth(wrap);
-        this.skipBtn.setPosition(m.cx, m.bottom - 70 * m.s);
+        const {content} = this.frame(m);
+        this.fitBlock(this.title, m.type.title + 2, content.w);
+        this.fitBlock(this.captionText, m.type.body, content.w);
+        this.fitBlock(this.nameText, m.type.title + 4, content.w);
+        this.quoteCard.relayout(content.w, m.type.body);
+        this.fitBlock(this.detailText, m.type.body, content.w);
+        this.stack([this.title, this.captionText, this.nameText, this.quoteCard, this.detailText], content);
     }
 }

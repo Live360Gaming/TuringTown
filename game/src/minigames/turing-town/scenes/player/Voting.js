@@ -1,12 +1,10 @@
 import {addHoverFill, BTN} from '../../../../core/ui/Button.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {readableOn} from '../../../../core/theme.js';
+import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {roundTitle} from '../../rounds.js';
 
-const CARD_W = 240;
-const CARD_H = 100;
 const SELECTED = 0x39ff14;
 
 // Tap the player you think is a bot. You can change your vote until time is up.
@@ -16,7 +14,7 @@ export class TuringTownPlayerVoting extends PlayerStage {
     }
 
     build() {
-        this.title = this.addText(roundTitle(this.session.state), {fontStyle: 'bold'});
+        this.title = this.addText(roundTitle(this.session.state), {fontStyle: '800'});
         this.statusText = this.addText('', {align: 'center'});
         this.cards = [];
         // The screen object is reused, so the last vote's list (now destroyed) must be forgotten.
@@ -43,18 +41,13 @@ export class TuringTownPlayerVoting extends PlayerStage {
     showAnswerList({answers = []}) {
         this.statusText.setText('Tap who seems off. Nobody leaves yet.');
         const list = document.createElement('div');
-        list.style.overflowY = 'auto';
-        list.style.display = 'flex';
-        list.style.flexDirection = 'column';
-        list.style.gap = '10px';
+        list.className = 'tt-answers';
 
         answers.filter(entry => entry.playerId !== this.session.you.id).forEach(entry => {
             const player = this.session.roster.find(p => p.id === entry.playerId);
             const block = document.createElement('button');
             block.type = 'button';
-            block.className = 'tt-input';
-            block.style.textAlign = 'left';
-            block.style.cursor = 'pointer';
+            block.className = 'tt-input tt-answer';
             // textContent only: aliases and answers are player text.
             const name = document.createElement('strong');
             name.textContent = entry.alias;
@@ -67,12 +60,13 @@ export class TuringTownPlayerVoting extends PlayerStage {
             block.addEventListener('click', async () => {
                 try {
                     await this.session.invoke('CastVote', entry.playerId);
-                    [...list.children].forEach(child => child.style.outline = 'none');
-                    block.style.outline = '4px solid #39ff14';
-                    this.statusText.setText(`You suspect ${entry.alias}.`);
+                    [...list.children].forEach(child => child.classList.remove('on'));
+                    block.classList.add('on');
+                    this.statusText.setText(`You suspect ${entry.alias}. Tap another to change.`);
                 } catch (err) {
                     this.statusText.setText(hubErrorMessage(err));
                 }
+                this.relayout();
             });
             list.append(block);
         });
@@ -82,20 +76,18 @@ export class TuringTownPlayerVoting extends PlayerStage {
     }
 
     createCard(player) {
-        const bg = this.add.rectangle(0, 0, CARD_W, CARD_H, BTN)
-            .setStrokeStyle(3, 0xffffff)
-            .setInteractive({useHandCursor: true});
-        const avatar = createAvatar(this, -CARD_W / 2 + 50, 0, 64, player);
+        const bg = this.add.rectangle(0, 0, 10, 10, BTN).setStrokeStyle(3, 0xffffff).setInteractive({useHandCursor: true});
+        const avatar = createAvatar(this, 0, 0, 64, player);
         const percent = this.session.state.data?.meter?.find(level => level.playerId === player.id)?.percent;
-        const text = percent ? `${player.alias}\n${percent}% suspected` : player.alias;
-        const label = this.add.text(-CARD_W / 2 + 96, 0, text, {fontSize: '22px', color: readableOn(player.color, '#405FC2'), wordWrap: {width: CARD_W - 110}})
-            .setOrigin(0, 0.5);
-        const container = this.add.container(0, 0, [bg, avatar, label]);
+        const name = this.add.text(0, 0, player.alias, textStyle('name', {color: readableOn(player.color, COLORS.blue)}))
+            .setOrigin(0, 0.5).setResolution(window.devicePixelRatio);
+        const meta = this.add.text(0, 0, percent ? `${percent}% suspected` : '', textStyle('body', {color: COLORS.text}))
+            .setOrigin(0, 0.5).setResolution(window.devicePixelRatio);
+        const container = this.add.container(0, 0, [bg, avatar, name, meta]);
 
         addHoverFill(bg);
-        bg.on('pointerup', () => this.vote(player, bg));
-
-        return {container, bg};
+        this.scroller.tap(bg, () => this.vote(player, bg));
+        return {container, bg, avatar, name, meta};
     }
 
     async vote(player, bg) {
@@ -107,33 +99,64 @@ export class TuringTownPlayerVoting extends PlayerStage {
         } catch (err) {
             this.statusText.setText(hubErrorMessage(err));
         }
+        this.relayout();
+    }
+
+    /** Sizes a card: avatar on the left, the name and the suspicion under it, at least a thumb tall. */
+    sizeCard(card, w, m) {
+        const h = Math.max(m.button.height + 12, Math.round(72 * m.u));
+        const avatar = h - 16;
+        card.bg.setSize(w, h).setDisplayOrigin(w / 2, h / 2);
+        card.bg.input.hitArea.setTo(0, 0, w, h);
+        card.avatar.setPosition(-w / 2 + 10 + avatar / 2, 0).setScale(avatar / 64);
+        const textX = -w / 2 + 20 + avatar;
+        const room = w - avatar - 32;
+        card.name.setPosition(textX, card.meta.text ? -h * 0.17 : 0);
+        this.fitText(card.name, m.type.heading, room, 14);
+        card.meta.setFontSize(m.type.small).setPosition(textX, h * 0.22);
+        card.container.setSize(w, h);
+        card.container.layoutHeight = h;
     }
 
     layout(m) {
-        this.title.setPosition(m.cx, m.top + 120 * m.s).setFontSize(m.fs(36, 22));
-        this.statusText.setPosition(m.cx, m.top + 175 * m.s).setFontSize(m.fs(22, 16)).setWordWrapWidth(m.panelW - 50 * m.s);
+        const {content} = this.frame(m);
+        const gap = m.space.md;
+        this.fitBlock(this.title, m.type.title, content.w);
+        this.fitBlock(this.statusText, m.type.body, content.w);
+        // The title and the line under it stay put; the cards or the answers fill the rest.
+        this.title.setPosition(content.cx, content.y + this.title.height / 2);
+        this.statusText.setPosition(content.cx, this.title.y + this.title.height / 2 + gap + this.statusText.height / 2);
+        const top = this.statusText.y + this.statusText.height / 2 + m.space.lg;
+        const rest = {x: content.x, y: top, w: content.w, h: content.y + content.h - top};
 
         if (this.answerList) {
-            const top = m.top + 215 * m.s;
-            const height = m.bottom - 20 * m.s - top;
-            this.listEl.style.width = `${m.panelW - 32 * m.s}px`;
-            this.listEl.style.height = `${height}px`;
-            this.answerList.setPosition(m.cx, top + height / 2).updateSize();
+            this.listEl.style.width = `${rest.w}px`;
+            this.listEl.style.height = `${rest.h}px`;
+            this.answerList.updateSize();
+            this.answerList.setPosition(rest.x + rest.w / 2, rest.y + rest.h / 2);
         }
+        if (this.cards.length === 0) return;
 
-        // Two columns of cards.
-        const colGap = 16 * m.s;
-        const rowGap = 14 * m.s;
-        const cardW = CARD_W * m.s;
-        const cardH = CARD_H * m.s;
-        const firstY = m.top + 270 * m.s;
-        this.cards.forEach(({container}, i) => {
-            const col = i % 2;
-            const row = Math.floor(i / 2);
-            container.setScale(m.s).setPosition(
-                m.cx + (col === 0 ? -1 : 1) * (cardW / 2 + colGap / 2),
-                firstY + row * (cardH + rowGap),
-            );
+        // One column on a phone, two on a wider screen; the rows scroll if there are many players.
+        const cols = rest.w >= 520 && this.cards.length > 1 ? 2 : 1;
+        const cardW = (rest.w - (cols - 1) * gap) / cols;
+        this.cards.forEach(card => this.sizeCard(card, cardW, m));
+        const cardH = this.cards[0].container.layoutHeight;
+        const rows = [];
+        for (let i = 0; i < this.cards.length; i += cols) {
+            const row = this.add.zone(0, 0, 1, 1);
+            row.layoutHeight = cardH;
+            row.cards = this.cards.slice(i, i + cols);
+            rows.push(row);
+        }
+        this.stack(rows.map(row => ({obj: row, height: cardH})), rest, {gap, align: 'top'});
+        rows.forEach(row => {
+            row.cards.forEach((card, i) => {
+                const x = rest.x + cardW / 2 + i * (cardW + gap);
+                card.container.setPosition(x, row.y);
+                this.scroller.add(card.container);
+            });
+            row.destroy();
         });
     }
 }
