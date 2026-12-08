@@ -6,7 +6,8 @@ import {drawPanel} from '../ui/Panel.js';
 import {listen} from './listen.js';
 import {beginVisit} from './visit.js';
 import {getSession, leaveToMenu} from '../session.js';
-import {attachCountdown} from '../countdown.js';
+import {attachCountdown, urgency} from '../countdown.js';
+import {pulse} from '../ui/motion.js';
 import {createAvatar} from '../characters.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
 import {measure, regions} from './playerMetrics.js';
@@ -57,7 +58,8 @@ export class PlayerStage extends Scene {
             .setDepth(10);
 
         if (this.escapeLeaves) this.input.keyboard.on('keydown-ESC', () => leaveToMenu(this));
-        attachCountdown(this, this.session, this.timerText);
+        this.timerColor = this.timerText.style.color;
+        attachCountdown(this, this.session, this.timerText, {onTick: ms => this.tickTimer(ms)});
 
         this.scroller = new ScrollArea(this);
         // Scene objects are reused, so forget the last visit's layout until this one is laid out.
@@ -94,6 +96,13 @@ export class PlayerStage extends Scene {
     setActions(buttons, {row = false} = {}) {
         this.actions = buttons.filter(Boolean);
         this.actionsRow = row;
+    }
+
+    /** Each second, as on the TV: gold with 30 s left, pink with 10 s left, and a pulse each second in the last 10 s. */
+    tickTimer(ms) {
+        const level = urgency(ms);
+        this.timerText.setColor(level === 'urgent' ? COLORS.pink : level === 'soon' ? COLORS.gold : this.timerColor);
+        if (level === 'urgent' && ms > 0) pulse(this, this.timerText, {scale: 1.15, duration: 140});
     }
 
     /** Whether `visit` (this.visit when a call started) is still the screen on show. */

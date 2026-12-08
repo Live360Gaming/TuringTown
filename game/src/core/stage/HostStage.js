@@ -2,7 +2,7 @@ import {Scene} from 'phaser';
 import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from '../../constants.js';
 import {enterFixedSize, fitImageToScreen} from '../scaling.js';
 import {getSession} from '../session.js';
-import {attachCountdown} from '../countdown.js';
+import {attachCountdown, urgency} from '../countdown.js';
 import {createAvatar} from '../characters.js';
 import {listen} from './listen.js';
 import {openOverlay} from './overlay.js';
@@ -10,6 +10,7 @@ import {beginVisit} from './visit.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
 import {addNameplate} from '../ui/Nameplate.js';
 import {drawPlate, plateBehind} from '../ui/Plate.js';
+import {animateValue, pulse} from '../ui/motion.js';
 import {getNarration} from '../narration/index.js';
 import {speechOccurrence} from '../narration/scopes.js';
 import {narrationEntry} from '../../narration/registry.js';
@@ -47,12 +48,14 @@ export class HostStage extends Scene {
         this.headerProgressText = this.add.text(72, 34, '', textStyle('meta')).setOrigin(0, 0.5).setVisible(false);
         this.headerProgressBar = this.add.graphics();
         this.headerProgress = null;
+        // The share of the bar drawn right now (it slides to the real one, see setProgress).
+        this.shownProgress = 0;
+        this.progressMotion = null;
         // The top of the narration caption while one is up (screens keep their content above it).
         this.narrationTop = HOST_HEIGHT;
         this.drawHeader();
 
-        attachCountdown(this, this.session, this.timerText);
-        this.time.addEvent({delay: 250, loop: true, callback: () => this.tintTimer()});
+        attachCountdown(this, this.session, this.timerText, {onTick: ms => this.tickTimer(ms)});
 
         // Quitting the TV ends the night for everyone, so it asks first, as the lobby does.
         this.input.keyboard.on('keydown-ESC', () => openOverlay(this, 'QuitConfirm', {inGame: true}));
@@ -103,11 +106,20 @@ export class HostStage extends Scene {
         this.drawHeader();
     }
 
-    /** "3 of 5 done" with a bar, in the header. Pass total 0 to hide it. */
+    /** "3 of 5 done" with a bar, in the header. Pass total 0 to hide it. The bar slides to its new length. */
     setProgress(done, total, {countOnly = false} = {}) {
+        const was = this.headerProgress;
         this.headerProgress = total > 0 ? {done, total, countOnly} : null;
         const label = !this.headerProgress ? '' : countOnly ? `${done} done` : `${done} / ${total}`;
         this.headerProgressText.setVisible(this.headerProgress !== null).setText(label);
+        const share = this.headerProgress ? Math.min(1, done / total) : 0;
+        this.progressMotion?.snap();
+        // A bar that just appeared starts where it is; one that moves slides there.
+        if (!was || was.countOnly) this.shownProgress = share;
+        else this.progressMotion = animateValue(this, this.shownProgress, share, v => {
+            this.shownProgress = v;
+            this.drawProgressBar();
+        }, {duration: 350});
         this.drawHeader();
         this.fitTitle();
     }
@@ -122,20 +134,24 @@ export class HostStage extends Scene {
             .lineStyle(2, HEX.cyan, 0.7).strokeRoundedRect(HEADER_LEFT, 10, HEADER_RIGHT - HEADER_LEFT, height, 20);
         this.instructionText.setY(80).setVisible(this.instructionText.text !== '');
 
+        this.drawProgressBar();
+    }
+
+    /** Only the header's progress bar, at the share shown right now. */
+    drawProgressBar() {
         this.headerProgressBar.clear();
         if (this.headerProgress && !this.headerProgress.countOnly) {
-            const {done, total} = this.headerProgress;
             this.headerProgressBar
                 .fillStyle(HEX.surfaceRaised, 1).fillRoundedRect(72, 54, 200, 10, 5)
-                .fillStyle(HEX.green, 1).fillRoundedRect(72, 54, Math.max(10, 200 * Math.min(1, done / total)), 10, 5);
+                .fillStyle(HEX.green, 1).fillRoundedRect(72, 54, Math.max(10, 200 * this.shownProgress), 10, 5);
         }
     }
 
-    /** The timer turns gold with 30s left and pink with 10s left. */
-    tintTimer() {
-        const ms = this.session.msLeft();
-        const color = ms === null || ms > 30000 ? COLORS.text : ms > 10000 ? COLORS.gold : COLORS.pink;
-        this.timerText.setColor(color);
+    /** Each second: the timer turns gold with 30 s left and pink with 10 s left, and pulses in the last 10 s. */
+    tickTimer(ms) {
+        const level = urgency(ms);
+        this.timerText.setColor(level === 'urgent' ? COLORS.pink : level === 'soon' ? COLORS.gold : COLORS.text);
+        if (level === 'urgent' && ms > 0) pulse(this, this.timerText, {scale: 1.15, duration: 140});
     }
 
     /**
