@@ -7,7 +7,7 @@ import {drawPanel} from "../../core/ui/Panel.js";
 import {COLORS, textStyle} from "../../core/theme.js";
 import {measure} from "../../core/stage/playerMetrics.js";
 import {visibleArea, watchViewport} from "../../core/viewport.js";
-import {leftSeat, loadCredentials, saveCredentials} from "../../core/session.js";
+import {forgetLeftSeat, leftSeat, loadCredentials, saveCredentials} from "../../core/session.js";
 import {beginVisit} from "../../core/stage/visit.js";
 
 // Players can be on a phone or a laptop, so unlike the Host this scene fills the whole window
@@ -170,6 +170,12 @@ export class Player extends Scene {
             if (left) {
                 saveCredentials(left);
                 this.scene.start('PlayerLobby', left);
+                return;
+            }
+            // The room of a game this device quit is gone (the TV closed it): stop offering it.
+            if (err.data?.code === 'room_not_found' && leftSeat(roomCode)) {
+                forgetLeftSeat(roomCode);
+                this.setStatus('That game has ended.');
                 return;
             }
             this.setStatus(err.message);

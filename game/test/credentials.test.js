@@ -133,3 +133,12 @@ test('a seat quit during a game expires, and saving any seat (joining again) rep
     assert.equal(store.left(), null);
     assert.equal(store.load().playerId, 'p2');
 });
+
+test('a seat quit in a room that is gone is forgotten, but only for that room', () => {
+    const {store} = setup();
+    store.keepLeft({roomCode: 'ABCD-EFGH', playerId: 'p1', playerToken: 't1'});
+    store.forgetLeft('WXYZ-1234');
+    assert.ok(store.left('ABCD-EFGH'));
+    store.forgetLeft('abcdefgh');
+    assert.equal(store.left(), null);
+});

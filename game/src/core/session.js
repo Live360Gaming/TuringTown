@@ -541,6 +541,11 @@ export function leftSeat(roomCode = null) {
     return credentials.left(roomCode);
 }
 
+/** Forgets the seat quit in `roomCode`: that room is gone, so the join form must stop offering it. */
+export function forgetLeftSeat(roomCode) {
+    credentials.forgetLeft(roomCode);
+}
+
 /**
  * Leave the room and go back to the main menu. Safe to call twice (see core/leave.js). In a game the server keeps the
  * seat (the player is only away), so it is kept aside: joining that room again goes back into it.

@@ -128,7 +128,12 @@ export function createCredentialStore({local, session, now = () => Date.now(), n
         return roomCode == null || sameRoom(value.roomCode, roomCode) ? value : null;
     }
 
-    return {load, save, touch, letGo, clear, ownedElsewhere, same, keepLeft, left};
+    /** Forgets the seat quit in `roomCode` (as typed), for instance because that room is gone. */
+    function forgetLeft(roomCode) {
+        if (left(roomCode)) write(local, LEFT_KEY, null);
+    }
+
+    return {load, save, touch, letGo, clear, ownedElsewhere, same, keepLeft, left, forgetLeft};
 }
 
 const browserStorage = name => {

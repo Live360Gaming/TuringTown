@@ -73,17 +73,18 @@ export class Preloader extends Scene
             return;
         }
 
-        // Show the green confirmed status, then hold it for a random 3-5s before moving on.
+        // Show the green confirmed status, then hold it for a random 3-5s before moving on to the menu. A device that
+        // still holds a seat in a game (the page was refreshed, or closed and opened again) skips the hold: the game
+        // is going on without it. The lobby screen joins, and the director moves on to the game's stage. Quit there
+        // gives the seat up, so a shared device or a TV can always get to the menu.
         this.indicator.complete().then(() => {
-            const delay = Phaser.Math.Between(3000, 5000);
+            const saved = loadCredentials();
+            const delay = saved ? 0 : Phaser.Math.Between(3000, 5000);
             this.time.delayedCall(delay, () => {
                 this.fontsReady.then(() => {
                     if (!this.scene.isActive()) return;
-                    // This device still holds a seat in a game (the page was refreshed, or closed and opened again):
-                    // go straight back in. The lobby screen joins, and the director moves on to the game's stage.
-                    // Quit there gives the seat up, so a shared device or a TV can always get to the menu.
-                    const saved = loadCredentials();
-                    if (saved) this.scene.start('PlayerLobby', saved);
+                    const seat = loadCredentials();
+                    if (seat) this.scene.start('PlayerLobby', seat);
                     else this.scene.start('MainMenu');
                 });
             });

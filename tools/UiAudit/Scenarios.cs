@@ -331,10 +331,12 @@ public sealed class Scenarios(Audit audit)
         await Audit.WaitAsync(() => Task.FromResult(p0.IsClosed), 5000);
         await Task.Delay(500);
         IPage reopened = await audit.WatchAsync(await p0Context.NewPageAsync(), "p0-reopened");
+        var reopenClock = System.Diagnostics.Stopwatch.StartNew();
         await audit.OpenAsync(reopened);
         bool rejoined = await Audit.WaitAsync(async () => (await Audit.SessionAsync(reopened)) is { Joined: true } v && v.YouId == p0Id, 40000);
+        double reopenSeconds = reopenClock.Elapsed.TotalSeconds;
         bool inGame = rejoined && await Audit.WaitAsync(async () => (await Audit.ScenesAsync(reopened)).Any(s => s.StartsWith("TuringTownPlayer")), 10000);
-        audit.Check(rejoined && inGame, "closing the page and opening the site again goes back into the same seat in the game");
+        audit.Check(rejoined && inGame, $"closing the page and opening the site again goes back into the same seat in the game (joined after {reopenSeconds:0.0} s)");
 
         // Starting up while the game server cannot be reached: it keeps trying, keeps the seat, and gets in once it can.
         await reopened.CloseAsync(new() { RunBeforeUnload = true });
@@ -370,6 +372,32 @@ public sealed class Scenarios(Audit audit)
         // The night still finishes.
         bool finished = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() is "Results" or "Finale" or "Lobby"), 400000);
         audit.Check(finished, "the game still reaches its results");
+
+        // Quit again while the night is still on, then the TV closes the room: the form says so and stops offering it.
+        if (watch.Latest.GetProperty("stage").GetString() != "Lobby")
+        {
+            string screen = (await Audit.ScenesAsync(p1)).First(s => s.StartsWith("TuringTownPlayer") || s.StartsWith("GameNightPlayer"));
+            await Night.Tap(p1, screen, "quitBtn", touch: true);
+            await Audit.WaitAsync(() => OnMenuAsync(p1), 10000);
+            await watch.InvokeAsync("CloseRoom");
+            await Task.Delay(500);
+            await Night.Tap(p1, "MainMenu", "playerBtn", touch: true);
+            await Audit.WaitForSceneAsync(p1, "Player");
+            bool stillOffered = await p1.Locator("input").First.InputValueAsync() == code;
+            // The room is gone, so the join is refused (404) before the form forgets it.
+            audit.ExpectedConsole["status of 404 (Not Found)"] = 1;
+            await Night.Tap(p1, "Player", "joinBtn", touch: true);
+            bool said = await Audit.WaitAsync(() => p1.EvaluateAsync<bool>("() => window.__ttAudit?.game.scene.getScene('Player')?.statusText?.text === 'That game has ended.'"), 10000);
+            await Night.Tap(p1, "Player", "quitBtn", touch: true);
+            await Audit.WaitAsync(() => OnMenuAsync(p1), 10000);
+            await Night.Tap(p1, "MainMenu", "playerBtn", touch: true);
+            await Audit.WaitForSceneAsync(p1, "Player");
+            await Task.Delay(300);
+            bool forgotten = await p1.Locator("input").First.InputValueAsync() == "";
+            audit.Check(stillOffered && said && forgotten,
+                $"a quit game whose room is closed: the form says it has ended and stops offering it (offered first: {stillOffered}, said: {said}, forgotten: {forgotten})");
+        }
+        else Audit.Log("skipped: the room was back in the lobby before the quit-then-closed check");
         await watch.DisposeAsync();
         foreach (var ctx in new[] { tv.Context, p0Context, p1.Context }) await ctx.CloseAsync();
     }
