@@ -152,7 +152,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     private async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(IReadOnlyList<TriviaCategory> categories, int count)
     {
         ContentPolicy policy = _room.ContentPolicy;
-        TriviaRequest request = new(categories, _night?.RoomEras ?? [], count, policy);
+        TriviaRequest request = new(categories, _night?.GetOrDefault(NightFacts.RoomEras, []) ?? [], count, policy);
         IReadOnlyList<TriviaQuestion> questions;
         try
         {

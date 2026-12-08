@@ -132,6 +132,10 @@ The optional `GameNight` section (`GameNightOptions`):
 2. Write its `IGameModule` (see `ShoutOutModule`): its id, its `SeatRules`, and `Create(GameContext)`, which makes the
    engine from the night's room, agents and `NightContext` (pass that to its bots). Register it with its options section
    in `Program.cs`: `games.Add<MyGameModule, MyGameOptions>(MyGameOptions.SectionName)`.
+   A game never names another game. To use something an earlier game learned, read a night fact
+   (`night.GetOrDefault(NightFacts.RoomEras, [])`): facts are declared in core (`Services/Games/NightFact.cs`), any game
+   may publish one (`Set` or `Add`), and every reader has a default, because the publisher may not be played. A new
+   fact is a core change, the one documented exception.
 3. Give it a `data/game.json` with `"id"`, `"name"`, `"planner"` (what the AI planner is told: the rules and how it
    scores) and `"enabled"`. The app does not start if a registered game has no name or planner blurb. The module
    declares the id (`public const string Id`), and a stages class in the game's folder declares its stages as string

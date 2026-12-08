@@ -1,11 +1,14 @@
+using System.Diagnostics.CodeAnalysis;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
 
 namespace TuringTown.Services.Games;
 
 /// <summary>
-/// The game night's shared memory for the AI team (see <see cref="TeamContext"/>). The night writes the plan and the
-/// score; each game adds public highlights; every bot request carries a <see cref="Snapshot"/>. Thread-safe.
+/// The game night's shared memory: for the AI team (see <see cref="TeamContext"/>) and between games. The night writes
+/// the plan and the score; games publish the facts declared in <see cref="NightFacts"/> (public highlights, the room's
+/// eras); every bot request carries a <see cref="Snapshot"/>, which holds only <see cref="FactPrivacy.TeamContext"/>
+/// facts. Thread-safe.
 ///
 /// Bots regenerate for each game (their per-game memory is cleared), but this lasts the whole night.
 /// </summary>
@@ -15,31 +18,61 @@ public sealed class NightContext
     public const int MaxHighlightLength = 200;
 
     private readonly object _gate = new();
-    private readonly List<string> _highlights = [];
+    private readonly Dictionary<string, object> _facts = [];
     private IReadOnlyList<string> _games = [];
     private string? _current;
     private int _number;
     private TeamScore? _score;
     private IReadOnlyList<PlayerNote> _players = [];
-    private IReadOnlyList<EraCount> _roomEras = [];
 
-    /// <summary>
-    /// Roughly when the humans grew up, from Turing Town's era questions (empty until it has run). Server-side only:
-    /// it is never in a <see cref="Snapshot"/>. Shout Out pitches its trivia with it.
-    /// </summary>
-    public IReadOnlyList<EraCount> RoomEras
+    /// <summary>Publishes a <see cref="FactMerge.Replace"/> fact: the last write of the night wins.</summary>
+    public void Set<T>(NightFact<T> fact, T value) where T : notnull
     {
-        get
+        if (fact.Merge != FactMerge.Replace) throw new InvalidOperationException($"The fact {fact} is added to, not set.");
+        lock (_gate)
+            _facts[fact.Key] = value;
+    }
+
+    /// <summary>Adds an item to an <see cref="FactMerge.Append"/> fact; the oldest drop off past its limit.</summary>
+    public void Add<T>(NightFact<T> fact, T item) where T : notnull
+    {
+        if (fact.Merge != FactMerge.Append) throw new InvalidOperationException($"The fact {fact} is set, not added to.");
+        lock (_gate)
         {
-            lock (_gate)
-                return _roomEras;
+            if (!_facts.TryGetValue(fact.Key, out object? stored)) _facts[fact.Key] = stored = new List<T>();
+            List<T> items = (List<T>)stored;
+            items.Add(item);
+            if (items.Count > fact.MaxItems) items.RemoveAt(0);
         }
     }
 
-    public void SetRoomEras(IReadOnlyList<EraCount> eras)
+    /// <summary>
+    /// A <see cref="FactMerge.Replace"/> fact, if a game has published it tonight. A reader must work without it: the game
+    /// that publishes it may not be played, or not yet.
+    /// </summary>
+    public bool TryGet<T>(NightFact<T> fact, [MaybeNullWhen(false)] out T value) where T : notnull
     {
         lock (_gate)
-            _roomEras = eras.ToArray();
+        {
+            if (fact.Merge == FactMerge.Replace && _facts.TryGetValue(fact.Key, out object? stored))
+            {
+                value = (T)stored;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <summary>A <see cref="FactMerge.Replace"/> fact, or <paramref name="fallback"/> when no game has published it.</summary>
+    public T GetOrDefault<T>(NightFact<T> fact, T fallback) where T : notnull => TryGet(fact, out T? value) ? value : fallback;
+
+    /// <summary>The items of an <see cref="FactMerge.Append"/> fact so far, oldest first (empty when there is none).</summary>
+    public IReadOnlyList<T> Items<T>(NightFact<T> fact) where T : notnull
+    {
+        lock (_gate)
+            return _facts.TryGetValue(fact.Key, out object? stored) && stored is List<T> items ? items.ToArray() : [];
     }
 
     public void SetPlan(IReadOnlyList<string> games)
@@ -72,16 +105,13 @@ public sealed class NightContext
     {
         string clean = PromptText.Sanitize(text.ReplaceLineEndings(" "), MaxHighlightLength).Trim();
         if (clean.Length == 0) return;
-        lock (_gate)
-        {
-            _highlights.Add(clean);
-            if (_highlights.Count > MaxHighlights) _highlights.RemoveAt(0);
-        }
+        Add(NightFacts.Highlights, clean);
     }
 
     public TeamContext Snapshot()
     {
+        IReadOnlyList<string> highlights = Items(NightFacts.Highlights);
         lock (_gate)
-            return new TeamContext(TeamContext.DefaultGoal, _games, _current, _number, _score, _players, _highlights.ToArray());
+            return new TeamContext(TeamContext.DefaultGoal, _games, _current, _number, _score, _players, highlights);
     }
 }

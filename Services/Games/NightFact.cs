@@ -30,8 +30,7 @@ public enum FactMerge
 ///
 /// Any game may publish a fact and no game may need one: a reader always has a default for a missing fact, because the
 /// game that would publish it may not be played, or may be played later. A fact lasts one night. It never holds a role,
-/// a token or a private answer. Not used yet: phase D4 of the game-independence plan stores facts in
-/// <see cref="NightContext"/>.
+/// a token or a private answer. Games read and write them through <see cref="NightContext"/>.
 /// </summary>
 public sealed partial class NightFact<T>
 {
@@ -73,6 +72,9 @@ public static class NightFacts
     /// </summary>
     public static readonly NightFact<IReadOnlyList<EraCount>> RoomEras = NightFact<IReadOnlyList<EraCount>>.Replace("room-eras", FactPrivacy.ServerOnly);
 
-    /// <summary>Something the whole room just saw, sanitised and capped, for the AI team's memory of the night.</summary>
+    /// <summary>
+    /// Something the whole room just saw, sanitised and capped, for the AI team's memory of the night. Written through
+    /// <see cref="NightContext.AddHighlight"/>, which cleans the text.
+    /// </summary>
     public static readonly NightFact<string> Highlights = NightFact<string>.Append("highlights", FactPrivacy.TeamContext, NightContext.MaxHighlights);
 }

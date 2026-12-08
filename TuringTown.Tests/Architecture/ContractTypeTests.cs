@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TuringTown.Models;
+using TuringTown.Services.Ai;
 using TuringTown.Services.Games;
 
 namespace TuringTown.Tests.Architecture;
@@ -92,6 +93,39 @@ public sealed class ContractTypeTests
 
         Assert.Throws<ArgumentException>(() => NightFact<int>.Replace("Room Eras", FactPrivacy.ServerOnly));
         Assert.Throws<ArgumentOutOfRangeException>(() => NightFact<int>.Append("x", FactPrivacy.ServerOnly, 0));
+    }
+
+    [Fact]
+    public void A_night_keeps_the_last_write_of_a_replace_fact_and_a_bounded_history_of_an_append_fact()
+    {
+        NightContext night = new();
+        Assert.False(night.TryGet(NightFacts.RoomEras, out _));
+        Assert.Empty(night.GetOrDefault(NightFacts.RoomEras, []));
+
+        night.Set(NightFacts.RoomEras, [new EraCount("1990s", 2)]);
+        night.Set(NightFacts.RoomEras, [new EraCount("2000s", 3)]);
+        Assert.True(night.TryGet(NightFacts.RoomEras, out IReadOnlyList<EraCount>? eras));
+        Assert.Equal([new EraCount("2000s", 3)], eras);
+
+        NightFact<int> counts = NightFact<int>.Append("counts", FactPrivacy.ServerOnly, 3);
+        for (int i = 1; i <= 5; i++) night.Add(counts, i);
+        Assert.Equal([3, 4, 5], night.Items(counts));
+
+        // A fact is written only by its merge rule.
+        Assert.Throws<InvalidOperationException>(() => night.Add(NightFact<int>.Replace("one", FactPrivacy.ServerOnly), 1));
+        Assert.Throws<InvalidOperationException>(() => night.Set(counts, 1));
+    }
+
+    [Fact]
+    public void Only_team_context_facts_reach_the_bots()
+    {
+        NightContext night = new();
+        night.Set(NightFacts.RoomEras, [new EraCount("1980s", 4)]);
+        night.AddHighlight("Everyone laughed at the cat answer.");
+
+        string snapshot = JsonSerializer.Serialize(night.Snapshot());
+        Assert.Contains("cat answer", snapshot);
+        Assert.DoesNotContain("1980s", snapshot);
     }
 
     [Fact]

@@ -47,7 +47,8 @@ internal sealed partial class Boundaries
     {
         [typeof(IGameEngine)] = ["GameKey", "GameId", "PlayAsync", "Cancel", "HandleAsync"],
         [typeof(GameResult)] = ["Completed", "Awards", "Unmasked", "SeatTags", "SeatPoints", "Failed"],
-        [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot"],
+        [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot",
+            "Set", "Add", "TryGet", "GetOrDefault", "Items"],
         [typeof(AiCalls)] = ["Plan", "All"]
     };
 

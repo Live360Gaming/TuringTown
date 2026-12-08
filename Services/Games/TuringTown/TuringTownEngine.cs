@@ -998,7 +998,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             samples = _answers.Values.SelectMany(a => a).ToArray();
             _style = StyleProfile.From(questions, samples);
             // A later game of the night (Shout Out) pitches its trivia at the room's decades.
-            if (_style.Eras.Count > 0) _night?.SetRoomEras(_style.Eras);
+            if (_style.Eras.Count > 0) _night?.Set(NightFacts.RoomEras, _style.Eras.ToArray());
         }
 
         await Task.WhenAll(BotSeats().Select(async bot =>

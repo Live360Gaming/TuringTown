@@ -22,7 +22,6 @@
 #
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
 @S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
-@S7 NightContext has a typed field one game writes and another reads (RoomEras). Removed by declared night facts (D4).
 @S8 One AgentSet field, one Program.cs wiring block and one AiCalls setting per game agent. Removed by per-game AiAgent<T> selectors and game-declared call settings (D5).
 @S14 Found by this test, not in the first audit: the Turing Town and Witty Bits AI adapters call each other's helpers (FoundryBotAgent.Canary, FoundryWittyBotAgent.Night). The shared helpers move to core AI code (D5: not a plain file move).
 @S16 Found by this test: the transcript archive (Services/Storage) records Turing Town's questions and rounds. It is Turing Town's own archive and moves with it once core stops naming it (D5).
@@ -39,9 +38,6 @@ S1 ref GameHub OnboardingAnswer
 S1 ref GameHub ShoutOutEngine
 S1 ref GameHub TuringTownEngine
 S1 ref GameHub WittyBitsEngine
-
-S7 member NightContext.RoomEras
-S7 member NightContext.SetRoomEras
 
 S8 member AiCalls.Chat
 S8 member AiCalls.Onboarding

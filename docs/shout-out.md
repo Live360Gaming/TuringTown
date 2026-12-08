@@ -44,7 +44,7 @@ the category vote, so the progress count never says how many humans there are. I
 ## Questions
 
 `ITriviaGenerator` writes them. On the real AI, `FoundryTriviaGenerator` (prompts `trivia-system`, `trivia-task`) writes
-a few more than needed, pitched at the room's categories and decades (`NightContext.RoomEras`, from Turing Town's
+a few more than needed, pitched at the room's categories and decades (the night fact `NightFacts.RoomEras`, from Turing Town's
 [era questions](game-flow.md), when Turing Town has already run), and a second call (`trivia-check-task`) answers each
 one cold: any question it answers differently is dropped. `TriviaValidator` checks the rest (four distinct answers, a
 valid right answer, lengths, a known category, nothing personal, nothing mature in a family room), every question and
