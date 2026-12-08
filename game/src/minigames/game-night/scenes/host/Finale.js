@@ -8,7 +8,7 @@ import {addContinueButton} from '../../continue.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {goodbyeKeys, goodbyeText} from '../../quips.js';
 import {drawTeamTotals} from '../../standings.js';
-import {fadeIn, popIn} from '../../../../core/ui/motion.js';
+import {burst, fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 
 const HEADLINES = {
@@ -28,6 +28,7 @@ export class GameNightHostFinale extends HostStage {
         this.setTitle(HEADLINES[winner] ?? 'Game over');
 
         drawTeamTotals(this, teams, {cx: HOST_CENTER_X, y: this.headerBottom + 16, width: 600});
+        this.celebrate(winner);
 
         const byId = new Map(this.session.roster.map(player => [player.id, player]));
         const shown = roles.filter(role => byId.has(role.playerId));
@@ -58,5 +59,15 @@ export class GameNightHostFinale extends HostStage {
         getNarration(this.game).enqueue(goodbyeKeys(goodbye), {occurrence: 'finale'});
 
         addContinueButton(this, HOST_CENTER_X, HOST_HEIGHT - 80, 'Back to lobby', {width: 340});
+    }
+
+    /** Confetti once, on entry, in the winning side's colours (gold and both for a tie). None under reduced motion. */
+    celebrate(winner) {
+        const colors = winner === 'Humans' ? [HEX.cyan, HEX.gold, 0xffffff]
+            : winner === 'AI' ? [HEX.green, HEX.gold, 0xffffff]
+                : [HEX.gold, HEX.cyan, HEX.green];
+        const y = this.headerBottom + 76;
+        [[HOST_CENTER_X, 0], [HOST_CENTER_X - 360, 250], [HOST_CENTER_X + 360, 450], [HOST_CENTER_X, 700]].forEach(([x, delay]) =>
+            burst(this, x, y, {count: 16, radius: 140, colors, size: 7, depth: 5, delay}));
     }
 }
