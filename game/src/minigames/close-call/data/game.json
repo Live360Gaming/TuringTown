@@ -1,0 +1,10 @@
+{
+  "id": "close-call",
+  "schemaVersion": 1,
+  "enabled": false,
+  "name": "Close Call",
+  "description": "An estimation game. A question with a number for an answer shows on the TV (how tall is Mount Everest?), everyone types a guess on their phone, and the closest guesses earn points. The TV then shows every guess against the answer.",
+  "planner": "Estimation. A question with a number for an answer shows on the TV; everyone types a guess on their phone. The closest three guesses earn points, and an exact guess earns a bonus. Each team scores the average points of its players.",
+  "players": { "min": 2, "max": 8 },
+  "tones": ["family"]
+}

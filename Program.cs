@@ -39,6 +39,7 @@ builder.Services.Configure<GameNightOptions>(builder.Configuration.GetSection(Ga
 builder.Services.AddGames(builder.Configuration, games => games
     .Add<TuringTownModule, TuringTownOptions>(TuringTownOptions.SectionName)
     .Add<WittyBitsModule, WittyBitsOptions>(WittyBitsOptions.SectionName)
+    .Add<CloseCallModule, CloseCallOptions>(CloseCallOptions.SectionName)
     .Add<ShoutOutModule, ShoutOutOptions>(ShoutOutOptions.SectionName));
 
 // The AI. The tunables are in the "Ai" section of appsettings.json. Where the model lives (Endpoint, Deployment, ApiKey) is the
