@@ -18,6 +18,8 @@ public static class GameRegistration
         // Which games a night may play: the "enabled" flag in each minigame's data/game.json.
         services.TryAddSingleton(_ => GameDefinitions.FromEmbeddedData());
         services.TryAddSingleton<GameCatalog>();
+        // The games' dice (see IRandomSource).
+        services.TryAddSingleton<IRandomSource>(CryptoRandomSource.Instance);
         return services;
     }
 }

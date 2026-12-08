@@ -37,8 +37,9 @@ public class CloseCallTests
     [Fact]
     public void Bots_guess_around_the_answer_and_round_like_a_person()
     {
-        Random dice = new(7);
-        double[] guesses = Enumerable.Range(0, 2000).Select(_ => CloseCallEngine.BotGuess(8849, Defaults.BotSpread, dice.NextDouble)).ToArray();
+        Random seeded = new(7);
+        TestRandom dice = new(seeded.NextDouble);
+        double[] guesses = Enumerable.Range(0, 2000).Select(_ => CloseCallEngine.BotGuess(8849, Defaults.BotSpread, dice)).ToArray();
 
         Assert.All(guesses, g => Assert.Equal(Math.Round(g), g));
         double median = guesses.Order().ElementAt(guesses.Length / 2);
@@ -47,7 +48,7 @@ public class CloseCallTests
         double near = guesses.Count(g => g >= 8849 * Math.Exp(-Defaults.BotSpread) && g <= 8849 * Math.Exp(Defaults.BotSpread)) / (double)guesses.Length;
         Assert.InRange(near, 0.6, 0.76);
 
-        double decimals = CloseCallEngine.BotGuess(42.195, Defaults.BotSpread, dice.NextDouble);
+        double decimals = CloseCallEngine.BotGuess(42.195, Defaults.BotSpread, dice);
         Assert.Equal(Math.Round(decimals, 1), decimals);
     }
 

@@ -64,7 +64,7 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
         Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
         Engine = new ShoutOutEngine(Room, trivia ?? new FixedTrivia(10), new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance,
-            night: null, random: random ?? (() => 0.99));
+            night: null, random: new TestRandom(random ?? (() => 0.99)));
         Outcome = Task.Run(Engine.PlayAsync);
     }
 
@@ -286,7 +286,7 @@ public class ShoutOutFlowTests
     [Fact]
     public void Bots_slow_down_when_the_humans_are_slow()
     {
-        ShoutOutBotPolicy policy = new(new ShoutOutOptions(), () => 0.0);
+        ShoutOutBotPolicy policy = new(new ShoutOutOptions(), new TestRandom(() => 0.0));
         TimeSpan quick = policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Easy).BuzzAfter!.Value;
         for (int i = 0; i < 5; i++) policy.RecordHumanBuzz(TimeSpan.FromSeconds(6));
         TimeSpan slow = policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Easy).BuzzAfter!.Value;

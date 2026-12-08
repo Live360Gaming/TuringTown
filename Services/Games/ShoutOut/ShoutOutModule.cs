@@ -12,6 +12,7 @@ public sealed class ShoutOutModule(
     IRoomBroadcaster broadcaster,
     TimeProvider time,
     IOptions<ShoutOutOptions> options,
+    IRandomSource random,
     ILoggerFactory loggerFactory) : IGameModule
 {
     /// <summary>Plays with whoever is seated.</summary>
@@ -26,7 +27,7 @@ public sealed class ShoutOutModule(
 
     public IGameEngine Create(GameContext context) =>
         new ShoutOutEngine(context.Room, trivia.For(context.Ai), contentFilter, broadcaster, time,
-            options.Value.Clone(), loggerFactory.CreateLogger<ShoutOutEngine>(), context.Night);
+            options.Value.Clone(), loggerFactory.CreateLogger<ShoutOutEngine>(), context.Night, random);
 
     /// <summary>Shout Out's trivia writer, with the built-in questions as its offline stand-in.</summary>
     public static void AddServices(IServiceCollection services)

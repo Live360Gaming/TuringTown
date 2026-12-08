@@ -13,6 +13,7 @@ public sealed class WittyBitsModule(
     IRoomBroadcaster broadcaster,
     TimeProvider time,
     IOptions<WittyBitsOptions> options,
+    IRandomSource random,
     ILoggerFactory loggerFactory) : IGameModule
 {
     /// <summary>At least four players, so every matchup has someone to vote on it; bots fill the gap.</summary>
@@ -27,7 +28,7 @@ public sealed class WittyBitsModule(
 
     public IGameEngine Create(GameContext context) =>
         new WittyBitsEngine(context.Room, bots.For(context.Ai), prompts.For(context.Ai), contentFilter, broadcaster, time,
-            options.Value.Clone(), loggerFactory.CreateLogger<WittyBitsEngine>(), context.Night);
+            options.Value.Clone(), loggerFactory.CreateLogger<WittyBitsEngine>(), context.Night, random);
 
     /// <summary>Witty Bits' bots and prompt writer, each with its offline stand-in.</summary>
     public static void AddServices(IServiceCollection services)

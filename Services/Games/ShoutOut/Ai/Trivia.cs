@@ -1,6 +1,6 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -178,8 +178,9 @@ public sealed class BuiltInTrivia : ITriviaGenerator
     /// <paramref name="count"/> questions: from the chosen categories first, preferring the room's decades (and timeless
     /// ones), then from anywhere. The answers are shuffled. Repeats only if the bank runs out.
     /// </summary>
-    public static IReadOnlyList<TriviaQuestion> Pick(TriviaRequest request, int count, IEnumerable<string>? exclude = null)
+    public static IReadOnlyList<TriviaQuestion> Pick(TriviaRequest request, int count, IEnumerable<string>? exclude = null, IRandomSource? random = null)
     {
+        random ??= CryptoRandomSource.Instance;
         HashSet<string> skip = new(exclude ?? [], StringComparer.OrdinalIgnoreCase);
         HashSet<string> chosen = request.Categories.Select(c => c.Id).ToHashSet();
         HashSet<string> eras = request.Eras.Select(e => e.Era).ToHashSet();
@@ -187,20 +188,19 @@ public sealed class BuiltInTrivia : ITriviaGenerator
         int Rank(TriviaQuestion q) =>
             (chosen.Contains(q.CategoryId) ? 0 : 2) + (q.Era is null || eras.Count == 0 || eras.Contains(q.Era) ? 0 : 1);
 
-        TriviaQuestion[] ordered = Bank
-            .Where(q => !skip.Contains(q.Text) && TriviaValidator.IsValid(q, request.Policy))
-            .OrderBy(Rank).ThenBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+        TriviaQuestion[] ordered = random.Shuffled(Bank.Where(q => !skip.Contains(q.Text) && TriviaValidator.IsValid(q, request.Policy)))
+            .OrderBy(Rank)
             .ToArray();
         if (ordered.Length == 0) return [];
 
-        return Enumerable.Range(0, count).Select(i => Shuffle(ordered[i % ordered.Length])).ToArray();
+        return Enumerable.Range(0, count).Select(i => Shuffle(ordered[i % ordered.Length], random)).ToArray();
     }
 
     /// <summary>The same question with its answers in a random order (the right one moves with them).</summary>
-    public static TriviaQuestion Shuffle(TriviaQuestion q)
+    public static TriviaQuestion Shuffle(TriviaQuestion q, IRandomSource? random = null)
     {
         int[] order = Enumerable.Range(0, q.Options.Count).ToArray();
-        RandomNumberGenerator.Shuffle(order.AsSpan());
+        (random ?? CryptoRandomSource.Instance).Shuffle(order.AsSpan());
         return q with { Options = order.Select(i => q.Options[i]).ToArray(), Correct = Array.IndexOf(order, q.Correct) };
     }
 }

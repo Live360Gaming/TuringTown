@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
@@ -128,7 +127,7 @@ public sealed partial class TuringTownEngine
             for (int i = 0; i < _opt.Mix.Era; i++) result.Add(eras[i % eras.Count]);
         }
 
-        OnboardingQuestion[] form = result.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+        OnboardingQuestion[] form = _random.Shuffled(result)
             .Select((q, i) => q with { Id = $"q{i + 1}" }).ToArray();
         return QuestionValidator.IsValid(form, policy, _opt.Mix) ? form : null;
     }
@@ -187,7 +186,7 @@ public sealed partial class TuringTownEngine
                 {
                     _logger.LogWarning(ex, "Room {Room}: a bot's onboarding agent failed, using scripted answers", _room.Code);
                     AiMetrics.Fallbacks.Add(1, new KeyValuePair<string, object?>("kind", "onboarding"));
-                    given = questions.Select(q => ScriptedBotAgent.ScriptedAnswer(q, samples, bot.Id)).ToArray();
+                    given = questions.Select(q => ScriptedBotAgent.ScriptedAnswer(q, samples, bot.Id, _random)).ToArray();
                 }
 
                 // The same checks as for a human. An invalid answer is replaced, so a bot always has a full persona.
@@ -214,7 +213,7 @@ public sealed partial class TuringTownEngine
                     bool found = false;
                     for (int attempt = 0; attempt < 8; attempt++)
                     {
-                        OnboardingAnswer replacement = ScriptedBotAgent.ScriptedAnswer(questions[i], samples, bot.Id);
+                        OnboardingAnswer replacement = ScriptedBotAgent.ScriptedAnswer(questions[i], samples, bot.Id, _random);
                         if (replacement.Text is { } fallbackText)
                             replacement = replacement with { Text = PromptText.NormalizeDashes(fallbackText) };
                         if (OnboardingAnswerValidator.ValidateOne(questions[i], i + 1, replacement, _opt.AnswerMaxLength, out cleaned) is not null
@@ -512,7 +511,7 @@ public sealed partial class TuringTownEngine
         if (!alreadyMentioned)
         {
             using CancellationTokenSource local = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            Task idle = _clock.Delay(ShortenedBy(GameClock.RandomDelay(_opt.BotChatMinDelayMs, _opt.BotChatMaxDelayMs), bot), local.Token);
+            Task idle = _clock.Delay(ShortenedBy(GameClock.RandomDelay(_opt.BotChatMinDelayMs, _opt.BotChatMaxDelayMs, _random), bot), local.Token);
 
             Task first = await Task.WhenAny(idle, signal.Task);
             local.Cancel();
@@ -534,14 +533,14 @@ public sealed partial class TuringTownEngine
             _wake.Remove(bot.Id);
 
         // Someone spoke to this bot: reply after a short pause, like a person reading and typing.
-        await _clock.Delay(ShortenedBy(GameClock.RandomDelay(_opt.BotMentionReplyMinDelayMs, _opt.BotMentionReplyMaxDelayMs), bot), ct);
+        await _clock.Delay(ShortenedBy(GameClock.RandomDelay(_opt.BotMentionReplyMinDelayMs, _opt.BotMentionReplyMaxDelayMs, _random), bot), ct);
     }
 
     private async Task BotVoteAsync(PlayerSeat bot, int round, CancellationToken ct)
     {
         try
         {
-            await _clock.Delay(GameClock.RandomDelay(_opt.BotVoteMinDelayMs, _opt.BotVoteMaxDelayMs), ct);
+            await _clock.Delay(GameClock.RandomDelay(_opt.BotVoteMinDelayMs, _opt.BotVoteMaxDelayMs, _random), ct);
 
             VoteRequest request;
             lock (_gate)

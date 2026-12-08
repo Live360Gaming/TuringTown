@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using TuringTown.Models;
 
 namespace TuringTown.Services.Games;
@@ -20,5 +19,5 @@ internal static class QuickFirePrompts
         new("What sound instantly annoys you?", ["people chewing loud", "that low battery chirp", "my own alarm", "forks scraping plates", "a dripping tap at 2am"])
     ];
 
-    public static Prompt Pick(ContentPolicy policy) => All[RandomNumberGenerator.GetInt32(All.Length)];
+    public static Prompt Pick(ContentPolicy policy, IRandomSource? random = null) => (random ?? CryptoRandomSource.Instance).Pick(All);
 }

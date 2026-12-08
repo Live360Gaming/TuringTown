@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
@@ -26,6 +25,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private readonly IShowHost _host;
     private readonly IBotMemoryStore _memory;
     private readonly IGameArchive _archive;
+    private readonly IRandomSource _random;
     private readonly Guid _gameId = Guid.NewGuid();
     private readonly IContentFilter _contentFilter;
     private readonly IRoomBroadcaster _broadcaster;
@@ -93,8 +93,10 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         ILogger logger,
         Action<TuringTownEngine>? onFinished = null,
         NightContext? night = null,
-        IShowHost? host = null)
+        IShowHost? host = null,
+        IRandomSource? random = null)
     {
+        _random = random ?? CryptoRandomSource.Instance;
         _host = host ?? new ScriptedShowHost();
         _room = room;
         _agent = agent;
@@ -542,7 +544,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         PlayerSeat[] humans = _room.GetSeats().Where(s => !s.IsBot).ToArray();
         if (!_opt.Imposter || humans.Length < Math.Max(2, _opt.ImposterMinHumans)) return;
 
-        Guid imposter = humans[RandomNumberGenerator.GetInt32(humans.Length)].Id;
+        Guid imposter = _random.Pick(humans).Id;
         lock (_gate) _imposterId = imposter;
         await _broadcaster.Secret(_room, imposter, ImposterSecret);
     }

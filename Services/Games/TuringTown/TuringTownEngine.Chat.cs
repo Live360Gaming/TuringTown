@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
@@ -42,7 +41,7 @@ public sealed partial class TuringTownEngine
 
                 // Not every question gets an instant answer: now and then the bot only gets to it on its next normal
                 // turn (the line stays pending and is handed over then).
-                if (RandomNumberGenerator.GetInt32(100) < _opt.BotMentionIgnorePercent) continue;
+                if (_random.Next(100) < _opt.BotMentionIgnorePercent) continue;
 
                 _wake.Add(seat.Id);
                 if (_mentionSignals.TryGetValue(seat.Id, out TaskCompletionSource? signal)) signal.TrySetResult();

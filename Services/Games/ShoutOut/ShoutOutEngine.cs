@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
@@ -33,6 +32,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     private readonly ShoutOutBotPolicy _bots;
     private readonly ILogger _logger;
     private readonly NightContext? _night;
+    private readonly IRandomSource _random;
     private readonly CancellationTokenSource _cts = new();
 
     // Everything below is guarded by _gate.
@@ -52,7 +52,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
 
-    internal ShoutOutEngine(
+    public ShoutOutEngine(
         Room room,
         ITriviaGenerator trivia,
         IContentFilter contentFilter,
@@ -61,8 +61,9 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         ShoutOutOptions options,
         ILogger logger,
         NightContext? night = null,
-        Func<double>? random = null)
+        IRandomSource? random = null)
     {
+        _random = random ?? CryptoRandomSource.Instance;
         _room = room;
         _trivia = trivia;
         _contentFilter = contentFilter;
@@ -72,15 +73,9 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         _stages = new GameStages(room, broadcaster, _clock, ShoutOutModule.Id, _cts.Token);
         _tutorial = new TutorialGate(room, broadcaster, ShoutOutModule.Id, ShoutOutStages.Tutorial);
         _results = new ContinueGate(room, ShoutOutStages.Results);
-        _bots = new ShoutOutBotPolicy(options, random);
+        _bots = new ShoutOutBotPolicy(options, _random);
         _logger = logger;
         _night = night;
-    }
-
-    public ShoutOutEngine(Room room, ITriviaGenerator trivia, IContentFilter contentFilter, IRoomBroadcaster broadcaster,
-        TimeProvider time, ShoutOutOptions options, ILogger logger, NightContext? night)
-        : this(room, trivia, contentFilter, broadcaster, time, options, logger, night, null)
-    {
     }
 
     public string GameKey => ShoutOutModule.Id;
@@ -111,7 +106,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         {
             await _broadcaster.RosterChanged(_room);
 
-            TriviaCategory[] offered = TriviaCategories.All.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+            TriviaCategory[] offered = _random.Shuffled(TriviaCategories.All)
                 .Take(Math.Clamp(_opt.CategoryChoices, 2, TriviaCategories.All.Length)).ToArray();
             lock (_gate) _offered = offered;
 
@@ -121,7 +116,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
 
             await RunTutorialAsync();
             IReadOnlyList<string> chosen = await RunCategoriesAsync(offered);
-            IReadOnlyList<TriviaQuestion> questions = Order(await generating, chosen, Math.Max(1, _opt.Questions));
+            IReadOnlyList<TriviaQuestion> questions = Order(await generating, chosen, Math.Max(1, _opt.Questions), _random);
 
             for (int i = 0; i < questions.Count; i++)
                 await RunQuestionAsync(i, questions.Count, questions[i], doubled: i >= questions.Count - _opt.DoubleQuestions);
@@ -167,7 +162,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         }
 
         if (questions.Count < count)
-            questions = [.. questions, .. BuiltInTrivia.Pick(request, count - questions.Count, questions.Select(q => q.Text))];
+            questions = [.. questions, .. BuiltInTrivia.Pick(request, count - questions.Count, questions.Select(q => q.Text), _random)];
 
         List<TriviaQuestion> allowed = [];
         foreach (TriviaQuestion q in questions)
@@ -183,17 +178,17 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     }
 
     /// <summary>The chosen categories' questions first, then the rest, spread so one category does not come in a run.</summary>
-    internal static IReadOnlyList<TriviaQuestion> Order(IReadOnlyList<TriviaQuestion> questions, IReadOnlyList<string> chosen, int count)
+    internal static IReadOnlyList<TriviaQuestion> Order(IReadOnlyList<TriviaQuestion> questions, IReadOnlyList<string> chosen, int count,
+        IRandomSource? random = null)
     {
-        TriviaQuestion[] picked = questions
+        random ??= CryptoRandomSource.Instance;
+        TriviaQuestion[] picked = random.Shuffled(questions)
             .OrderBy(q => chosen.Contains(q.CategoryId) ? 0 : 1)
-            .ThenBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
             .Take(count).ToArray();
 
         // Round-robin over the categories, so the same category rarely comes twice in a row.
-        return picked.GroupBy(q => q.CategoryId)
-            .SelectMany(g => g.Select((q, i) => (q, i)))
-            .OrderBy(x => x.i).ThenBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+        return random.Shuffled(picked.GroupBy(q => q.CategoryId).SelectMany(g => g.Select((q, i) => (q, i))))
+            .OrderBy(x => x.i)
             .Select(x => x.q).ToArray();
     }
 
@@ -223,10 +218,10 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         {
             // The two most picked (ties broken at random), plus one wildcard, so every game has some variety.
             Dictionary<string, int> counts = offered.ToDictionary(c => c.Id, c => _categoryVotes.Values.Count(v => v.Contains(c.Id)));
-            string[] top = counts.OrderByDescending(c => c.Value).ThenBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+            string[] top = _random.Shuffled(counts).OrderByDescending(c => c.Value)
                 .Select(c => c.Key).Take(2).ToArray();
             string[] rest = offered.Select(c => c.Id).Except(top).ToArray();
-            return rest.Length == 0 ? top : [.. top, rest[RandomNumberGenerator.GetInt32(rest.Length)]];
+            return rest.Length == 0 ? top : [.. top, _random.Pick(rest)];
         }
     }
 
@@ -235,9 +230,9 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         try
         {
             int maxMs = (int)Math.Max(0, Math.Min(_opt.BotCategoryMaxDelayMs, stageLength.TotalMilliseconds - 2000));
-            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotCategoryMinDelayMs, maxMs), maxMs), ct);
-            int picks = 1 + RandomNumberGenerator.GetInt32(Math.Max(1, _opt.MaxCategoryPicks));
-            string[] ids = offered.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)).Take(picks).Select(c => c.Id).ToArray();
+            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotCategoryMinDelayMs, maxMs), maxMs, _random), ct);
+            int picks = 1 + _random.Next(Math.Max(1, _opt.MaxCategoryPicks));
+            string[] ids = _random.Shuffled(offered).Take(picks).Select(c => c.Id).ToArray();
             lock (_gate)
             {
                 if (_room.State.Stage != ShoutOutStages.Categories) return;

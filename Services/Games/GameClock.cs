@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 
 namespace TuringTown.Services.Games;
 
@@ -128,6 +127,6 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
         }
     }
 
-    public static TimeSpan RandomDelay(int minMs, int maxMs) =>
-        TimeSpan.FromMilliseconds(maxMs <= minMs ? minMs : RandomNumberGenerator.GetInt32(minMs, maxMs + 1));
+    public static TimeSpan RandomDelay(int minMs, int maxMs, IRandomSource? random = null) =>
+        TimeSpan.FromMilliseconds(maxMs <= minMs ? minMs : (random ?? CryptoRandomSource.Instance).Next(minMs, maxMs + 1));
 }

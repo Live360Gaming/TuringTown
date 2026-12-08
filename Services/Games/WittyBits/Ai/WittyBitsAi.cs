@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -132,27 +133,27 @@ public sealed class BuiltInWittyPrompts : IWittyPromptGenerator
     /// <paramref name="count"/> distinct built-in prompts the room may see, in a random order. If the list is too
     /// short for the room, prompts repeat in a fresh order rather than running out.
     /// </summary>
-    public static IReadOnlyList<WittyPrompt> Pick(ContentPolicy policy, int count)
+    public static IReadOnlyList<WittyPrompt> Pick(ContentPolicy policy, int count, IRandomSource? random = null)
     {
         Entry[] allowed = Entries.Where(e => !policy.FamilyFriendly || !e.Mature).ToArray();
         List<WittyPrompt> picked = [];
         while (picked.Count < count)
         {
             Entry[] round = allowed.ToArray();
-            RandomNumberGenerator.Shuffle(round.AsSpan());
+            (random ?? CryptoRandomSource.Instance).Shuffle(round.AsSpan());
             picked.AddRange(round.Take(count - picked.Count).Select(e => new WittyPrompt(e.Text, e.Mature)));
         }
         return picked;
     }
 
     /// <summary>A canned answer to <paramref name="prompt"/> that is not in <paramref name="taken"/> (a generic one for an unknown prompt).</summary>
-    public static string ScriptedAnswer(string prompt, IReadOnlyCollection<string> taken)
+    public static string ScriptedAnswer(string prompt, IReadOnlyCollection<string> taken, IRandomSource? random = null)
     {
         Entry? entry = Entries.FirstOrDefault(e => string.Equals(e.Text, prompt, StringComparison.OrdinalIgnoreCase));
         string[] own = (entry?.BotAnswers ?? []).Where(a => !taken.Contains(a, StringComparer.OrdinalIgnoreCase)).ToArray();
         string[] pool = own.Length > 0 ? own : Generic.Where(a => !taken.Contains(a, StringComparer.OrdinalIgnoreCase)).ToArray();
         if (pool.Length == 0) pool = Generic;
-        return pool[RandomNumberGenerator.GetInt32(pool.Length)];
+        return (random ?? CryptoRandomSource.Instance).Pick(pool);
     }
 
     public static int Count(ContentPolicy policy) => Entries.Count(e => !policy.FamilyFriendly || !e.Mature);

@@ -125,7 +125,7 @@ The optional `GameNight` section (`GameNightOptions`):
 
 1. Write an `IGameEngine` (see `WittyBitsEngine` for a small one, `CloseCallEngine` for the smallest; `GameStages` and
    `GameClock` do the stage and pause plumbing, `TutorialGate` a how-to-play and `ContinueGate` a Results screen the
-   host continues from). Its `PlayAsync` ends when the game is over and returns a `GameResult`: awards to seats or to a side (see
+   host continues from; take an `IRandomSource` for every pick, order and bot delay, so a test can pin them). Its `PlayAsync` ends when the game is over and returns a `GameResult`: awards to seats or to a side (see
    "Score" above). It never resets the room. Everything else is opt-in: implement only the capabilities
    in `Services/Games/EngineCapabilities.cs` the game has (`IHasPause`, `IHasTutorial`, `IAwaitsContinue` for a Results
    screen the host continues from, `IHasChat`, `IRevealsSeats`, `IHasSecrets`, `IKnowsYourTurn`, `IWatchesPresence`).

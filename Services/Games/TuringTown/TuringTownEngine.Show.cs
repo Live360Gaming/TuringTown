@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
@@ -25,7 +24,7 @@ public sealed partial class TuringTownEngine
     /// <summary>The run sheet, checked like any generated content. Anything unusable falls back to the built-in sheet.</summary>
     private async Task<RunSheet> PlanShowAsync()
     {
-        RunSheet fallback = ScriptedShowHost.Plan();
+        RunSheet fallback = ScriptedShowHost.Plan(_random);
         try
         {
             ContentPolicy policy = _room.ContentPolicy;
@@ -175,7 +174,7 @@ public sealed partial class TuringTownEngine
     private async Task BotRapidFireAsync(PlayerSeat bot, CancellationToken ct)
     {
         // Spread out like people typing five answers, so how fast a player finishes is no tell.
-        await _clock.Delay(GameClock.RandomDelay(_opt.BotRapidMinDelayMs, _opt.BotRapidMaxDelayMs), ct);
+        await _clock.Delay(GameClock.RandomDelay(_opt.BotRapidMinDelayMs, _opt.BotRapidMaxDelayMs, _random), ct);
 
         string[] questions;
         string?[][] others;
@@ -224,7 +223,7 @@ public sealed partial class TuringTownEngine
         {
             result[i] = await UsableAsync(given?.FirstOrDefault(a => a?.QuestionId == questions[i].Id)?.Text, others(i), ct);
             for (int attempt = 0; result[i] is null && attempt < 4; attempt++)
-                result[i] = await UsableAsync(ScriptedBotAgent.ScriptedAnswer(questions[i], [], bot.Id).Text, others(i), ct);
+                result[i] = await UsableAsync(ScriptedBotAgent.ScriptedAnswer(questions[i], [], bot.Id, _random).Text, others(i), ct);
         }
 
         return result;
@@ -279,9 +278,9 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             Guid[] living = _room.GetSeats().Where(s => s.Alive).Select(s => s.Id).ToArray();
-            _hotSeat = HotSeatDraw.Pick(living, _suspicion, RandomNumberGenerator.GetInt32);
+            _hotSeat = HotSeatDraw.Pick(living, _suspicion, _random.Next);
             (_shownAnswer, _shownWasTheirs) = _hotSeat is { } id
-                ? HotSeatDraw.Answer(id, _topicAnswers, _opt.HotSeatSwapPercent, RandomNumberGenerator.GetInt32)
+                ? HotSeatDraw.Answer(id, _topicAnswers, _opt.HotSeatSwapPercent, _random.Next)
                 : (null, null);
         }
 
@@ -310,7 +309,7 @@ public sealed partial class TuringTownEngine
 
     private async Task BotHotTopicAsync(PlayerSeat bot, CancellationToken ct)
     {
-        await _clock.Delay(GameClock.RandomDelay(_opt.BotTopicMinDelayMs, _opt.BotTopicMaxDelayMs), ct);
+        await _clock.Delay(GameClock.RandomDelay(_opt.BotTopicMinDelayMs, _opt.BotTopicMaxDelayMs, _random), ct);
 
         string topic;
         string?[] others;

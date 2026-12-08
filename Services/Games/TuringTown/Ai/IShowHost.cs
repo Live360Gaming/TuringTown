@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -65,10 +65,11 @@ public sealed class ScriptedShowHost : IShowHost
     public Task<RunSheet> PlanAsync(ShowRequest request, CancellationToken ct) =>
         Task.FromResult(Plan());
 
-    public static RunSheet Plan() => new(
-        Games.QuickFirePrompts.All.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)).Take(5).Select(p => p.Text).ToArray(),
-        Topics[RandomNumberGenerator.GetInt32(Topics.Length)],
-        Lines);
+    public static RunSheet Plan(IRandomSource? random = null)
+    {
+        random ??= CryptoRandomSource.Instance;
+        return new RunSheet(random.Shuffled(Games.QuickFirePrompts.All).Take(5).Select(p => p.Text).ToArray(), random.Pick(Topics), Lines);
+    }
 
     public Task<string?> TopicAsync(TopicRequest request, CancellationToken ct) => Task.FromResult<string?>(null);
 }
@@ -79,7 +80,7 @@ public sealed class FallbackShowHost(IShowHost primary, TimeSpan planTimeout, Ti
     private readonly ILogger _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
     public Task<RunSheet> PlanAsync(ShowRequest request, CancellationToken ct) =>
-        Guard(t => primary.PlanAsync(request, t), ScriptedShowHost.Plan, planTimeout, "show_plan", ct);
+        Guard(t => primary.PlanAsync(request, t), () => ScriptedShowHost.Plan(), planTimeout, "show_plan", ct);
 
     public Task<string?> TopicAsync(TopicRequest request, CancellationToken ct) =>
         Guard(t => primary.TopicAsync(request, t), () => null, topicTimeout, "show_topic", ct);

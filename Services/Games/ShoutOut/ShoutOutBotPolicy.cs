@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using TuringTown.Services.Ai;
 
 namespace TuringTown.Services.Games;
@@ -8,12 +7,12 @@ namespace TuringTown.Services.Games;
 /// in at once, which would give it away. So each bot knows only so much (drawn once per game), sometimes guesses,
 /// sometimes stays quiet, and buzzes at a human pace: when the room is slow, the bots slow down too.
 /// </summary>
-internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, Func<double>? random = null)
+internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, IRandomSource? random = null)
 {
     /// <summary>The usual time from "buzzing open" to a buzz when nothing is known about the humans yet.</summary>
     internal const double DefaultHumanBuzzSeconds = 3.0;
 
-    private readonly Func<double> _random = random ?? (() => RandomNumberGenerator.GetInt32(1_000_000) / 1_000_000.0);
+    private readonly IRandomSource _random = random ?? CryptoRandomSource.Instance;
     private readonly object _gate = new();
     private readonly Dictionary<Guid, double> _knowledge = [];
     private readonly List<double> _humanBuzzSeconds = [];
@@ -29,7 +28,7 @@ internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, Func<double>? r
             {
                 double min = Math.Min(options.BotKnowledgeMin, options.BotKnowledgeMax);
                 double max = Math.Max(options.BotKnowledgeMin, options.BotKnowledgeMax);
-                _knowledge[bot] = k = min + _random() * (max - min);
+                _knowledge[bot] = k = min + _random.NextDouble() * (max - min);
             }
             return k;
         }
@@ -56,12 +55,12 @@ internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, Func<double>? r
     public BuzzPlan PlanBuzz(Guid bot, TriviaDifficulty difficulty)
     {
         double shift = difficulty switch { TriviaDifficulty.Easy => 0.1, TriviaDifficulty.Hard => -0.15, _ => 0 };
-        bool knows = _random() < Math.Clamp(KnowledgeOf(bot) + shift, 0.05, 0.95);
+        bool knows = _random.NextDouble() < Math.Clamp(KnowledgeOf(bot) + shift, 0.05, 0.95);
         // Knowing makes a buzz likely and quick; not knowing makes it a rare, slow guess.
-        bool buzzes = _random() < (knows ? 0.8 : 0.2);
+        bool buzzes = _random.NextDouble() < (knows ? 0.8 : 0.2);
         if (!buzzes) return new BuzzPlan(knows, null);
 
-        double seconds = knows ? 1.5 + _random() * 3 : 3 + _random() * 4;
+        double seconds = knows ? 1.5 + _random.NextDouble() * 3 : 3 + _random.NextDouble() * 4;
         return new BuzzPlan(knows, TimeSpan.FromSeconds(seconds * Pace()));
     }
 
@@ -69,14 +68,14 @@ internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, Func<double>? r
     public TimeSpan AnswerDelay(TimeSpan limit)
     {
         double max = Math.Max(0.3, Math.Min(3, limit.TotalSeconds - 1));
-        return TimeSpan.FromSeconds(Math.Min(max, 0.8 + _random() * (max - 0.8)));
+        return TimeSpan.FromSeconds(Math.Min(max, 0.8 + _random.NextDouble() * (max - 0.8)));
     }
 
     /// <summary>The answer index the bot picks: the right one when it knows, otherwise a guess (lucky a quarter of the time).</summary>
     public int PickAnswer(bool knows, int correct, int count)
     {
-        if (knows || _random() < 0.25) return correct;
+        if (knows || _random.NextDouble() < 0.25) return correct;
         int[] wrong = Enumerable.Range(0, count).Where(i => i != correct).ToArray();
-        return wrong[Math.Min(wrong.Length - 1, (int)(_random() * wrong.Length))];
+        return wrong[Math.Min(wrong.Length - 1, (int)(_random.NextDouble() * wrong.Length))];
     }
 }

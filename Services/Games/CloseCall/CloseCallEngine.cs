@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 
@@ -26,7 +25,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     private readonly GameStages _stages;
     private readonly CloseCallOptions _opt;
     private readonly ILogger _logger;
-    private readonly Func<double> _random;
+    private readonly IRandomSource _random;
     private readonly CancellationTokenSource _cts = new();
 
     // Everything below is guarded by _gate.
@@ -35,8 +34,8 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     private readonly Dictionary<Guid, double> _guesses = [];
     private TaskCompletionSource _signal = GameClock.NewSignal();
 
-    internal CloseCallEngine(Room room, IRoomBroadcaster broadcaster, TimeProvider time, CloseCallOptions options, ILogger logger,
-        Func<double>? random)
+    public CloseCallEngine(Room room, IRoomBroadcaster broadcaster, TimeProvider time, CloseCallOptions options, ILogger logger,
+        IRandomSource? random = null)
     {
         _room = room;
         _broadcaster = broadcaster;
@@ -44,12 +43,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         _clock = new GameClock(time, _cts.Token);
         _stages = new GameStages(room, broadcaster, _clock, CloseCallModule.Id, _cts.Token);
         _logger = logger;
-        _random = random ?? (() => RandomNumberGenerator.GetInt32(int.MaxValue) / (double)int.MaxValue);
-    }
-
-    public CloseCallEngine(Room room, IRoomBroadcaster broadcaster, TimeProvider time, CloseCallOptions options, ILogger logger)
-        : this(room, broadcaster, time, options, logger, null)
-    {
+        _random = random ?? CryptoRandomSource.Instance;
     }
 
     public string GameKey => CloseCallModule.Id;
@@ -80,7 +74,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         {
             await _broadcaster.RosterChanged(_room);
 
-            IReadOnlyList<CloseCallQuestion> questions = CloseCallQuestions.Pick(_room.ContentPolicy, Math.Max(1, _opt.Questions));
+            IReadOnlyList<CloseCallQuestion> questions = CloseCallQuestions.Pick(_room.ContentPolicy, Math.Max(1, _opt.Questions), _random);
             for (int i = 0; i < questions.Count; i++)
                 await RunQuestionAsync(i, questions.Count, questions[i]);
 
@@ -183,9 +177,9 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     {
         try
         {
-            if (_random() < _opt.BotSkipChance) return;
+            if (_random.NextDouble() < _opt.BotSkipChance) return;
             int maxMs = (int)Math.Max(0, Math.Min(_opt.BotMaxDelayMs, stageLength.TotalMilliseconds - 2000));
-            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotMinDelayMs, maxMs), maxMs), ct);
+            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotMinDelayMs, maxMs), maxMs, _random), ct);
             TryGuess(bot, BotGuess(question.Answer, _opt.BotSpread, _random));
             await UpdateProgressAsync();
         }
@@ -199,10 +193,10 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     /// A bot's guess: the answer times e^(spread × a normal draw), rounded the way a person would type it (whole numbers
     /// for a whole-number answer, otherwise one decimal).
     /// </summary>
-    internal static double BotGuess(double answer, double spread, Func<double> random)
+    internal static double BotGuess(double answer, double spread, IRandomSource random)
     {
         // Box-Muller: two uniform draws in (0, 1] make one standard normal one.
-        double u1 = Math.Max(random(), 1e-9), u2 = random();
+        double u1 = Math.Max(random.NextDouble(), 1e-9), u2 = random.NextDouble();
         double normal = Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2);
         double guess = answer * Math.Exp(spread * normal);
         return answer == Math.Floor(answer) ? Math.Round(guess) : Math.Round(guess, 1);

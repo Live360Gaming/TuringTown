@@ -8,6 +8,7 @@ public sealed class CloseCallModule(
     IRoomBroadcaster broadcaster,
     TimeProvider time,
     IOptions<CloseCallOptions> options,
+    IRandomSource random,
     ILoggerFactory loggerFactory) : IGameModule
 {
     /// <summary>Plays with whoever is seated.</summary>
@@ -21,5 +22,5 @@ public sealed class CloseCallModule(
     public SeatRules Seats => SeatRules;
 
     public IGameEngine Create(GameContext context) =>
-        new CloseCallEngine(context.Room, broadcaster, time, options.Value.Clone(), loggerFactory.CreateLogger<CloseCallEngine>());
+        new CloseCallEngine(context.Room, broadcaster, time, options.Value.Clone(), loggerFactory.CreateLogger<CloseCallEngine>(), random);
 }

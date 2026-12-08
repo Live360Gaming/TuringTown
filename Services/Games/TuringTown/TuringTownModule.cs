@@ -18,6 +18,7 @@ public sealed class TuringTownModule(
     IRoomBroadcaster broadcaster,
     TimeProvider time,
     IOptions<TuringTownOptions> options,
+    IRandomSource random,
     IConfiguration configuration,
     ILoggerFactory loggerFactory) : IGameModule
 {
@@ -40,7 +41,7 @@ public sealed class TuringTownModule(
         tuned.WinPoints ??= configuration.GetValue<int?>("GameNight:TuringTownWinPoints");
 
         return new TuringTownEngine(context.Room, bots.For(context.Ai), questions.For(context.Ai), memory, archive, contentFilter,
-            broadcaster, time, tuned, loggerFactory.CreateLogger<TuringTownEngine>(), night: context.Night, host: showHost.For(context.Ai));
+            broadcaster, time, tuned, loggerFactory.CreateLogger<TuringTownEngine>(), night: context.Night, host: showHost.For(context.Ai), random: random);
     }
 
     /// <summary>Turing Town's bots, onboarding questions and show host, each with its offline stand-in.</summary>

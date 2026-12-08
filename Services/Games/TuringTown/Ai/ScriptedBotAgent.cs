@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -250,8 +251,10 @@ public sealed partial class ScriptedBotAgent : IBotAgent
     /// as long as the humans' and typed in the bot's voice, and never a copy of a human's. Also the engine's replacement
     /// for an agent answer that fails validation.
     /// </summary>
-    public static OnboardingAnswer ScriptedAnswer(OnboardingQuestion question, IReadOnlyList<OnboardingAnswer> humanAnswers, Guid? botId = null)
+    public static OnboardingAnswer ScriptedAnswer(OnboardingQuestion question, IReadOnlyList<OnboardingAnswer> humanAnswers, Guid? botId = null,
+        IRandomSource? random = null)
     {
+        random ??= CryptoRandomSource.Instance;
         if (question.Kind == QuestionKind.Text)
             return new OnboardingAnswer(question.Id, ScriptedText(question, humanAnswers, botId ?? Guid.NewGuid()), []);
 
@@ -266,7 +269,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         {
             count = humanPicks.Count > 0
                 ? humanPicks.Select(p => p.Length).Order().ElementAt(humanPicks.Count / 2)
-                : RandomNumberGenerator.GetInt32(question.MinSelect, question.MaxSelect + 1);
+                : random.Next(question.MinSelect, question.MaxSelect + 1);
             count = Math.Clamp(count, question.MinSelect, question.MaxSelect);
         }
 
@@ -275,11 +278,11 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         string[] pool = humanPicks.SelectMany(p => p).Where(id => question.Options.Any(o => o.Id == id)).ToArray();
         while (chosen.Count < count && pool.Length > 0 && pool.Any(id => !chosen.Contains(id)))
         {
-            string id = pool[RandomNumberGenerator.GetInt32(pool.Length)];
+            string id = random.Pick(pool);
             if (!chosen.Contains(id)) chosen.Add(id);
         }
 
-        foreach (QuestionOption option in question.Options.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)))
+        foreach (QuestionOption option in random.Shuffled(question.Options))
         {
             if (chosen.Count >= count) break;
             if (!chosen.Contains(option.Id)) chosen.Add(option.Id);

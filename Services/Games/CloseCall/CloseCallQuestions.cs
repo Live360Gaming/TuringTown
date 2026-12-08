@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using TuringTown.Models;
 
 namespace TuringTown.Services.Games;
@@ -39,6 +38,6 @@ public static class CloseCallQuestions
     ];
 
     /// <summary><paramref name="count"/> different questions in a random order (fewer if the bank runs out).</summary>
-    public static IReadOnlyList<CloseCallQuestion> Pick(ContentPolicy policy, int count) =>
-        All.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)).Take(Math.Clamp(count, 1, All.Count)).ToArray();
+    public static IReadOnlyList<CloseCallQuestion> Pick(ContentPolicy policy, int count, IRandomSource? random = null) =>
+        (random ?? CryptoRandomSource.Instance).Shuffled(All).Take(Math.Clamp(count, 1, All.Count)).ToArray();
 }

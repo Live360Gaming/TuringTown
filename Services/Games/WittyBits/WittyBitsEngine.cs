@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
@@ -30,6 +29,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     private readonly WittyBitsOptions _opt;
     private readonly ILogger _logger;
     private readonly NightContext? _night;
+    private readonly IRandomSource _random;
     private readonly Guid _gameId = Guid.NewGuid();
     private readonly CancellationTokenSource _cts = new();
 
@@ -58,8 +58,10 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         TimeProvider time,
         WittyBitsOptions options,
         ILogger logger,
-        NightContext? night = null)
+        NightContext? night = null,
+        IRandomSource? random = null)
     {
+        _random = random ?? CryptoRandomSource.Instance;
         _room = room;
         _agent = agent;
         _prompts = prompts;
@@ -103,7 +105,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
             await _broadcaster.RosterChanged(_room);
 
             Guid[] order = _room.GetSeats().Select(s => s.Id).ToArray();
-            RandomNumberGenerator.Shuffle(order.AsSpan());
+            _random.Shuffle(order.AsSpan());
             int n = order.Length;
 
             // The prompts are written during the tutorial so the AI's latency is hidden.
@@ -180,7 +182,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         }
 
         List<WittyPrompt> fallback = [];
-        foreach (WittyPrompt prompt in BuiltInWittyPrompts.Pick(policy, BuiltInWittyPrompts.Count(policy)))
+        foreach (WittyPrompt prompt in BuiltInWittyPrompts.Pick(policy, BuiltInWittyPrompts.Count(policy), _random))
         {
             if (await _contentFilter.IsAllowedAsync(prompt.Text, policy, _cts.Token)) fallback.Add(prompt);
             if (fallback.Count == count) return fallback;
@@ -223,14 +225,14 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         foreach (WittyAssignment assignment in assignments)
             foreach (Guid bot in assignment.PlayerIds.Where(bots.Contains))
                 if (!HasAnswer(assignment.PromptId, bot))
-                    await StoreBotAnswerAsync(bot, assignment, BuiltInWittyPrompts.ScriptedAnswer(assignment.Text, Taken()));
+                    await StoreBotAnswerAsync(bot, assignment, BuiltInWittyPrompts.ScriptedAnswer(assignment.Text, Taken(), _random));
     }
 
     private async Task RunMatchupAsync(int round, bool lastBit, int index, int count, WittyAssignment assignment)
     {
         // Answers in a random order, so the order says nothing about who wrote which.
         Guid[] authors = assignment.PlayerIds.ToArray();
-        RandomNumberGenerator.Shuffle(authors.AsSpan());
+        _random.Shuffle(authors.AsSpan());
 
         WittyEntry[] entries;
         Dictionary<string, Guid> entryAuthors = [];
@@ -352,7 +354,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
 
             // Write within the stage, like a person would, leaving a few seconds to spare.
             int maxMs = (int)Math.Max(0, Math.Min(_opt.BotAnswerMaxDelayMs, stageLength.TotalMilliseconds - 3000));
-            TimeSpan pause = GameClock.RandomDelay(Math.Min(_opt.BotAnswerMinDelayMs, maxMs), maxMs);
+            TimeSpan pause = GameClock.RandomDelay(Math.Min(_opt.BotAnswerMinDelayMs, maxMs), maxMs, _random);
             DateTimeOffset started = _clock.UtcNow;
 
             string? text = await _agent.WriteAnswerAsync(
@@ -379,7 +381,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     /// </summary>
     private async Task StoreBotAnswerAsync(Guid botId, WittyAssignment assignment, string? text)
     {
-        foreach (string? candidate in new[] { text, BuiltInWittyPrompts.ScriptedAnswer(assignment.Text, Taken()) })
+        foreach (string? candidate in new[] { text, BuiltInWittyPrompts.ScriptedAnswer(assignment.Text, Taken(), _random) })
         {
             string? clean = await CheckAnswerAsync(candidate, CancellationToken.None);
             if (clean is null) continue;
@@ -404,7 +406,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
             if (choices.Length == 0) return;
 
             int maxMs = (int)Math.Max(0, Math.Min(_opt.BotVoteMaxDelayMs, stageLength.TotalMilliseconds - 2000));
-            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotVoteMinDelayMs, maxMs), maxMs), ct);
+            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotVoteMinDelayMs, maxMs), maxMs, _random), ct);
 
             string? choice = await _agent.VoteAsync(new WittyVoteRequest(new BotKey(_gameId, bot.Id), bot.Alias, prompt, choices, _room.ContentPolicy, _night?.Snapshot()), ct);
             // No answer, or one that is not on offer, is an abstention (as in Turing Town).
