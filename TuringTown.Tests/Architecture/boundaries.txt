@@ -17,13 +17,9 @@
 #   member  <Type.Member>          a core contract has a member only some games need
 #   import  <core file> <file>     client core imports a game's file
 #   borrow  <file> <key>           a file uses an asset key another game declares
-#   invoke  <file> <hub method>    the client calls a game's own hub method by name
+#   invoke  <file> <hub method>    the client calls a hub method that is not a night command (game actions go through Act)
 #   narration <key>                a game's narration line is in the shared manifest
 #
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
-@S1 The older per-game hub methods, kept for one release as shims over Act. Removed with the shims (K).
 
 # The couplings, by audit item.
-S1 name GameHub ShoutOutAnswer
-S1 name GameHub ShoutOutCategories
-S1 ref GameHub OnboardingAnswer

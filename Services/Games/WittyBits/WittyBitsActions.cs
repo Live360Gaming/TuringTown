@@ -15,8 +15,8 @@ public static class WittyBitsActions
     public static IReadOnlyList<GameActionSpec> All { get; } =
     [
         new(Answer, ActionAccess.Seat, [WittyBitsStages.Writing], DuplicatePolicy.Replace, typeof(AnswerPayload))
-            { NotNow = "Writing time is over.", LegacyHubMethod = "SubmitWittyAnswer" },
+            { NotNow = "Writing time is over." },
         new(Vote, ActionAccess.Seat, [WittyBitsStages.Matchup], DuplicatePolicy.Replace, typeof(VotePayload))
-            { NotNow = "Voting is closed.", LegacyHubMethod = "CastWittyVote" }
+            { NotNow = "Voting is closed." }
     ];
 }

@@ -112,12 +112,9 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         public int SeatTaken;
         public JsonElement Joined { get; set; }
 
-        /// <summary>Send game actions through Act (true) or the older per-game hub methods (false).</summary>
-        public bool ViaAct { get; set; }
-
         /// <summary>
-        /// A game action, as the older hub method <paramref name="method"/> takes it. Through Act it goes for the game and
-        /// stage entry this client last saw, and a refusal throws the same HubException the older method throws.
+        /// A game action through Act, named after the hub method that sent it before Act (a short label for tests), for the
+        /// game and stage entry this client last saw. A refusal throws a HubException with the refusal's message.
         /// </summary>
         public Task GameAsync(string method) => GameCoreAsync(method, []);
 
@@ -130,12 +127,6 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         // Not params: an argument that is itself an array (the onboarding answers) must stay one argument.
         private async Task GameCoreAsync(string method, object?[] args)
         {
-            if (!ViaAct)
-            {
-                await Connection.InvokeCoreAsync(method, args);
-                return;
-            }
-
             (string action, object payload) = method switch
             {
                 "SubmitOnboarding" => ("onboarding", (object)new { answers = args[0] }),
@@ -432,10 +423,8 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         Assert.All(p2.Progress, p => Assert.True(p.GetProperty("stageSeq").GetInt64() > 0));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_whole_game_runs_over_real_connections(bool viaAct)
+    [Fact]
+    public async Task A_whole_game_runs_over_real_connections()
     {
         HttpClient http = _factory.CreateClient();
 
@@ -465,7 +454,6 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await using Client host = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsHost", code, hostToken));
         await using Client p1 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[0].PlayerId, joined[0].PlayerToken));
         await using Client p2 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[1].PlayerId, joined[1].PlayerToken));
-        host.ViaAct = p1.ViaAct = p2.ViaAct = viaAct;
 
         // The join result has what a screen needs to render straight away.
         Assert.Equal("Lobby", p1.Joined.GetProperty("state").GetProperty("stage").GetString());

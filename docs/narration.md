@@ -64,7 +64,7 @@ flowchart LR
 
 - The six transitions come **before** an input or a reveal. The other four lines are said over the screen they
   describe, so they cost no extra time; they do overlap the first seconds of those votes and the final discussion.
-- The TV reports `TransitionDone` when the line ends. The server also moves on after `TransitionMaxSeconds` (15), which
+- The TV sends `transition-done` when the line ends. The server also moves on after `TransitionMaxSeconds` (15), which
   `NarrationTests` keeps at least 3 seconds above the longest transition line (`survey`, 10.4 s).
 - Nothing else waits for audio. A missing, blocked (autoplay) or silent line leaves the caption and the usual timing.
 - The ending line can outlast the 8 s Reveal; it carries on into Results. Leaving Results, the Finale or the room cuts it.

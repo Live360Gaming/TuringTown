@@ -58,13 +58,15 @@ count, 8-140 characters, no duplicates, no personal details, nothing mature in a
 `IContentFilter`; otherwise the built-in prompts (`BuiltInWittyPrompts`, with a few answers each for the scripted bots)
 are used. If not even those pass the content filter, the game reports `GameError` and the night ends.
 
-## Hub calls
+## Actions
 
-| Method | Who | When |
-|---|---|---|
-| `SubmitWittyAnswer(promptId, text)` | player | Writing, for one of your own prompts. Can be rewritten until the stage ends |
-| `CastWittyVote(answerId)` | player | Matchup (`a`, `b`, ...). Refused for an author in a paired matchup, for a missing answer, and for your own Last Bit answer |
-| `TutorialStep`, `TutorialDone`, `SetPaused` | host (leader may skip) | as in Turing Town |
+Sent through the hub's `Act` (see [game-flow.md](game-flow.md)); the night's own calls (`TutorialStep`, `TutorialDone`,
+`SetPaused`) are as in Turing Town.
+
+| Action | Payload | Who | When |
+|---|---|---|---|
+| `answer` | `{promptId, text}` | player | Writing, for one of your own prompts. Can be rewritten until the stage ends |
+| `vote` | `{answerId}` | player | Matchup (`a`, `b`, ...). Refused for an author in a paired matchup, for a missing answer, and for your own Last Bit answer |
 
 ## Configuration
 

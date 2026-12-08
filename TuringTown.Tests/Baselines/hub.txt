@@ -1,8 +1,5 @@
 # Methods a client can call on /hubs/game
 Act(ActRequest request): Task<ActResult>
-Buzz(): Task
-CastVote(Guid targetPlayerId): Task
-CastWittyVote(String answerId): Task
 ChangeCharacter(String characterId): Task<PlayerInfo?>
 CloseRoom(): Task
 ContinueNight(Int64 stageSeq): Task
@@ -10,18 +7,9 @@ JoinAsHost(String roomCode, String hostToken): Task<JoinResult>
 JoinAsPlayer(String roomCode, Guid playerId, String playerToken): Task<JoinResult>
 LeaveRoom(): Task
 OnDisconnectedAsync(Exception exception): Task
-SendChat(String text): Task
 SetPaused(Boolean paused): Task
 SetReady(Boolean ready): Task
-SetTyping(Boolean typing): Task
-ShoutOutAnswer(String optionId): Task
-ShoutOutCategories(String[] categoryIds): Task
 StartGame(): Task
-SubmitHotTopic(String text): Task
-SubmitOnboarding(OnboardingAnswer[] answers): Task
-SubmitRapidAnswer(String questionId, String text): Task
-SubmitWittyAnswer(String promptId, String text): Task
-TransitionDone(String beat): Task
 TutorialDone(): Task
 TutorialStep(Int32 step): Task
 

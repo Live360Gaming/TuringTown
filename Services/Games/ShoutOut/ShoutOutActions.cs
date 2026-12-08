@@ -16,11 +16,11 @@ public static class ShoutOutActions
     public static IReadOnlyList<GameActionSpec> All { get; } =
     [
         new(Categories, ActionAccess.Seat, [ShoutOutStages.Categories], DuplicatePolicy.Replace, typeof(CategoriesPayload))
-            { NotNow = "The category vote is over.", LegacyHubMethod = "ShoutOutCategories" },
+            { NotNow = "The category vote is over." },
         // A buzz just after someone else's, once the question shows as buzzed, is told who was faster.
         new(Buzz, ActionAccess.Seat, [ShoutOutStages.Question, ShoutOutStages.Buzzed], DuplicatePolicy.Handler, null)
-            { NotNow = "Buzzing is closed.", LegacyHubMethod = "Buzz" },
+            { NotNow = "Buzzing is closed." },
         new(Answer, ActionAccess.Seat, [ShoutOutStages.Buzzed], DuplicatePolicy.Handler, typeof(AnswerPayload))
-            { NotNow = "It is not your turn to answer.", LegacyHubMethod = "ShoutOutAnswer" }
+            { NotNow = "It is not your turn to answer." }
     ];
 }

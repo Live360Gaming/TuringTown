@@ -253,57 +253,6 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         return await router.DispatchAsync(room, actor, request, Context.ConnectionAborted);
     }
 
-    // The methods before Act, kept for one release (see docs/game-flow.md, "Act"). Each checks the caller as it always did,
-    // then sends the same action through the router for the running game's current stage entry.
-
-    /// <summary>Turing Town: one answer per question, the written text or the ids of the chosen options.</summary>
-    public Task SubmitOnboarding(OnboardingAnswer[] answers) => SeatAction(nameof(SubmitOnboarding), new { answers });
-
-    /// <summary>Turing Town: write (or rewrite) one of your five public answers (<c>q1</c> to <c>q5</c>).</summary>
-    public Task SubmitRapidAnswer(string questionId, string text) => SeatAction(nameof(SubmitRapidAnswer), new { questionId, text });
-
-    /// <summary>Turing Town: write (or rewrite) your answer to the hot topic.</summary>
-    public Task SubmitHotTopic(string text) => SeatAction(nameof(SubmitHotTopic), new { text });
-
-    /// <summary>Turing Town: the TV finished explaining a part, or the leader skipped it.</summary>
-    public async Task TransitionDone(string beat)
-    {
-        (Room room, GameActor actor) = RequireHostOrLeaderActor();
-        Throw(await router.DispatchLegacyAsync(room, actor, nameof(TransitionDone), new { beat }, Context.ConnectionAborted));
-    }
-
-    public Task SendChat(string text) => SeatAction(nameof(SendChat), new { text });
-
-    /// <summary>The player started (true) or stopped (false) typing in the chat box. Never refused: a late signal is dropped.</summary>
-    public async Task SetTyping(bool typing)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        await router.DispatchLegacyAsync(room, GameActor.Player(playerId), nameof(SetTyping), new { typing }, Context.ConnectionAborted);
-    }
-
-    public Task CastVote(Guid targetPlayerId) => SeatAction(nameof(CastVote), new { target = targetPlayerId });
-
-    /// <summary>Witty Bits: write (or rewrite) the answer to one of your prompts.</summary>
-    public Task SubmitWittyAnswer(string promptId, string text) => SeatAction(nameof(SubmitWittyAnswer), new { promptId, text });
-
-    /// <summary>Shout Out: pick the trivia categories you like (up to the limit). Can be changed until the vote ends.</summary>
-    public Task ShoutOutCategories(string[] categoryIds) => SeatAction(nameof(ShoutOutCategories), new { categoryIds });
-
-    /// <summary>Shout Out: buzz in. The first buzz once the answers are up gets to answer.</summary>
-    public Task Buzz() => SeatAction(nameof(Buzz), new { });
-
-    /// <summary>Shout Out: the buzzer picks an answer (<c>a</c> to <c>d</c>).</summary>
-    public Task ShoutOutAnswer(string optionId) => SeatAction(nameof(ShoutOutAnswer), new { optionId });
-
-    /// <summary>Witty Bits: vote for one answer in the current matchup (by its id, <c>a</c>, <c>b</c>, ...).</summary>
-    public Task CastWittyVote(string answerId) => SeatAction(nameof(CastWittyVote), new { answerId });
-
-    private async Task SeatAction(string hubMethod, object payload)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await router.DispatchLegacyAsync(room, GameActor.Player(playerId), hubMethod, payload, Context.ConnectionAborted));
-    }
-
     // ---------------------------------------------------------------- lobby
 
     /// <summary>

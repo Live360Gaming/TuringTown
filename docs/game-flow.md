@@ -23,7 +23,7 @@ bonus. The lobby and the night's own stages (Planning, Scoreboard, Finale) are d
 
 A `Transition` stage comes before the survey, the five questions, the hot topic, the hot seat (two: who, then the
 answer) and the verdict: the TV explains the next part (`data/transitions.js` holds the script),
-then calls `TransitionDone(beat)`. It also ends after `TransitionMaxSeconds`, and the leader can skip it.
+then sends the `transition-done` action (`{beat}`). It also ends after `TransitionMaxSeconds`, and the leader can skip it.
 
 | Stage | What happens | Ends when | `data` |
 |---|---|---|---|
@@ -144,18 +144,16 @@ Each game declares its actions (`IHasActions`, for example `TuringTownActions`).
 
 | Action | Payload | Who | When |
 |---|---|---|---|
-| `onboarding` | `{answers}` | player | Onboarding |
-| `rapid-answer` | `{questionId, text}` | player | RapidFire |
-| `hot-topic` | `{text}` | player | HotTopic |
+| `onboarding` | `{answers}` | player | Onboarding. One `{questionId, text, optionIds}` per question: `text` for a `Text` question, `optionIds` for a choice question. Checked on the server against the questions asked (unknown option, wrong number of picks, text on a choice, over-long or leaky text) |
+| `rapid-answer` | `{questionId, text}` | player | RapidFire. `q1` to `q5`, same filters as chat; can be changed until the stage ends |
+| `hot-topic` | `{text}` | player | HotTopic. Same filters |
 | `transition-done` | `{beat}` | host, or the leader | Transition |
-| `chat.send` / `chat.typing` | `{text}` / `{typing}` | living player | Discussion |
-| `vote` | `{target}` | living player | Voting |
+| `chat.send` | `{text}` | living player | Discussion |
+| `chat.typing` | `{typing}` | living player | Discussion. Sent while the chat box has text, repeated every 4 s, and `false` on send. Never refused: a late signal is dropped |
+| `vote` | `{target}` | living player | Voting. Can be changed until the stage ends |
 
-The per-game methods below (`SubmitOnboarding` to `CastVote`, and Witty Bits' and Shout Out's) are kept for one
-release as shims over `Act`: they act for the current stage entry and throw the same `HubException` text as before.
-They are counted in the `hub.legacy_calls` metric (meter `TuringTown.Games`) and, since no metric exporter is configured,
-also logged as a warning ("Legacy hub call ..."). They will be removed once a stable release has run with no such line in
-the production log.
+Before `Act` (up to v0.0.15) each action was its own hub method (`SubmitOnboarding`, `CastVote`, `Buzz`, ...). Those
+are gone; a client built before them is reloaded by `ensureLatestBuild` after a deploy.
 
 Client to server (a refused call throws a `HubException` with a readable message):
 
@@ -167,13 +165,7 @@ Client to server (a refused call throws a `HubException` with a readable message
 | `SetReady(bool ready)` | player | Lobby. Shown on the TV as a green ring and badge |
 | `TutorialStep(step)` | host | Tutorial |
 | `TutorialDone()` | host, or the leader player (to skip the intro) | Tutorial |
-| `SubmitOnboarding(OnboardingAnswer[] answers)` | player | Onboarding. One `{questionId, text, optionIds}` per question: `text` for a `Text` question, `optionIds` for a choice question. Checked on the server against the questions asked (unknown option, wrong number of picks, text on a choice, over-long or leaky text) |
-| `SubmitRapidAnswer(questionId, text)` | player | RapidFire. `q1` to `q5`, same filters as chat; can be changed until the stage ends |
-| `SubmitHotTopic(text)` | player | HotTopic. Same filters |
-| `TransitionDone(beat)` | host, or the leader | Transition |
-| `SendChat(text)` | living player | Discussion |
-| `SetTyping(bool typing)` | living player | Discussion. Sent while the chat box has text, repeated every 4 s, and `false` on send |
-| `CastVote(targetPlayerId)` | living player | Voting. Can be changed until the stage ends |
+| `Act(request)` | the host or a player | see above |
 | `ContinueNight(stageSeq)` | host or leader | Results: on to the night's Scoreboard or Finale. `stageSeq` names the screen the button was on: a press for a screen that is over is refused ("That part is already over."), and a second press for the same screen does nothing, so the night never skips a screen |
 
 `endsAtUtcMs` is the server's clock. Clients compute `serverTimeUtcMs - Date.now()` from the join result and count down

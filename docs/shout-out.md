@@ -51,14 +51,16 @@ valid right answer, lengths, a known category, nothing personal, nothing mature 
 answer passes `IContentFilter`, and `BuiltInTrivia` (a hand-written bank tagged by category and decade) fills any gap.
 Offline, the built-in bank is all there is.
 
-## Hub calls
+## Actions
 
-| Method | Who | When |
-|---|---|---|
-| `ShoutOutCategories(string[] categoryIds)` | player | Categories. Can be changed until the vote ends |
-| `Buzz()` | player | Question |
-| `ShoutOutAnswer(optionId)` | the buzzer | Buzzed (`a` to `d`) |
-| `TutorialStep`, `TutorialDone`, `SetPaused` | host (leader may skip) | as in the other games |
+Sent through the hub's `Act` (see [game-flow.md](game-flow.md)); the night's own calls (`TutorialStep`, `TutorialDone`,
+`SetPaused`) are as in the other games.
+
+| Action | Payload | Who | When |
+|---|---|---|---|
+| `categories` | `{categoryIds}` | player | Categories. Can be changed until the vote ends |
+| `buzz` | `{}` | player | Question |
+| `answer` | `{optionId}` | the buzzer | Buzzed (`a` to `d`) |
 
 ## Configuration
 

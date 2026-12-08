@@ -33,18 +33,18 @@ public static class TuringTownActions
     public static IReadOnlyList<GameActionSpec> All { get; } =
     [
         new(Onboarding, ActionAccess.Seat, [TuringTownStages.Onboarding], DuplicatePolicy.Replace, typeof(OnboardingPayload))
-            { NotNow = "The form is closed.", LegacyHubMethod = "SubmitOnboarding" },
+            { NotNow = "The form is closed." },
         new(RapidAnswer, ActionAccess.Seat, [TuringTownStages.RapidFire], DuplicatePolicy.Replace, typeof(RapidAnswerPayload))
-            { NotNow = "The questions are closed.", LegacyHubMethod = "SubmitRapidAnswer" },
+            { NotNow = "The questions are closed." },
         new(HotTopic, ActionAccess.Seat, [TuringTownStages.HotTopic], DuplicatePolicy.Replace, typeof(TextPayload))
-            { NotNow = "That question is closed.", LegacyHubMethod = "SubmitHotTopic" },
+            { NotNow = "That question is closed." },
         new(TransitionDone, ActionAccess.HostOrLeader, [TuringTownStages.Transition], DuplicatePolicy.Handler, typeof(TransitionPayload))
-            { NotNow = "That part is already over.", LegacyHubMethod = "TransitionDone" },
+            { NotNow = "That part is already over." },
         new(ChatSend, ActionAccess.Seat, [TuringTownStages.Discussion], DuplicatePolicy.Handler, typeof(TextPayload))
-            { NotNow = "Chat is closed right now.", LegacyHubMethod = "SendChat" },
+            { NotNow = "Chat is closed right now." },
         new(ChatTyping, ActionAccess.Seat, [TuringTownStages.Discussion], DuplicatePolicy.Replace, typeof(TypingPayload))
-            { NotNow = "Chat is closed right now.", LegacyHubMethod = "SetTyping" },
+            { NotNow = "Chat is closed right now." },
         new(Vote, ActionAccess.Seat, [TuringTownStages.Voting], DuplicatePolicy.Replace, typeof(VotePayload))
-            { NotNow = "Voting is closed.", LegacyHubMethod = "CastVote" }
+            { NotNow = "Voting is closed." }
     ];
 }

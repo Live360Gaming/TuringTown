@@ -67,8 +67,7 @@ served under a sub-path).
   entry. `ContinueNight(stageSeq)` and `Progress` name the stage they are for, so a late or double press never skips a
   screen. A seat joined from a new connection sends `SeatTaken` to the old one, which can no longer act.
   Players act in a game through one hub method, `Act(ActRequest)` (`GameActionRouter` checks seat, game, stage entry
-  and stage, then the game's `IHasActions` handler); refusals come back as an `ActResult` code. The older per-game hub
-  methods are shims over it for one release.
+  and stage, then the game's `IHasActions` handler); refusals come back as an `ActResult` code.
 - **The game night.** `StartGame` starts a `Services/Games/GameNight` (one per room, started by `GameCoordinator`):
   Planning (the AI team picks the order of the games) → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on
   points, on the same seats (`GameCatalog.BotCountFor`). Each game is an `IGameModule` (registered with `AddGames` in

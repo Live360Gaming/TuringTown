@@ -3,13 +3,13 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using TuringTown.Hubs;
+using TuringTown.Models;
 
 namespace TuringTown.Tests;
 
 /// <summary>
-/// Who may call what, and the exact answer a refused call gets, over real connections. Pinned before the per-game hub
-/// methods become shims over one generic command: the shims, and the new command, must refuse the same calls with the
-/// same words.
+/// Who may call what, and the exact answer a refused call gets, over real connections: the night's hub methods, and the
+/// games' actions through Act.
 /// </summary>
 public partial class HubIntegrationTests
 {
@@ -46,9 +46,10 @@ public partial class HubIntegrationTests
         await using Client stranger = await ConnectAsync(_ => Task.FromResult(default(JsonElement)));
 
         // ---- in the lobby
-        await RefusedAsync(() => stranger.Connection.InvokeAsync("SendChat", "hi"), "Join the room first.");
-        await RefusedAsync(() => host.Connection.InvokeAsync("SendChat", "hi"), "Join the room first.");
-        await RefusedAsync(() => leader.Connection.InvokeAsync("SendChat", "hi"), "The game has not started.");
+        await RefusedAsync(() => stranger.Connection.InvokeAsync<JsonElement>("Act",
+            new ActRequest("turing-town", 0, "chat.send", JsonSerializer.SerializeToElement(new { text = "hi" }))), "Join the room first.");
+        await RefusedAsync(() => host.GameAsync("SendChat", "hi"), "The game has not started.");
+        await RefusedAsync(() => leader.GameAsync("SendChat", "hi"), "The game has not started.");
         await RefusedAsync(() => leader.Connection.InvokeAsync("ContinueNight", 0L), "The game has not started.");
         await RefusedAsync(() => leader.Connection.InvokeAsync("SetPaused", true), "Only the host can do that.");
         await RefusedAsync(() => other.Connection.InvokeAsync("TutorialDone"), "Only the host or the first player can do that.");
@@ -64,12 +65,14 @@ public partial class HubIntegrationTests
         // ---- in Turing Town's tutorial
         await RefusedAsync(() => leader.Connection.InvokeAsync("StartGame"), "The game has already started.");
         // Another game's calls.
-        await RefusedAsync(() => leader.Connection.InvokeAsync("Buzz"), "That is not part of this game.");
-        await RefusedAsync(() => leader.Connection.InvokeAsync("CastWittyVote", "a"), "That is not part of this game.");
-        await RefusedAsync(() => leader.Connection.InvokeAsync("ShoutOutCategories", new[] { "x" }), "That is not part of this game.");
+        await RefusedAsync(() => leader.GameAsync("Buzz"), "That is not part of this game.");
+        await RefusedAsync(() => leader.GameAsync("SubmitWittyAnswer", "p1", "hi"), "That is not part of this game.");
+        // An action another game also has goes to the running game's: Turing Town's vote, closed in the tutorial.
+        await RefusedAsync(() => leader.GameAsync("CastWittyVote", "a"), "Voting is closed.");
+        await RefusedAsync(() => leader.GameAsync("ShoutOutCategories", new[] { "x" }), "That is not part of this game.");
         // This game's calls, at the wrong time.
-        await RefusedAsync(() => leader.Connection.InvokeAsync("CastVote", Guid.NewGuid()), "Voting is closed.");
-        await RefusedAsync(() => leader.Connection.InvokeAsync("SendChat", "hi"), "Chat is closed right now.");
+        await RefusedAsync(() => leader.GameAsync("CastVote", Guid.NewGuid()), "Voting is closed.");
+        await RefusedAsync(() => leader.GameAsync("SendChat", "hi"), "Chat is closed right now.");
         // A host-only call from a player, and a leader call from someone else.
         await RefusedAsync(() => leader.Connection.InvokeAsync("TutorialStep", 1), "Only the host can do that.");
         await RefusedAsync(() => other.Connection.InvokeAsync("TutorialDone"), "Only the host or the first player can do that.");
@@ -81,9 +84,9 @@ public partial class HubIntegrationTests
         // ---- the leader's phone comes back on a new connection: the old one can no longer act for the seat
         await using Client again = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[0].PlayerId, joined[0].PlayerToken));
         await WaitUntilAsync(() => leader.SeatTaken == 1);
-        await RefusedAsync(() => leader.Connection.InvokeAsync("SendChat", "hi"), GameHub.SeatTakenMessage);
+        await RefusedAsync(() => leader.GameAsync("SendChat", "hi"), GameHub.SeatTakenMessage);
         await RefusedAsync(() => leader.Connection.InvokeAsync("TutorialDone"), GameHub.SeatTakenMessage);
-        await RefusedAsync(() => again.Connection.InvokeAsync("SendChat", "hi"), "Chat is closed right now.");
+        await RefusedAsync(() => again.GameAsync("SendChat", "hi"), "Chat is closed right now.");
 
         await host.Connection.InvokeAsync("CloseRoom");
     }

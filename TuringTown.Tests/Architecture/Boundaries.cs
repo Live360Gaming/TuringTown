@@ -277,8 +277,6 @@ internal sealed partial class Boundaries
             .ToArray();
 
         string[] gameStages = GameStageNames().Except(CoreStages).ToArray();
-        string[] gameHubMethods = typeof(GameHub).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Select(m => m.Name).Except(CoreHubMethods).ToArray();
 
         Dictionary<string, string> keyOwner = [];
         foreach ((string rel, SourceText text) in files)
@@ -297,8 +295,9 @@ internal sealed partial class Boundaries
                 if (GameOfClient(resolved) is { } game && game != owner) Add(owner is null ? "import" : "cross", rel, resolved);
             }
 
+            // A game's actions go through Act: any other hub call is a night command, or a method that does not exist.
             foreach (Match m in Invoke.Matches(text.NoComments))
-                if (gameHubMethods.Contains(m.Groups[1].Value)) Add("invoke", rel, m.Groups[1].Value);
+                if (!CoreHubMethods.Contains(m.Groups[1].Value)) Add("invoke", rel, m.Groups[1].Value);
 
             foreach ((_, string literal) in text.Literals)
             {

@@ -80,12 +80,6 @@ public sealed record GameActionSpec(string Name, ActionAccess Access, IReadOnlyL
 {
     /// <summary>What a player is told when they send it in another stage (the game's own words).</summary>
     public string NotNow { get; init; } = "You cannot do that right now.";
-
-    /// <summary>
-    /// The hub method that sent this action before <c>Act</c> existed, if any. That method stays as a shim for one release
-    /// (see docs/game-flow.md) and routes here.
-    /// </summary>
-    public string? LegacyHubMethod { get; init; }
 }
 
 /// <summary>An action as a game's handler gets it: checked, with a trusted actor and the stage entry it is for.</summary>
