@@ -471,17 +471,19 @@ public sealed class ShoutOutEngine : IGameEngine
     private async Task UpdateProgressAsync()
     {
         int done, total;
+        long stageSeq;
         TaskCompletionSource signal;
         lock (_gate)
         {
             if (_room.State.Stage != Stage.Categories) return;
+            stageSeq = _room.StageSeq;
             PlayerSeat[] required = _room.GetSeats().Where(s => s.IsBot || s.Connected).ToArray();
             total = required.Length;
             done = required.Count(s => _categoryVotes.ContainsKey(s.Id));
             signal = _signal;
         }
 
-        await _broadcaster.Progress(_room, done, total);
+        await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, done, total));
         if (done >= total) signal.TrySetResult();
     }
 
@@ -522,6 +524,18 @@ public sealed class ShoutOutEngine : IGameEngine
 
     /// <summary>Shout Out never reveals who is a bot.</summary>
     public IReadOnlyList<Guid> GetUnmasked() => [];
+
+    /// <remarks>Categories: <see cref="Models.YourTurn.Answers"/> are the picked category ids. Buzzes are public already.</remarks>
+    public YourTurn? YourTurn(Guid playerId, long stageSeq)
+    {
+        lock (_gate)
+        {
+            if (_room.State.Stage != Stage.Categories) return null;
+            return _categoryVotes.TryGetValue(playerId, out string[]? ids)
+                ? new YourTurn(stageSeq, true, Answers: ids.ToArray())
+                : new YourTurn(stageSeq, false);
+        }
+    }
 
     /// <summary>A player picks up to <see cref="ShoutOutOptions.MaxCategoryPicks"/> categories. They can change them until the vote ends.</summary>
     public async Task<string?> VoteCategoriesAsync(Guid playerId, IReadOnlyList<string>? categoryIds)

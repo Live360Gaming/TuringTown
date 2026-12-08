@@ -55,7 +55,14 @@ public class Player
     public int DisconnectCount { get; set; }
 
     /// <summary>
-    /// The lobby "I'm ready" flag. Humans only; cleared when the room returns to the lobby.
+    /// The lobby "I'm ready" flag, cleared when the room returns to the lobby. Bots are seated ready, so in a game every
+    /// seat has the same value.
     /// </summary>
     public bool Ready { get; set; }
+
+    /// <summary>
+    /// The anonymous id of this seat in the lobby roster (see <see cref="PlayerSeat.ToLobbyInfo"/>). Random and never
+    /// used in a game, so a lobby seat cannot be matched to a player once the night starts.
+    /// </summary>
+    public Guid LobbyKey { get; init; } = Guid.NewGuid();
 }

@@ -1,28 +1,43 @@
 import {followNarration} from './narration/index.js';
 import * as Phaser from 'phaser';
-import {connectGameHub} from './gameHub.js';
+import {buildGameHub, FINAL_JOIN_ERRORS, hubErrorMessage, HubConnectionState} from './gameHub.js';
 import {GameDirector} from './director.js';
 import {ROBOT_KEYS} from '../constants.js';
 import {getMusic} from './music.js';
 import {followStageMusic} from '../minigames/stageMusic.js';
+import {createReconnector} from './reconnect.js';
+import {credentials} from './credentials.js';
+import {leaveSession} from './leave.js';
+import {hideLinkBanner, showLinkBanner} from './ui/LinkBanner.js';
+import {keepRunning} from './background.js';
 
 const REGISTRY_KEY = 'session';
 /** A typing indicator with no update for this long is dropped (a phone that went away mid-sentence). */
 const TYPING_EXPIRY_MS = 30000;
 /** A message the main menu shows once, e.g. the goodbye when the host closes the room. */
 export const MENU_NOTICE_KEY = 'menuNotice';
+/** How often a player's saved seat is marked as still in use while joined (see core/credentials.js). */
+const TOUCH_MS = 30000;
+const RECONNECTING = 'Reconnecting...';
 
 /**
  * One player's or the host's live connection to a room, and everything the server has told them about it.
  * It outlives scenes: scenes read it and listen to it, but never create or stop the connection.
  *
- * Events: 'state' (state), 'roster' (roster), 'room' (the lobby's settings and limits), 'chat' (message), 'typing'
- * (Set of player ids), 'progress' ({done, total}), and
+ * Events: 'state' (state), 'roster' (roster), 'room' (the lobby's settings and limits), 'chat' (message), 'transcript'
+ * (the whole chat again, after a reconnect), 'typing' (Set of player ids), 'progress' ({stageSeq, done, total}),
+ * 'link' ('connecting' | 'online' | 'reconnecting'), and
  * 'presence' ({player, status}) with status 'disconnected' | 'reconnected' | 'removed' when someone drops, comes
  * back, or is cleared from the lobby.
  *
  * The server is the only source of truth. The state is always a full snapshot, so a screen can render from
- * `session.state` alone, whether it was open when the stage began or opened late (a refreshed phone).
+ * `session.state` alone, whether it was open when the stage began or opened late (a refreshed phone). Every state
+ * carries `seq`, which only goes up: a state older than the one shown (a join snapshot that crossed a broadcast) is
+ * dropped, so the screen never steps back. `stageSeq` goes up on every new stage and names it (Continue and progress).
+ *
+ * Connection: the session owns reconnecting (one coordinator, core/reconnect.js). From a drop until the room is
+ * joined again it shows "Reconnecting..." and refuses `invoke` at once, so nothing is queued or sent twice. The
+ * server's join result then restores the seat, the stage and what this player already did (`yours()`).
  */
 export class GameSession extends Phaser.Events.EventEmitter {
     constructor(game, {role, roomCode, lobbyKey, hostToken = null, playerId = null, playerToken = null}) {
@@ -47,7 +62,11 @@ export class GameSession extends Phaser.Events.EventEmitter {
         // Players who are typing right now (humans and bots alike), id -> expiry timer.
         this.typing = new Map();
         this.you = null;
-        this.progress = {done: 0, total: 0};
+        // This player's anonymous seat in the lobby roster (lobby seats carry no name, face or game id).
+        this.youKey = null;
+        // What this player already did in the current stage, from the last join result (see yours()).
+        this.joinYours = null;
+        this.progress = {stageSeq: 0, done: 0, total: 0};
         this.gameError = null;
         this.clockOffsetMs = 0;
         // Ids of players who have been revealed as bots. Empty until a bot is found.
@@ -56,19 +75,73 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.connection = null;
         this.director = null;
         this.closed = false;
+        // True from a successful join until the connection drops: only then may anything be sent.
+        this.joined = false;
+        this.link = 'connecting';
+        this.reconnector = null;
+        this.unwatch = null;
     }
 
-    /** Connects and joins the room. Resolves once `state`, `roster` and `you` are filled in. */
-    async connect() {
-        const {connection} = await connectGameHub({
-            // Runs again after an automatic reconnect, which refreshes everything below.
-            join: async c => {
-                const result = this.role === 'host'
-                    ? await c.invoke('JoinAsHost', this.roomCode, this.hostToken)
-                    : await c.invoke('JoinAsPlayer', this.roomCode, this.playerId, this.playerToken);
-                this.applyJoin(result);
-                return result;
+    /** The seat this session holds, as saved on this device (players only). */
+    get seat() {
+        return this.role === 'player' ? {roomCode: this.roomCode, playerId: this.playerId, playerToken: this.playerToken} : null;
+    }
+
+    /**
+     * Connects and joins the room. Resolves once `state`, `roster` and `you` are filled in. A connection that cannot be
+     * made yet (no network, the server restarting) is retried until it works; it rejects only if the server refuses
+     * the seat for good (the session then goes back to the menu by itself) or the session is closed.
+     */
+    connect() {
+        if (this.firstJoin) return this.firstJoin.promise;
+        let resolve, reject;
+        const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+        this.firstJoin = {promise, resolve, reject};
+        // Callers check whether they are still on screen; a rejection they no longer care about is not an error.
+        promise.catch(() => {});
+
+        this.reconnector = createReconnector({
+            attempt: () => this.attemptJoin(),
+            definitive: err => FINAL_JOIN_ERRORS.has(hubErrorMessage(err)),
+            onStatus: status => {
+                if (status === 'connected') this.setLink('online');
+                else if (this.link !== 'connecting') this.setLink('reconnecting');
             },
+            onGiveUp: err => this.giveUp(err),
+        });
+        this.watchNetwork();
+        this.reconnector.request();
+        return promise;
+    }
+
+    /** One try at getting back in: start the connection if needed, join, and apply what the server says. */
+    async attemptJoin() {
+        if (this.closed) return;
+        if (!this.connection) this.connection = this.buildConnection();
+        const connection = this.connection;
+        try {
+            if (connection.state !== HubConnectionState.Connected) {
+                if (connection.state !== HubConnectionState.Disconnected) await connection.stop();
+                await connection.start();
+            }
+            const result = this.role === 'host'
+                ? await connection.invoke('JoinAsHost', this.roomCode, this.hostToken)
+                : await connection.invoke('JoinAsPlayer', this.roomCode, this.playerId, this.playerToken);
+            if (this.closed || connection !== this.connection) return;
+            this.applyJoin(result);
+            this.joined = true;
+            this.touchSeat();
+            this.firstJoin?.resolve();
+        } catch (err) {
+            // Start clean next time; a stopped connection can be started again.
+            if (connection === this.connection) await connection.stop().catch(() => {});
+            throw err;
+        }
+    }
+
+    buildConnection() {
+        const connection = buildGameHub({
+            onclose: () => this.lost(connection),
             on: {
                 StateChanged: state => this.setState(state),
                 RosterChanged: roster => this.setRoster(roster),
@@ -81,22 +154,82 @@ export class GameSession extends Phaser.Events.EventEmitter {
                     this.emit('chat', message);
                 },
                 RoomClosed: reason => this.onRoomClosed(reason),
+                SeatTaken: () => this.onSeatTaken(),
                 GameError: message => {
                     this.gameError = message;
                     this.emit('gameError', message);
                 },
-                Progress: progress => {
-                    this.progress = progress;
-                    this.emit('progress', progress);
-                },
+                Progress: progress => this.setProgress(progress),
             },
         });
+        return connection;
+    }
 
-        if (this.closed) {
-            connection.stop();
-            return;
-        }
-        this.connection = connection;
+    /** The connection dropped. Keep the seat and get back in; screens show the banner meanwhile. */
+    lost(connection) {
+        if (this.closed || connection !== this.connection) return;
+        // While a join attempt is running, its own failure schedules the next one.
+        if (!this.joined) return;
+        this.joined = false;
+        this.setLink('reconnecting');
+        this.reconnector?.request();
+    }
+
+    setLink(link) {
+        if (this.link === link || this.closed) return;
+        this.link = link;
+        if (link === 'reconnecting') showLinkBanner(RECONNECTING);
+        else hideLinkBanner();
+        this.emit('link', link);
+    }
+
+    /** The network coming back or the page being shown again is a good moment to try at once. */
+    watchNetwork() {
+        if (typeof window === 'undefined') return;
+        const retry = () => {
+            if (!this.joined && !this.closed) this.reconnector?.request();
+        };
+        const visible = () => {
+            if (document.visibilityState === 'visible') retry();
+        };
+        // A closing tab lets go of the seat, so the site opened again gets straight back in (a refresh keeps its tab id).
+        const letGo = () => {
+            if (this.seat) credentials.letGo(this.seat);
+        };
+        window.addEventListener('online', retry);
+        window.addEventListener('pagehide', letGo);
+        document.addEventListener('visibilitychange', visible);
+        const touch = this.role === 'player' ? setInterval(() => this.touchSeat(), TOUCH_MS) : null;
+        this.unwatch = () => {
+            window.removeEventListener('online', retry);
+            window.removeEventListener('pagehide', letGo);
+            document.removeEventListener('visibilitychange', visible);
+            clearInterval(touch);
+        };
+    }
+
+    /** Marks this player's saved seat as in use by this tab, so it does not expire and no other tab takes it. */
+    touchSeat() {
+        if (this.joined && this.seat) credentials.touch(this.seat);
+    }
+
+    /** The server refused the seat for good (the room is gone, the seat was cleared). */
+    giveUp(err) {
+        this.firstJoin?.reject(err);
+        if (this.closed) return;
+        const game = this.game;
+        const notice = FINAL_JOIN_ERRORS.get(hubErrorMessage(err));
+        if (this.seat) credentials.clear(this.seat);
+        closeSession(game, this);
+        backToMenu(game, notice);
+    }
+
+    /** This seat was opened on another screen, which now plays it. Stop here, but keep the seat (it is theirs now). */
+    onSeatTaken() {
+        if (this.closed) return;
+        const game = this.game;
+        closeSession(game, this);
+        backToMenu(game, "You're playing on another screen now.");
     }
 
     /**
@@ -106,13 +239,11 @@ export class GameSession extends Phaser.Events.EventEmitter {
     onRoomClosed(reason) {
         if (this.closed) return;
         const game = this.game;
-        closeSession(game);
-        clearCredentials();
+        if (this.seat) credentials.clear(this.seat);
+        closeSession(game, this);
         const who = reason === 'leader' ? 'The first player has left' : 'The host has left';
-        game.registry.set(MENU_NOTICE_KEY, `${who}, so the game is over.
+        backToMenu(game, `${who}, so the game is over.
 Thanks for playing. Goodbye!`);
-        game.scene.getScenes(true).forEach(scene => game.scene.stop(scene.scene.key));
-        game.scene.start('MainMenu');
     }
 
     /** Starts moving the screen along with the game. Call once, after connect(). */
@@ -131,22 +262,52 @@ Thanks for playing. Goodbye!`);
             // Music plays on the TV only, and follows the stage.
             this.stopMusic?.();
             this.stopMusic = followStageMusic(this.game, this);
+            // The TV keeps playing (and acknowledging) when its window is not in front (see core/background.js).
+            this.stopBackground?.();
+            this.stopBackground = keepRunning(this.game);
         }
     }
 
+    /**
+     * Applies a join result (the first join, or a reconnect). It is one consistent snapshot from the server; if a newer
+     * state already arrived by broadcast, the snapshot's older state, roster and unmasked list are not applied.
+     */
     applyJoin(result) {
         // The server's clock minus ours, so deadlines can be shown correctly even if the device clock is off.
         this.clockOffsetMs = result.serverTimeUtcMs - Date.now();
+        const fresh = !this.state || (result.state?.seq ?? 0) >= (this.state.seq ?? 0);
         this.you = result.you;
+        this.youKey = result.youKey ?? null;
+        this.joinYours = result.yours ?? null;
+        const hadChat = this.transcript.length > 0;
         this.transcript = result.transcript ?? [];
-        // Bots already found out before this client (re)joined.
-        this.unmasked = new Set(result.unmasked ?? []);
-        this.roster = result.roster;
-        this.emit('roster', this.roster);
+        if (hadChat) this.emit('transcript', this.transcript);
+        if (fresh) {
+            // Bots already found out before this client (re)joined, exactly as of the snapshot's state.
+            this.unmasked = new Set(result.unmasked ?? []);
+            const previous = this.roster;
+            this.roster = result.roster;
+            this.emit('roster', this.roster);
+            this.emitPresence(previous, this.roster);
+        }
         if (result.room) this.setRoom(result.room);
-        this.setState(result.state);
+        if (fresh && (!this.state || result.state.seq > this.state.seq)) this.setState(result.state);
+        if (result.progress) this.setProgress(result.progress);
         // A refreshed phone is told its secret again; the card is not shown twice.
         this.setSecret(result.secret ?? null, {seen: !!result.secret && this.secret?.kind === result.secret.kind && this.secretSeen});
+    }
+
+    /** What this player already did in the current stage ({submitted, choice, answers}), or null. Only for this stage. */
+    yours() {
+        const mine = this.joinYours;
+        return mine && this.state && mine.stageSeq === this.state.stageSeq ? mine : null;
+    }
+
+    /** How many have answered, for the current stage only (a count for another stage is never shown). */
+    setProgress(progress) {
+        if (!progress || (this.state && progress.stageSeq < this.state.stageSeq)) return;
+        this.progress = progress;
+        if (!this.state || progress.stageSeq === this.state.stageSeq) this.emit('progress', progress);
     }
 
     setSecret(secret, {seen = false} = {}) {
@@ -161,10 +322,14 @@ Thanks for playing. Goodbye!`);
     }
 
     setState(state) {
+        // Never step back: a state the screen is already past (or already showing) is dropped.
+        if (this.state && state.seq <= this.state.seq) return;
         if (this.state?.stage !== state.stage) this.clearTyping();
         if (state.stage === 'Tutorial') this.gameError = null;
+        const newStage = this.state?.stageSeq !== state.stageSeq;
         this.state = state;
-        this.progress = {done: 0, total: 0};
+        // A count that arrived for this stage before the state did is kept.
+        if (newStage && this.progress.stageSeq !== state.stageSeq) this.progress = {stageSeq: state.stageSeq, done: 0, total: 0};
 
         if (state.stage === 'Lobby') {
             // A new game gets a new seating order, and nobody has been found out yet.
@@ -217,14 +382,27 @@ Thanks for playing. Goodbye!`);
     setRoster(roster) {
         const previous = this.roster;
         this.roster = roster;
-        // The player's own entry carries whether they are still in the game.
-        if (this.you) this.you = roster.find(p => p.id === this.you.id) ?? this.you;
+        if (this.you) {
+            // The player's own entry carries whether they are still in the game. In the lobby the roster is anonymous,
+            // so only the flags of this player's own seat (found by its lobby key) are taken; the rest of `you` stays.
+            const own = roster.find(p => p.id === this.you.id);
+            const seat = own ?? (this.youKey ? roster.find(p => p.id === this.youKey) : null);
+            if (own) this.you = own;
+            else if (seat) this.you = {...this.you, ready: seat.ready, leader: seat.leader, connected: seat.connected, alive: seat.alive};
+        }
         this.emit('roster', roster);
         this.emitPresence(previous, roster);
     }
 
+    /** The lobby lists anonymous seats (no alias); a game lists players. */
+    static isLobbyRoster(roster) {
+        return roster.length > 0 && roster.every(p => !p.alias);
+    }
+
     /** Tells listeners who dropped, came back, or was cleared between two rosters. */
     emitPresence(previous, roster) {
+        // Between the lobby's anonymous seats and a game's players the ids differ by design: nobody left.
+        if (previous.length > 0 && roster.length > 0 && GameSession.isLobbyRoster(previous) !== GameSession.isLobbyRoster(roster)) return;
         const now = new Map(roster.map(p => [p.id, p]));
         for (const before of previous) {
             const after = now.get(before.id);
@@ -258,9 +436,12 @@ Thanks for playing. Goodbye!`);
         this.invoke('SetTyping', typing).catch(() => {});
     }
 
-    /** Calls a hub method. Rejects with the server's message if it refuses (see hubErrorMessage). */
+    /**
+     * Calls a hub method. Rejects with the server's message if it refuses (see hubErrorMessage), and at once while the
+     * connection is down: nothing is queued to be sent later, so nothing can arrive twice.
+     */
     invoke(method, ...args) {
-        if (!this.connection) return Promise.reject(new Error('Not connected.'));
+        if (!this.connection || !this.joined) return Promise.reject(new Error(this.closed ? 'Not connected.' : RECONNECTING));
         return this.connection.invoke(method, ...args);
     }
 
@@ -283,12 +464,18 @@ Thanks for playing. Goodbye!`);
     close() {
         if (this.closed) return;
         this.closed = true;
+        this.joined = false;
+        this.reconnector?.stop();
+        this.unwatch?.();
+        hideLinkBanner();
+        this.firstJoin?.reject(new Error('Closed.'));
         this.director?.stop();
         if (this.role === 'host') {
             this.game.scene.stop('PresenceToast');
             this.stopMusic?.();
             getMusic(this.game).stop(400);
             this.stopNarration?.();
+            this.stopBackground?.();
         }
         const connection = this.connection;
         this.connection = null;
@@ -307,58 +494,45 @@ export function setSession(game, session) {
     game.registry.set(REGISTRY_KEY, session);
 }
 
-export function closeSession(game) {
+/** Closes the current session, or only `which` (a newer session that replaced it is left alone). */
+export function closeSession(game, which = null) {
     const session = game.registry.get(REGISTRY_KEY);
+    if (which && session !== which) {
+        which.close();
+        return;
+    }
     if (!session) return;
     game.registry.remove(REGISTRY_KEY);
     session.close();
 }
 
-// A player's credentials are kept for the life of the browser tab, so refreshing the page mid-game rejoins the
-// same seat instead of dropping out. (sessionStorage can throw, e.g. in private windows; rejoining is then off.)
-const CREDENTIALS_KEY = 'turingtown.player';
-
-/** Remember {roomCode, playerId, playerToken} so a refresh can rejoin. */
-export function saveCredentials(credentials) {
-    try {
-        sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
-    } catch {
-        // No storage: a refresh simply returns to the menu.
-    }
+/** Stops every scene and opens the main menu, with a one-time `notice` on it. */
+function backToMenu(game, notice) {
+    if (notice) game.registry.set(MENU_NOTICE_KEY, notice);
+    game.scene.getScenes(true).forEach(scene => game.scene.stop(scene.scene.key));
+    game.scene.start('MainMenu');
 }
 
+/** Remember a player's seat on this device, so a refresh or a closed tab can rejoin it (see core/credentials.js). */
+export function saveCredentials(seat) {
+    credentials.save(seat);
+}
+
+/** The saved seat, if it has not expired and no other tab is playing it right now. */
 export function loadCredentials() {
-    try {
-        const raw = sessionStorage.getItem(CREDENTIALS_KEY);
-        return raw ? JSON.parse(raw) : null;
-    } catch {
-        return null;
-    }
+    const saved = credentials.load();
+    return saved && !credentials.ownedElsewhere(saved) ? saved : null;
 }
 
-export function clearCredentials() {
-    try {
-        sessionStorage.removeItem(CREDENTIALS_KEY);
-    } catch {
-        // Nothing stored.
-    }
-}
-
-/** Leave the room for good and go back to the main menu. */
+/** Leave the room for good and go back to the main menu. Safe to call twice (see core/leave.js). */
 export function leaveToMenu(scene) {
     const game = scene.game;
-    const session = getSession(scene);
-    // The TV quitting closes the room, so the players are told goodbye instead of being left hanging. A player quitting
-    // gives up their seat at once (in the lobby the next player takes the lead), so nobody waits for them.
-    const call = session?.role === 'host' ? 'CloseRoom' : 'LeaveRoom';
-    const closing = session?.connection
-        ? Promise.race([session.invoke(call).catch(() => {}), new Promise(resolve => setTimeout(resolve, 1500))])
-        : Promise.resolve();
-
-    closing.then(() => {
-        closeSession(game);
-        clearCredentials();
-        game.scene.getScenes(true).forEach(s => game.scene.stop(s.scene.key));
-        game.scene.start('MainMenu');
+    return leaveSession(getSession(scene), {
+        stopReconnecting: session => session.reconnector?.stop(),
+        invoke: (session, method) => session.invoke(method),
+        close: session => closeSession(game, session),
+        clear: session => { if (session.seat) credentials.clear(session.seat); },
+        toMenu: () => backToMenu(game, null),
+        wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
     });
 }

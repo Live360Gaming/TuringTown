@@ -58,7 +58,7 @@ public class GameLineupTests
     public void A_game_needing_more_players_raises_the_minimum_to_start()
     {
         Room room = RoomWith(3, Big, Crowd);
-        foreach (PlayerInfo p in room.GetRoster()) room.TrySetReady(p.Id, true);
+        foreach (PlayerSeat p in room.GetSeats()) room.TrySetReady(p.Id, true);
 
         Assert.Equal(RoomSettingsError.None, room.TryUpdateSettings(null, null, ["crowd"]));
         Assert.Equal(4, room.GetSnapshot().MinPlayers);

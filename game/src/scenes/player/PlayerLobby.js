@@ -9,7 +9,9 @@ import {hubErrorMessage} from "../../core/gameHub.js";
 import {createAvatar} from "../../core/characters.js";
 import {CHARACTER_KEYS} from "../../constants.js";
 import {lineupLine} from "../../core/lineup.js";
-import {clearCredentials, GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
+import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
+import {listen} from "../../core/stage/listen.js";
+import {beginVisit} from "../../core/stage/visit.js";
 
 // Waiting screen: the player has joined and sees the alias and character the server gave them until the host
 // starts the game. It also keeps the GameSession for the whole visit; after a game ends the director brings the
@@ -30,7 +32,8 @@ export class PlayerLobby extends Scene {
 
     create() {
         enterFullWindow(this.scale);
-        this.closed = false;
+        // This visit's token: a reply that arrives after the player left (or after a later visit began) touches nothing.
+        this.visit = beginVisit(this);
 
         this.background = this.add.image(0, 0, 'background');
         this.panel = this.add.graphics();
@@ -70,6 +73,7 @@ export class PlayerLobby extends Scene {
     }
 
     async connect() {
+        const visit = this.visit;
         let session = getSession(this);
 
         if (this.joinData) {
@@ -82,24 +86,38 @@ export class PlayerLobby extends Scene {
         }
 
         this.session = session;
-        try {
-            if (!session.connection) {
+        // Removed when this visit ends, even if the connection is still being made.
+        listen(this, session, 'roster', this.show);
+        listen(this, session, 'room', this.applyRoom);
+        listen(this, session, 'gameError', this.showGameError);
+        listen(this, session, 'link', this.showLink);
+        if (!session.firstJoin) {
+            try {
+                // Retries until it works; it fails only when the seat is gone for good, and the session then takes
+                // the player back to the menu with a note (and forgets the seat) by itself.
                 await session.connect();
-                // The scene may have been left while we were connecting.
-                if (this.closed) return;
-                session.attachDirector();
+            } catch {
+                return;
             }
+            // The scene may have been left while we were connecting; the session still moves with the game.
+            if (session.closed) return;
+            session.attachDirector();
+            if (!visit.live) return;
+        } else if (!session.joined) {
+            this.showLink(session.link);
+            return;
+        }
+        this.applyRoom(this.session.room);
+        // A refresh, or a return after a game, may already be past the lobby; the director has moved us on if so.
+        this.show();
+    }
+
+    /** While the connection is down the buttons would only fail; the banner at the top says why. */
+    showLink(link) {
+        if (link === 'reconnecting') this.setStatus('Reconnecting...');
+        else if (link === 'online') {
             this.applyRoom(this.session.room);
             this.show();
-            // A refresh, or a return after a game, may already be past the lobby; the director has moved us on if so.
-            this.session.on('roster', this.show, this);
-            this.session.on('room', this.applyRoom, this);
-            this.session.on('gameError', this.showGameError, this);
-        } catch (err) {
-            // The room is gone or the seat is no longer ours (e.g. the server restarted): forget it, so the
-            // next visit to the join screen asks for a code again.
-            clearCredentials();
-            if (!this.closed) this.setStatus(hubErrorMessage(err));
         }
     }
 
@@ -107,7 +125,7 @@ export class PlayerLobby extends Scene {
     show() {
         const you = this.session.you;
         // The director may already have moved us on to a game screen.
-        if (!you || this.closed || !this.scene.isActive()) return;
+        if (!you || !this.visit.live || !this.scene.isActive()) return;
 
         this.avatar?.destroy();
         this.avatar = createAvatar(this, 0, 0, 200, you);
@@ -120,7 +138,7 @@ export class PlayerLobby extends Scene {
 
     /** The room's limits, pushed by the server: the leader's Start button needs the minimum number of players. */
     applyRoom(room) {
-        if (!room || this.closed) return;
+        if (!room || !this.visit.live) return;
         this.minPlayers = room.minPlayers ?? 1;
         // What the host picked to play (the AI's order, the host's order or one game), shown under the status line.
         this.lineup = lineupLine(room);
@@ -130,7 +148,7 @@ export class PlayerLobby extends Scene {
     /** The Ready toggle, the leader's Start button, and the line telling everyone what we are waiting for. */
     updateReady() {
         const you = this.session?.you;
-        if (!you || this.closed) return;
+        if (!you || !this.visit.live) return;
 
         const roster = this.session.roster;
         const waiting = roster.filter(p => !p.ready).length;
@@ -164,20 +182,22 @@ export class PlayerLobby extends Scene {
     }
 
     async toggleReady() {
+        const visit = this.visit;
         const ready = !this.session.you.ready;
         if (ready) this.sound.play('ready_sfx');
         try {
             await this.session.invoke('SetReady', ready);
         } catch (err) {
-            if (!this.closed) this.setStatus(hubErrorMessage(err));
+            if (visit.live) this.setStatus(hubErrorMessage(err));
         }
     }
 
     async startGame() {
+        const visit = this.visit;
         try {
             await this.session.invoke('StartGame');
         } catch (err) {
-            if (!this.closed) this.setStatus(hubErrorMessage(err));
+            if (visit.live) this.setStatus(hubErrorMessage(err));
         }
     }
 
@@ -194,19 +214,19 @@ export class PlayerLobby extends Scene {
         }
     }
 
-    /** Yours is outlined, ones other players hold are dimmed, the rest can be tapped. */
+    /**
+     * Yours is outlined; any other can be tapped. Two players may wear the same face: the lobby does not say who
+     * has which, because the bots pick theirs from the same faces when the game starts.
+     */
     refreshPicker() {
         if (this.pickerTiles.length === 0) this.buildPicker();
         const you = this.session.you;
-        const takenByOthers = new Set(this.session.roster.filter(p => p.id !== you.id).map(p => p.characterId));
         for (const tile of this.pickerTiles) {
             const mine = tile.key === you.characterId;
             tile.mine = mine;
-            tile.taken = takenByOthers.has(tile.key);
             tile.ring.clear()
                 .lineStyle(mine ? 5 : 2, mine ? HEX.cyan : HEX.border, 1)
                 .strokeRoundedRect(-PICK_SIZE / 2, -PICK_SIZE / 2, PICK_SIZE, PICK_SIZE, 10);
-            tile.setAlpha(tile.taken ? 0.3 : 1);
         }
     }
 
@@ -235,7 +255,7 @@ export class PlayerLobby extends Scene {
         this.picker.drag = null;
         if (!drag || drag.moved) return;
         const tile = this.tileAt(pointer.x, pointer.y);
-        if (tile && !tile.mine && !tile.taken) this.pick(tile.key);
+        if (tile && !tile.mine) this.pick(tile.key);
     }
 
     pickerWheel(pointer, objects, dx, dy) {
@@ -270,24 +290,24 @@ export class PlayerLobby extends Scene {
     }
 
     async pick(characterId) {
+        const visit = this.visit;
+        const session = this.session;
         try {
-            await this.session.invoke('ChangeCharacter', characterId);
+            // The answer is this player's own updated entry (the lobby roster does not carry faces).
+            const you = await session.invoke('ChangeCharacter', characterId);
+            if (you && !session.closed && session.you?.id === you.id) session.you = you;
+            if (visit.live) this.show();
         } catch (err) {
-            // Most likely someone grabbed it first; the roster update that follows dims it.
-            if (!this.closed) this.setStatus(hubErrorMessage(err));
+            if (visit.live) this.setStatus(hubErrorMessage(err));
         }
     }
 
     cleanup() {
-        this.closed = true;
         this.scale.off('resize', this.layout, this);
         this.input.off('pointermove', this.pickerMove, this);
         this.input.off('pointerup', this.pickerUp, this);
         this.input.off('wheel', this.pickerWheel, this);
         this.pickerClip.destroy();
-        this.session?.off('roster', this.show, this);
-        this.session?.off('room', this.applyRoom, this);
-        this.session?.off('gameError', this.showGameError, this);
         // The session stays open: it carries the player through the game. Quit closes it (see quit()).
     }
 

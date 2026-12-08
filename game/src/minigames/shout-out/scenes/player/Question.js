@@ -15,6 +15,9 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
 
     build() {
         const data = this.session.state.data ?? {};
+        // The scene object is reused for every question, so nothing carries over from the last one.
+        this.sent = false;
+        this.locked = false;
         this.out = (data.out ?? []).includes(this.session.you?.id);
         this.questionText = this.addText(data.text ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
@@ -45,9 +48,11 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
         if (this.out || this.sent) return;
         this.sent = true;
         navigator.vibrate?.(60);
+        const visit = this.visit;
         this.session.invoke('Buzz')
-            .then(() => this.statusText.setText('You buzzed first!'))
+            .then(() => { if (this.isCurrent(visit)) this.statusText.setText('You buzzed first!'); })
             .catch(err => {
+                if (!this.isCurrent(visit)) return;
                 this.sent = false;
                 this.locked = true;
                 this.statusText.setText(hubErrorMessage(err));
@@ -90,6 +95,7 @@ export class ShoutOutPlayerBuzzed extends PlayerStage {
 
     build() {
         const data = this.session.state.data ?? {};
+        this.answered = false;
         this.mine = data.buzzerId === this.session.you?.id;
         this.questionText = this.addText(data.text ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText(this.mine ? 'Your answer?' : `${data.buzzerAlias ?? 'Someone'} buzzed in!`, {align: 'center'});
@@ -106,9 +112,11 @@ export class ShoutOutPlayerBuzzed extends PlayerStage {
         if (this.answered) return;
         this.answered = true;
         card.setPicked(true);
+        const visit = this.visit;
         this.session.invoke('ShoutOutAnswer', id)
-            .then(() => this.setStatus('Locked in! Look at the TV.'))
+            .then(() => { if (this.isCurrent(visit)) this.setStatus('Locked in! Look at the TV.'); })
             .catch(err => {
+                if (!this.isCurrent(visit)) return;
                 this.answered = false;
                 card.setPicked(false);
                 this.setStatus(hubErrorMessage(err));

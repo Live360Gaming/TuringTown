@@ -44,6 +44,8 @@ public sealed class GameNight : IDisposable
     private int _humans;
     private int _ai;
     private TaskCompletionSource _continue = GameClock.NewSignal();
+    // The stage occurrence (GameState.StageSeq) a Continue has already moved on from: a second press for it is a no-op.
+    private long _continuedSeq;
     private Task? _loop;
 
     public GameNight(
@@ -335,11 +337,8 @@ public sealed class GameNight : IDisposable
             roles = seats.Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot, _imposters.Contains(s.Id))).ToArray();
         TeamTotals totals;
         lock (_gate)
-        {
-            foreach (RoleReveal role in roles.Where(r => r.WasBot))
-                _unmasked.Add(role.PlayerId);
             totals = new TeamTotals(_humans, _ai);
-        }
+        Guid[] bots = roles.Where(r => r.WasBot).Select(r => r.PlayerId).ToArray();
 
         string winner = totals.Humans > totals.Ai ? "Humans" : totals.Ai > totals.Humans ? "AI" : "Tie";
 
@@ -347,7 +346,10 @@ public sealed class GameNight : IDisposable
         Task signal = NewContinueSignal();
         string goodbye = NarrationManifest.PickGoodbye(_room.LastGoodbye);
         _room.LastGoodbye = goodbye;
-        await EnterStageAsync(Stage.Finale, duration, new FinaleData(winner, totals, Standings(), roles) { Goodbye = goodbye });
+        // Every bot becomes public with the Finale state itself (see Room.SetState).
+        await EnterStageAsync(Stage.Finale, duration, new FinaleData(winner, totals, Standings(), roles) { Goodbye = goodbye }, bots);
+        lock (_gate)
+            _unmasked.UnionWith(bots);
         await _clock.WaitAsync(duration, signal);
     }
 
@@ -367,10 +369,10 @@ public sealed class GameNight : IDisposable
         _onFinished?.Invoke(this);
     }
 
-    private async Task EnterStageAsync(Stage stage, TimeSpan duration, object data)
+    private async Task EnterStageAsync(Stage stage, TimeSpan duration, object data, IEnumerable<Guid>? unmask = null)
     {
         _cts.Token.ThrowIfCancellationRequested();
-        GameState state = _room.SetState(new GameState(GameIds.Night, stage, 0, 0, _clock.EndsAt(duration), data));
+        GameState state = _room.SetState(new GameState(GameIds.Night, stage, 0, 0, _clock.EndsAt(duration), data), unmask);
         await _broadcaster.StateChanged(_room, state);
     }
 
@@ -387,36 +389,36 @@ public sealed class GameNight : IDisposable
 
     /// <summary>
     /// The host or leader moves on: past a game's Results, past the Scoreboard to the next game, or from the Finale
-    /// back to the lobby.
+    /// back to the lobby. <paramref name="stageSeq"/> names the screen they pressed it on
+    /// (<see cref="GameState.StageSeq"/>): a press for a screen that is already over is refused, and a second press for
+    /// the same screen (the host and the leader together, or a double tap) does nothing, so the night never skips a stage.
     /// </summary>
-    public string? Continue()
+    public string? Continue(long stageSeq)
     {
-        if (Current is { } engine && _room.State.Stage == Stage.Results) return engine.EndResults();
-
-        Stage stage = _room.State.Stage;
-        if (stage is not (Stage.Scoreboard or Stage.Finale)) return "There is nothing to continue right now.";
-
+        // Checked and used up under one lock: two presses at once cannot both move the night on. The next stage's
+        // signal is also made under this lock (NewContinueSignal), so this can only ever complete the current one.
         lock (_gate)
+        {
+            GameState state = _room.State;
+            if (state.StageSeq != stageSeq) return "That part is already over.";
+            if (_continuedSeq == stageSeq) return null;
+
+            if (state.Stage == Stage.Results && _current is { } engine)
+            {
+                string? error = engine.EndResults();
+                if (error is null) _continuedSeq = stageSeq;
+                return error;
+            }
+
+            if (state.Stage is not (Stage.Scoreboard or Stage.Finale)) return "There is nothing to continue right now.";
+
+            _continuedSeq = stageSeq;
             _continue.TrySetResult();
-        return null;
+            return null;
+        }
     }
 
     public IReadOnlyList<ChatMessage> GetTranscript() => Current?.GetTranscript() ?? [];
-
-    /// <summary>Bots revealed so far tonight, in any game. A refreshed screen keeps drawing them as robots.</summary>
-    public IReadOnlyList<Guid> GetUnmasked()
-    {
-        IGameEngine? current;
-        HashSet<Guid> all;
-        lock (_gate)
-        {
-            current = _current;
-            all = [.._unmasked];
-        }
-
-        if (current is not null) all.UnionWith(current.GetUnmasked());
-        return all.ToArray();
-    }
 
     public Task NotifyPresenceChangedAsync() => Current?.NotifyPresenceChangedAsync() ?? Task.CompletedTask;
 }

@@ -1,30 +1,21 @@
-import {HubConnectionBuilder, LogLevel} from '@microsoft/signalr';
+import {HubConnectionBuilder, HubConnectionState, LogLevel} from '@microsoft/signalr';
+
+export {HubConnectionState};
 
 /**
- * Connects to the game hub and joins a room.
- *  - `join(connection)` invokes JoinAsHost / JoinAsPlayer. It runs again after an automatic reconnect,
- *    because the server forgets group membership when a connection drops.
- *  - `on` maps hub event names to handlers. They are registered before the connection starts so no event is missed.
- * Resolves with `{connection, result}` (result is whatever `join` returned).
+ * Builds (does not start) a connection to the game hub. `on` maps hub event names to handlers, registered before the
+ * connection starts so no event is missed; `onclose` is called when it drops. There is no automatic reconnect here:
+ * GameSession owns reconnecting (core/reconnect.js), so there is exactly one place that does it.
  */
-export async function connectGameHub({join, on = {}}) {
+export function buildGameHub({on = {}, onclose}) {
     const connection = new HubConnectionBuilder()
         .withUrl(`${window.location.origin}/hubs/game`)
-        .withAutomaticReconnect()
         .configureLogging(LogLevel.Warning)
         .build();
 
     for (const [name, handler] of Object.entries(on)) connection.on(name, handler);
-    connection.onreconnected(() => join(connection).catch(() => {}));
-
-    await connection.start();
-    try {
-        const result = await join(connection);
-        return {connection, result};
-    } catch (err) {
-        await connection.stop();
-        throw err;
-    }
+    if (onclose) connection.onclose(onclose);
+    return connection;
 }
 
 /** SignalR wraps server HubException messages in boilerplate; return just the readable part. */
@@ -34,3 +25,13 @@ export function hubErrorMessage(err) {
     const i = msg.lastIndexOf(marker);
     return i >= 0 ? msg.slice(i + marker.length) : msg;
 }
+
+/**
+ * The server's answers to a join that mean the seat or room is gone for good (anything else, such as no network or a
+ * server that is restarting, is worth trying again).
+ */
+export const FINAL_JOIN_ERRORS = new Map([
+    ['Room not found.', 'That game has ended.'],
+    ['Invalid player.', 'Your seat in that game is no longer available.'],
+    ['Invalid host token.', 'That room has closed.'],
+]);

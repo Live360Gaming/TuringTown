@@ -89,18 +89,15 @@ public class SecrecyAndIdentityTests
     // ---------------------------------------------------------------- identity
 
     [Fact]
-    public void Aliases_and_characters_are_unique_across_a_full_room()
+    public void Aliases_are_unique_and_every_face_comes_from_the_human_art()
     {
         Room room = new(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 8, MinPlayers = 2 });
         for (int i = 0; i < 8; i++)
             Assert.True(room.TryAddPlayer(out _, out _));
 
-        PlayerInfo[] roster = room.GetRoster().ToArray();
-        Assert.Equal(8, roster.Select(p => p.Alias).Distinct().Count());
-
-        // Every character is used before any face repeats.
-        Assert.Equal(Math.Min(8, Characters.All.Length), roster.Select(p => p.CharacterId).Distinct().Count());
-        Assert.All(roster, p => Assert.Contains(p.CharacterId, Characters.All));
+        PlayerSeat[] seats = room.GetSeats().ToArray();
+        Assert.Equal(8, seats.Select(p => p.Alias).Distinct().Count());
+        Assert.All(seats, p => Assert.Contains(p.CharacterId, Characters.All));
     }
 
     [Fact]
@@ -267,7 +264,7 @@ public class SecrecyAndIdentityTests
         Assert.True(room.SetDisconnected(a.Id, "a2"));
         Assert.False(room.TryRemoveDisconnected(a.Id, first));
         Assert.True(room.TryRemoveDisconnected(a.Id, room.GetDisconnectCount(a.Id)));
-        Assert.Equal(b.Id, Assert.Single(room.GetRoster()).Id);
+        Assert.Equal(b.Id, Assert.Single(room.GetSeats()).Id);
 
         // The next player is now the leader.
         Assert.True(room.IsLeader(b.Id));
@@ -329,7 +326,8 @@ public class SecrecyAndIdentityTests
 
         Assert.True(room.IsLeader(a!.Id));
         Assert.False(room.IsLeader(b!.Id));
-        Assert.Equal(a.Id, room.GetRoster().Single(p => p.Leader).Id);
+        // The lobby roster names the leader's seat by its lobby key, not by the player's id.
+        Assert.Equal(room.GetLobbyKey(a.Id), room.GetRoster().Single(p => p.Leader).Id);
     }
 
     // ---------------------------------------------------------------- the agent never stalls the game

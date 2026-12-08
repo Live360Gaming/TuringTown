@@ -33,6 +33,12 @@ secrets, or `--provider scripted`), with no server or room. `--openers 10` check
 `--script <file>` replays a scripted chat (see `TuringTown.Playground/README.md`). Use it to try a prompt change. Its
 folder is excluded from the root project's globbing like `TuringTown.Tests/`.
 
+UI audit: `tools/UiAudit` (a Playwright console tool, not in the slnx or CI; build it with `dotnet build tools/UiAudit`)
+plays real nights in real browsers. `capture` pauses at every stage and shoots every viewport against
+`tools/UiAudit/coverage.json`; it also has `plain`, `scenarios` (lifecycle, reconnect) and `background` (the TV out of
+focus) modes. Run `dotnet run --project tools/UiAudit -- <mode> --start-server`. See its README for the prerequisites.
+Output goes to `tools/UiAudit/out/` (git-ignored). Its folder is excluded from the root project's globbing too.
+
 CI (`.github/workflows/ci.yml`) also builds the Docker image and smoke-tests `/` and `/api/test` with
 `scripts/verify-endpoints.sh`. Deploys happen only when a stable GitHub Release is published. See
 [docs/RELEASING.md](docs/RELEASING.md).
@@ -56,6 +62,10 @@ served under a sub-path).
   then calls `JoinAsPlayer`. The host calls `JoinAsHost` with its `HostToken`. Joins return the current state, roster
   and chat so a late or refreshed client can render at once, plus the lobby's settings and limits (`room`), which the
   server pushes again as `RoomChanged` on every roster or settings change (nothing polls `GET /api/room/<code>`).
+  A join is one consistent `Room.Snapshot()`, and also carries `yours` (what this player already did in the stage) and
+  the current `progress`. Every published state has a rising `seq` (clients drop older ones) and a `stageSeq` per stage
+  entry. `ContinueNight(stageSeq)` and `Progress` name the stage they are for, so a late or double press never skips a
+  screen. A seat joined from a new connection sends `SeatTaken` to the old one, which can no longer act.
 - **The game night.** `StartGame` starts a `Services/Games/GameNight` (one per room, started by `GameCoordinator`):
   Planning (the AI team picks the order of the games) → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on
   points, on the same seats (`GameCatalog.BotCountFor`). Each game is an `IGameModule` (registered with `AddGames` in
@@ -71,7 +81,10 @@ served under a sub-path).
   change. Witty Bits (prompts, funny answers, head-to-head votes) is `Services/Games/WittyBitsEngine`, see
   [docs/witty-bits.md](docs/witty-bits.md). Shout Out (buzz-in trivia written for the room's decades) is
   `Services/Games/ShoutOutEngine`, see [docs/shout-out.md](docs/shout-out.md). All share `GameClock` and `GameStages`. **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`, and
-  `SecrecyAndIdentityTests` guards this. Do not add a role or token to any DTO. Bots use `IBotAgent`
+  `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster is
+  anonymous (`PlayerSeat.ToLobbyInfo`: bots join at the start, so a lobby name would mark the bots), bots and humans get
+  the same defaults (ready, faces picked the same way), and unmasking is published together with the stage that
+  reveals it (`Room.SetState(state, unmask)`). See "The secret" in docs/game-flow.md. Bots use `IBotAgent`
   (`Services/Ai/`); `ScriptedBotAgent` works offline and is the fallback when the real AI is not available.
   Timings are the `TuringTown`, `WittyBits` and `GameNight` config sections (all optional). Full details, hub contract
   and win rules are in [docs/game-flow.md](docs/game-flow.md). The bots of a night are one team: every bot request carries
@@ -93,8 +106,14 @@ served under a sub-path).
   read and listen to it; they **never create or stop the connection** (only `leaveToMenu` does). `core/director.js`
   starts the scene for each stage the server announces, found **by name**, `<GameId><Role><Stage>` (for example
   `TuringTownHostDiscussion`), so there is no scene registry. After a game night the director brings everyone back to
-  `Host`/`PlayerLobby`, which reuse the same session. A player's credentials are kept in `sessionStorage` so a page
-  refresh rejoins the same seat.
+  `Host`/`PlayerLobby`, which reuse the same session. A player's seat is kept in `localStorage` (`core/credentials.js`,
+  compare-and-clear, one tab at a time), so a refresh or reopening the site rejoins it (the Preloader goes straight to
+  `PlayerLobby`). The session owns reconnecting (`core/reconnect.js`, one coordinator, no SignalR auto-reconnect): it
+  shows "Reconnecting...", refuses `invoke` while down, and gives up only on a definitive server refusal. The TV keeps
+  running when not in front (`core/background.js`).
+- **Async work in a scene** keeps the visit token it started with (`this.visit`, `core/stage/visit.js`) and checks
+  `this.isCurrent(visit)` after every await, in catch/finally and in its timers: Phaser reuses scene objects, so a
+  flag reset in `create` would let an old reply touch a new visit. Listeners go through `listen` (removed on shutdown).
 - Game screens extend `core/stage/HostStage.js` (TV, fixed 16:9) or `core/stage/PlayerStage.js` (phone card layout) and
   implement `build()` / `layout(m)`. The TV how-to-play is a data-driven step list played by
   `core/tutorial/TutorialPlayer.js` (animation / slide / video steps; see `minigames/turing-town/data/tutorial.js`).
@@ -157,7 +176,8 @@ and the evaluation tests are in [docs/ai-agents.md](docs/ai-agents.md). `AllowAl
 
 ## Conventions specific to this repo
 
-- `game/src` files use **CRLF** line endings. Keep them when editing.
+- Keep each file's own line endings: most `game/src` files are **CRLF**, but some (e.g. `scenes/boot/Preloader.js`,
+  `scenes/host/overlays/HostSettings.js`) and all of `game/test/` and the server's C# are LF. Never normalize a file you only touch.
 - When asked to reorganize or restructure, only **move existing files** (`git mv`) and fix imports. Do not scaffold
   files from a target layout and do not rename files unless asked.
 - API testing requests live in `Turing Town Bruno/` (a Bruno collection) and `TuringTown.http`.

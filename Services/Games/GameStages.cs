@@ -11,7 +11,12 @@ internal sealed class GameStages(Room room, IRoomBroadcaster broadcaster, GameCl
 {
     private readonly SemaphoreSlim _stateSend = new(1, 1);
 
-    public async Task EnterAsync(Stage stage, int round, int step, TimeSpan? duration, object? data)
+    /// <summary>
+    /// Enters a stage once the game is not paused. <paramref name="unmask"/> are the bots this stage reveals: they
+    /// become public together with the state that announces them (see <see cref="Room.SetState"/>), so a client joining
+    /// while the stage waits on a pause cannot see them early.
+    /// </summary>
+    public async Task EnterAsync(Stage stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null)
     {
         while (true)
         {
@@ -22,7 +27,7 @@ internal sealed class GameStages(Room room, IRoomBroadcaster broadcaster, GameCl
                 if (clock.IsPaused) continue;
 
                 long? endsAt = duration is { } d ? clock.EndsAt(d) : null;
-                GameState state = room.SetState(new GameState(gameKey, stage, round, step, endsAt, data));
+                GameState state = room.SetState(new GameState(gameKey, stage, round, step, endsAt, data), unmask);
                 await broadcaster.StateChanged(room, state);
                 return;
             }

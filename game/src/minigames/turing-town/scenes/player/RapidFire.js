@@ -12,8 +12,10 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
 
     build() {
         this.questions = this.session.state.data?.questions ?? [];
-        this.answers = this.questions.map(() => '');
-        this.sent = this.questions.map(() => '');
+        // Back after a reconnect or a refresh: the answers already sent are filled in again.
+        const mine = this.session.yours()?.answers ?? [];
+        this.answers = this.questions.map((_, i) => mine[i] ?? '');
+        this.sent = this.questions.map((_, i) => mine[i] ?? '');
         this.index = 0;
 
         this.title = this.addText(roundTitle(this.session.state), {fontStyle: '800'});
@@ -70,9 +72,11 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         const text = this.answers[index].trim();
         if (!text || text === this.sent[index]) return;
         this.sent[index] = text;
+        const visit = this.visit;
         try {
             await this.session.invoke('SubmitRapidAnswer', `q${index + 1}`, text);
         } catch (err) {
+            if (!this.isCurrent(visit)) return;
             this.sent[index] = '';
             this.statusText.setText(`Question ${index + 1}: ${hubErrorMessage(err)}`).setColor(COLORS.danger);
             this.relayout();

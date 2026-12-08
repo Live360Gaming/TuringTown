@@ -84,17 +84,32 @@ then calls `TransitionDone(beat)`. It also ends after `TransitionMaxSeconds`, an
 ## The secret
 
 Whether a player is a bot is the one thing the game depends on. `Player.IsBot` and the engine's role knowledge stay on
-the server; clients only get `PlayerInfo {id, alias, color, characterId, alive, connected, ready, leader}`. Roles first appear in
-`Reveal` (the eliminated player) and `Results` (everyone). The roster is sorted by alias so seat order is no tell.
-`SecrecyAndIdentityTests` serialises every broadcast and fails if a role or token appears early. **Never add a role,
-token or "is bot" flag to a DTO, a log line sent to clients, or a chat message.**
+the server; clients only get `PlayerInfo {id, alias, color, characterId, alive, connected, ready, leader}`, made by
+one projection (`PlayerSeat.ToInfo`). Roles first appear in `Reveal` (the eliminated player) and `Results` (everyone).
+The roster is sorted by alias so seat order is no tell. `SecrecyAndIdentityTests` and `IntegrityTests` serialise every
+broadcast and fail if a role or token appears early, or if any field value only bots have. **Never add a role, token
+or "is bot" flag to a DTO, a log line sent to clients, or a chat message.**
+
+What the server does so that nothing else gives a bot away (the number of bots is public, which seats are bots is not):
+- **The lobby is anonymous.** Bots join only when the game starts, so a name or face seen in the lobby would mark
+  everyone else as a bot. In the lobby `Room.GetRoster` lists anonymous seats (`PlayerSeat.ToLobbyInfo`): the id is a
+  random lobby key used nowhere else, and alias, color and face are empty. The seats are ordered by that key. Each phone
+  finds its own seat through `youKey` in its join result. `ChangeCharacter` returns the caller's own `PlayerInfo`.
+- **Bots and humans look the same in a game.** Bots are seated ready, faces are picked the same way for both (from the 7
+  human sprites, uniformly, so two players can share a face), and aliases are unique for everyone.
+- **Progress counts every seat.** Onboarding counts bots as done, so `total` is the seat count like every other stage.
+- **Unmasking is part of a publication.** `Room.SetState(state, unmask)` publishes the stage, its `seq` and the newly
+  unmasked ids under one lock. A join builds its result from one `Room.Snapshot()`, so it can never hold an unmasked id
+  that is newer than its state. Revealing one bot never names another.
+
+Still visible by design, and reported rather than hidden: a player who misses an answer, times out in Shout Out or
+drops is always a human, and so are typing patterns.
 
 **How a bot looks.** Bots are given a human-looking character like everyone else (the server only hands out the
 `character_NN` sprites, never the robots), so appearance is no tell. The robot art (`robot_01..03`) is drawn only after
 a bot is unmasked: when the Reveal stage says `wasBot`, and for everyone at Results. The one exception to "no role
-before the reveal" is the join result's `unmasked` list, the ids of bots whose reveal has already been announced, so a
-refreshed screen keeps showing them as robots. `TuringTownEngine` only adds a bot to it once its Reveal stage begins.
-There is a human sprite for every seat of a full room (the server checks this on start, see Configuration), so faces do not repeat.
+before the reveal" is the join result's `unmasked` list, the ids of bots whose reveal has already been published, so a
+refreshed screen keeps showing them as robots (see "Unmasking is part of a publication" above).
 
 ## Hub contract (`/hubs/game`)
 
@@ -104,12 +119,13 @@ Server to client:
 
 | Event | Payload |
 |---|---|
-| `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data}`. Always a **full snapshot**, never a delta. |
-| `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out) |
+| `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
+| `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out). Anonymous seats in the lobby |
 | `ChatMessage` | `{id, playerId, alias, color, characterId, text, sentAtUtcMs, mentions}` (`mentions` = ids of the players it @mentions) |
 | `Secret` | `{kind, title, text}`, sent to **one** player's connection only (the Imposter). Never to the group |
 | `Typing` | `{playerId, typing}`: a player started or stopped typing in the Discussion. Humans and bots look identical, and the client drops the flag when that player's message arrives, the stage changes, or 30 s pass |
-| `Progress` | `{done, total}` for the current Onboarding or Voting stage |
+| `Progress` | `{stageSeq, done, total}`: how many seats are done with the stage `stageSeq` (answers or votes). Only sent while that stage is on |
+| `SeatTaken` | Sent to the old connection when the same seat joins from a new one. That connection is out of the group, and its calls are refused |
 | `GameError` | A generic message when acceptable game content cannot be prepared; the game returns to the lobby |
 | `RoomChanged` | `{phase, playerCount, settings: {maxPlayers, familyFriendly}, serverMaxPlayers, minPlayers}`: sent with every roster change, after a settings change and on the way back to the lobby. The join result carries the same as `room` |
 
@@ -117,7 +133,7 @@ Client to server (a refused call throws a `HubException` with a readable message
 
 | Method | Who | When |
 |---|---|---|
-| `JoinAsHost(roomCode, hostToken)` / `JoinAsPlayer(roomCode, playerId, playerToken)` | host / player | any time. Returns `{state, roster, you, transcript, serverTimeUtcMs, unmasked}` |
+| `JoinAsHost(roomCode, hostToken)` / `JoinAsPlayer(roomCode, playerId, playerToken)` | host / player | any time. Returns `{state, roster, you, youKey, transcript, serverTimeUtcMs, unmasked, progress, yours, room, secret}`, read in one step (`Room.Snapshot`). `yours` is what this player already did in the current stage (`{stageSeq, submitted, choice, answers}`), for this player only, so a rejoined phone shows its answer or vote instead of an empty form |
 | `StartGame()` | host, or the leader player (first human to join) | Lobby. Starts the game night. Refused until `MinPlayers` have joined and all are ready |
 | `LeaveRoom()` | player | Any time (the Quit button). In the lobby the seat is freed at once and the next player leads; in a game the player is just away, like a dropped phone. `CloseRoom()` (host) ends the room for everyone |
 | `SetReady(bool ready)` | player | Lobby. Shown on the TV as a green ring and badge |
@@ -130,13 +146,26 @@ Client to server (a refused call throws a `HubException` with a readable message
 | `SendChat(text)` | living player | Discussion |
 | `SetTyping(bool typing)` | living player | Discussion. Sent while the chat box has text, repeated every 4 s, and `false` on send |
 | `CastVote(targetPlayerId)` | living player | Voting. Can be changed until the stage ends |
-| `ContinueNight()` | host or leader | Results: on to the night's Scoreboard or Finale (`ReturnToLobby()` is the older name) |
+| `ContinueNight(stageSeq)` | host or leader | Results: on to the night's Scoreboard or Finale. `stageSeq` names the screen the button was on: a press for a screen that is over is refused ("That part is already over."), and a second press for the same screen does nothing, so the night never skips a screen |
 
 `endsAtUtcMs` is the server's clock. Clients compute `serverTimeUtcMs - Date.now()` from the join result and count down
 with it, so every screen shows the same time even if a device clock is wrong (`GameSession.msLeft`).
 
-Because the state is a snapshot, a phone that refreshes mid-game just joins again and renders the current stage. The
-client keeps the player's credentials in `sessionStorage` for this. The seat stays reserved while disconnected. In the lobby only, a player who is still offline after `Game:LobbyDisconnectGraceSeconds` (default 15) is cleared, their seat is freed and the next player becomes leader; the room stays open (the TV owns it). The host TV shows a banner for every drop, return and clear (`PresenceToast`).
+**Ordering.** A client keeps only a state with a higher `seq` than the one it shows, so neither a late broadcast nor a join
+result that crossed one can step the screen back.
+
+**Coming back.** Because the state is a snapshot, a phone that drops, refreshes or is closed mid-game just joins again and
+renders the current stage. The client:
+- keeps the seat in `localStorage` (`core/credentials.js`, 12 hours after last use, renewed while playing);
+- reconnects by itself with one coordinator (`core/reconnect.js`: waits of 0, 1, 2, 5 then 10 s, each ±30 %), showing
+  "Reconnecting..." and refusing taps until the join result is applied (nothing is queued or sent twice);
+- gives up only when the server says the seat or room is gone ("Room not found.", "Invalid player.", "Invalid host
+  token."), forgets the seat, and says why on the menu. A network error is always retried and the seat kept.
+
+Opening the site again with a saved seat goes straight back in, unless another tab of the same browser is playing that
+seat. A second device with the same seat takes it over (`SeatTaken`), and the first one stops without taking it back.
+A seat made by `POST /api/room/join` that never connects is freed after `Game:JoinConnectGraceSeconds` (60), and a room
+whose TV never connects is removed after `Game:HostClaimGraceSeconds` (120). The seat stays reserved while disconnected. In the lobby only, a player who is still offline after `Game:LobbyDisconnectGraceSeconds` (default 15) is cleared, their seat is freed and the next player becomes leader; the room stays open (the TV owns it). The host TV shows a banner for every drop, return and clear (`PresenceToast`).
 
 ## What a bot knows
 
@@ -262,16 +291,26 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 | `BotVoteMinDelayMs` / `BotVoteMaxDelayMs` | 3000 / 15000 | |
 
 The player limits (`Game:MaxPlayers`, `Game:MinPlayers`) are separate and belong to `GameOptions`. `MaxPlayers` is **4**
-for now: 4 humans plus 1 bot is 5 seats, which fits the 7 human sprites with no repeated face. The server refuses to
-start when a full room (`GameNight.SeatsFor`: humans plus the night's bots) would need more faces than
-`Characters.All` has. Raising it to 5 or more brings the second bot, and 8 humans need 10 sprites, so add the art first
-(`Models/Characters.cs` and `CHARACTER_KEYS` in `constants.js`; the Preloader loads from the latter). The phone's
+for now: 4 humans plus 1 bot is 5 seats. Faces are picked uniformly from the 7 human sprites for humans and bots alike,
+so two players can share one (a bot never stands out by taking a face nobody had). The server still refuses to start
+when a full room (`GameNight.SeatsFor`: humans plus the night's bots) has more seats than `Characters.All` has faces,
+which keeps repeats rare. Raising it to 5 or more brings the second bot, and 8 humans need 10 sprites, so add the art
+first (`Models/Characters.cs` and `CHARACTER_KEYS` in `constants.js`; the Preloader loads from the latter). The phone's
 character picker scrolls once there are more characters than two rows hold.
 
 ## Client
 
 - `core/session.js` `GameSession`: owns the connection and everything the server sent. Scenes read it and listen to its
-  events (`state`, `roster`, `chat`, `progress`), and never create or stop the connection.
+  events (`state`, `roster`, `chat`, `transcript`, `progress`, `link`), and never create or stop the connection.
+  `session.yours()` is what this player already did in the current stage.
+- **Async work on a screen.** Phaser reuses a scene object when the scene starts again, so a flag on the scene cannot
+  tell an old reply from a new one. Each visit gets a fresh token (`core/stage/visit.js`, `this.visit` on every stage
+  screen). An async call keeps the token it started with and checks `this.isCurrent(visit)` after every await, in catch
+  and finally, and in timers it creates, so a late reply never touches a later visit.
+- **The TV in the background.** `core/background.js` keeps the TV's game running when its window is not in front (no
+  audio suspend on blur, and a timer steps the game while the tab is hidden). Browsers still throttle hidden tabs (about
+  once a second, once a minute after 5 silent minutes in Chrome, not at all when frozen), and every TV acknowledgement
+  has a server deadline, so the game always moves on.
 - `core/director.js`: on each `state`, starts the scene named `<GameId><Role><Stage>`, e.g. `TuringTownPlayerVoting`. It
   returns to `Host` / `PlayerLobby` on Lobby. There is no registry: the game exports its scenes and `main.js` spreads them in.
 - `core/stage/HostStage.js` and `PlayerStage.js`: base screens (fixed 16:9 TV, and the phone card). Subclasses implement `build()`
@@ -296,5 +335,6 @@ character picker scrolls once there are more characters than two rows hold.
 
 - Single instance only (rooms and SignalR groups are in memory).
 - The host cannot rejoin a room after a page refresh; the game ends for the room.
+- A server restart ends every room; phones are told the game has ended.
 - Real names cannot be reliably detected in chat (see Chat rules).
 - Some art is still placeholder (tutorial slides).

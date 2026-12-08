@@ -13,10 +13,13 @@ export class ShoutOutPlayerCategories extends PlayerStage {
     build() {
         const {categories = [], maxPicks = 2} = this.session.state.data ?? {};
         this.maxPicks = maxPicks;
-        this.picked = [];
+        // Back after a reconnect or a refresh: the picks already sent.
+        this.picked = [...(this.session.yours()?.answers ?? [])];
         this.title = this.addText(`Pick up to ${maxPicks}`, {fontStyle: '800'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
         this.cards = categories.map(category => this.createCard(category));
+        this.cards.forEach(card => card.setPicked(this.picked.includes(card.id)));
+        if (this.picked.length) this.statusText.setText('Got it! You can change your picks until time is up.').setColor(COLORS.green);
     }
 
     createCard(category) {
@@ -36,9 +39,13 @@ export class ShoutOutPlayerCategories extends PlayerStage {
             this.setStatus('Pick at least one.', COLORS.gold);
             return;
         }
-        this.session.invoke('ShoutOutCategories', this.picked)
-            .then(() => this.setStatus('Got it! You can change your picks until time is up.', COLORS.green))
-            .catch(err => this.setStatus(hubErrorMessage(err), COLORS.danger));
+        // Only the newest request of this visit may report: an older reply must not say "Got it" over a newer error.
+        const visit = this.visit;
+        const request = this.request = (this.request ?? 0) + 1;
+        const current = () => this.isCurrent(visit) && request === this.request;
+        this.session.invoke('ShoutOutCategories', [...this.picked])
+            .then(() => { if (current()) this.setStatus('Got it! You can change your picks until time is up.', COLORS.green); })
+            .catch(err => { if (current()) this.setStatus(hubErrorMessage(err), COLORS.danger); });
     }
 
     setStatus(text, color = COLORS.text) {

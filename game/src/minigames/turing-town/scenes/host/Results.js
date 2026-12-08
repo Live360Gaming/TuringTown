@@ -54,11 +54,19 @@ export class TuringTownHostResults extends HostStage {
         }
 
         this.statusText = this.platedText(HOST_CENTER_X, 572, '', textStyle('name', {fontSize: '24px', color: COLORS.danger}));
-        createTextButton(this, HOST_CENTER_X, HOST_HEIGHT - 70, 'Continue', () => this.continueNight(), {width: 320, height: 64, fontSize: '30px'});
+        this.stageSeq = this.session.state.stageSeq;
+        this.continueBtn = createTextButton(this, HOST_CENTER_X, HOST_HEIGHT - 70, 'Continue', () => this.continueNight(), {width: 320, height: 64, fontSize: '30px'});
     }
 
-    // On to the next game of the night (or the finale).
+    // On to the next game of the night (or the finale). The press names this screen, so it counts once.
     continueNight() {
-        this.session.invoke('ContinueNight').catch(err => this.statusText.setText(hubErrorMessage(err)));
+        const visit = this.visit;
+        this.continueBtn.setEnabled(false);
+        this.statusText.setText('');
+        this.session.invoke('ContinueNight', this.stageSeq).catch(err => {
+            if (!this.isCurrent(visit)) return;
+            this.continueBtn.setEnabled(true);
+            this.statusText.setText(hubErrorMessage(err));
+        });
     }
 }

@@ -486,15 +486,17 @@ public sealed class WittyBitsEngine : IGameEngine
     {
         (Stage Stage, int Done, int Total) progress;
         TaskCompletionSource signal;
+        long stageSeq;
         lock (_gate)
         {
+            stageSeq = _room.StageSeq;
             progress = ComputeProgress();
             signal = _stageDone;
         }
 
         if (progress.Stage is not (Stage.Writing or Stage.Matchup)) return;
 
-        await _broadcaster.Progress(_room, progress.Done, progress.Total);
+        await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, progress.Done, progress.Total));
         if (progress.Done >= progress.Total) signal.TrySetResult();
     }
 
@@ -535,6 +537,27 @@ public sealed class WittyBitsEngine : IGameEngine
 
     /// <summary>Witty Bits never reveals who is a bot.</summary>
     public IReadOnlyList<Guid> GetUnmasked() => [];
+
+    /// <remarks>Writing: <see cref="Models.YourTurn.Answers"/> follow the player's prompts in the order they were dealt.</remarks>
+    public YourTurn? YourTurn(Guid playerId, long stageSeq)
+    {
+        lock (_gate)
+        {
+            switch (_room.State.Stage)
+            {
+                case Stage.Writing:
+                {
+                    string?[] mine = _writing.Where(a => a.PlayerIds.Contains(playerId))
+                        .Select(a => _answers.GetValueOrDefault((a.PromptId, playerId))).ToArray();
+                    return new YourTurn(stageSeq, mine.Length > 0 && mine.All(a => a is not null), Answers: mine);
+                }
+                case Stage.Matchup:
+                    return _votes.TryGetValue(playerId, out string? vote) ? new YourTurn(stageSeq, true, vote) : new YourTurn(stageSeq, false);
+                default:
+                    return null;
+            }
+        }
+    }
 
     /// <summary>A player writes (or rewrites) their answer to one of their prompts.</summary>
     public async Task<string?> SubmitAnswerAsync(Guid playerId, string? promptId, string? text)

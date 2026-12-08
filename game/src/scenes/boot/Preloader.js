@@ -6,6 +6,7 @@ import { CHARACTER_KEYS, PLACEHOLDER_KEYS, PLACEHOLDER_ROBOT_KEY, ROBOT_KEYS } f
 import { loadFonts } from '../../core/theme.js';
 import { assetPath } from '../../core/season.js';
 import { LOBBY_TRACK, TRACKS } from '../../minigames/turing-town/music.js';
+import { loadCredentials } from '../../core/session.js';
 
 // Loading screen to download all the assets before starting the game.
 export class Preloader extends Scene
@@ -77,7 +78,13 @@ export class Preloader extends Scene
             const delay = Phaser.Math.Between(3000, 5000);
             this.time.delayedCall(delay, () => {
                 this.fontsReady.then(() => {
-                    if (this.scene.isActive()) this.scene.start('MainMenu');
+                    if (!this.scene.isActive()) return;
+                    // This device still holds a seat in a game (the page was refreshed, or closed and opened again):
+                    // go straight back in. The lobby screen joins, and the director moves on to the game's stage.
+                    // Quit there gives the seat up, so a shared device or a TV can always get to the menu.
+                    const saved = loadCredentials();
+                    if (saved) this.scene.start('PlayerLobby', saved);
+                    else this.scene.start('MainMenu');
                 });
             });
         });

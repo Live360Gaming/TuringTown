@@ -87,6 +87,9 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     /// <summary>
     /// One client of the hub: the host or a player. Records everything the server pushes.
     /// </summary>
+    /// <summary>The StageSeq of the last state this client saw: what its Continue button sends.</summary>
+    private static long StageSeq(Client client) => client.States.Last().GetProperty("stageSeq").GetInt64();
+
     private sealed class Client(HubConnection connection) : IAsyncDisposable
     {
         public HubConnection Connection { get; } = connection;
@@ -96,6 +99,8 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         public ConcurrentQueue<JsonElement> Rooms { get; } = new();
         public ConcurrentQueue<string?> Closed { get; } = new();
         public ConcurrentQueue<string> Errors { get; } = new();
+        public ConcurrentQueue<JsonElement> Progress { get; } = new();
+        public int SeatTaken;
         public JsonElement Joined { get; set; }
 
         public async Task<JsonElement> WaitForStageAsync(string stage, int? round = null, string? gameId = null)
@@ -132,6 +137,8 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         connection.On<JsonElement>("RoomChanged", r => client.Rooms.Enqueue(r.Clone()));
         connection.On<string?>("RoomClosed", reason => client.Closed.Enqueue(reason));
         connection.On<string>("GameError", message => client.Errors.Enqueue(message));
+        connection.On<JsonElement>("Progress", p => client.Progress.Enqueue(p.Clone()));
+        connection.On("SeatTaken", () => Interlocked.Increment(ref client.SeatTaken));
 
         await connection.StartAsync();
         client.Joined = await join(connection);
@@ -200,8 +207,10 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
 
         // The room stays open, the seat is gone straight away, and the other player now leads.
         await WaitUntilAsync(() => other.Rosters.Any(r => r.GetArrayLength() == 1));
+        // The lobby roster is anonymous: a seat is known by its lobby key, which only its own player is told.
         JsonElement me = Assert.Single(other.Rosters.Last(r => r.GetArrayLength() == 1).EnumerateArray());
-        Assert.Equal(joined[1].PlayerId, me.GetProperty("id").GetGuid());
+        Assert.Equal(other.Joined.GetProperty("youKey").GetGuid(), me.GetProperty("id").GetGuid());
+        Assert.Equal("", me.GetProperty("alias").GetString());
         Assert.True(me.GetProperty("leader").GetBoolean());
         await WaitUntilAsync(() => host.Rooms.Any(r => r.GetProperty("playerCount").GetInt32() == 1));
         Assert.Empty(host.Closed);
@@ -286,6 +295,71 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         JsonElement form = await p1.WaitForStageAsync("Onboarding");
         Assert.Contains(form.GetProperty("data").GetProperty("questions").EnumerateArray(), q => q.GetProperty("mature").GetBoolean());
         await host.Connection.InvokeAsync("CloseRoom");
+    }
+
+    [Fact]
+    public async Task A_phone_that_comes_back_on_a_new_connection_gets_its_seat_its_stage_and_what_it_already_did()
+    {
+        HttpClient http = _factory.CreateClient();
+        JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
+        string code = room.GetProperty("roomCode").GetString()!;
+        string hostToken = room.GetProperty("hostToken").GetString()!;
+        Joined[] joined = new Joined[2];
+        for (int i = 0; i < 2; i++)
+        {
+            JsonElement r = await (await http.PostAsJsonAsync("/api/room/join", new { roomCode = code })).Content.ReadFromJsonAsync<JsonElement>();
+            joined[i] = new Joined(r.GetProperty("roomCode").GetString()!, r.GetProperty("playerId").GetGuid(), r.GetProperty("playerToken").GetString()!,
+                r.GetProperty("characterId").GetString()!, r.GetProperty("alias").GetString()!, r.GetProperty("color").GetString()!);
+        }
+
+        await using Client host = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsHost", code, hostToken));
+        await using Client p1 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[0].PlayerId, joined[0].PlayerToken));
+        await using Client p2 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[1].PlayerId, joined[1].PlayerToken));
+
+        // In the lobby the roster is anonymous: no names, faces or game ids, only the joining player's own seat key.
+        JsonElement lobby = p2.Joined.GetProperty("roster");
+        Assert.All(lobby.EnumerateArray(), seat => Assert.Equal("", seat.GetProperty("alias").GetString()));
+        Assert.DoesNotContain(lobby.EnumerateArray(), seat => seat.GetProperty("id").GetGuid() == joined[0].PlayerId || seat.GetProperty("id").GetGuid() == joined[1].PlayerId);
+        Assert.Contains(lobby.EnumerateArray(), seat => seat.GetProperty("id").GetGuid() == p2.Joined.GetProperty("youKey").GetGuid());
+        Assert.Equal(joined[1].Alias, p2.Joined.GetProperty("you").GetProperty("alias").GetString());
+
+        await p1.Connection.InvokeAsync("SetReady", true);
+        await p2.Connection.InvokeAsync("SetReady", true);
+        await host.Connection.InvokeAsync("StartGame");
+        await p1.WaitForStageAsync("Tutorial", gameId: "turing-town");
+        await host.Connection.InvokeAsync("TutorialDone");
+        JsonElement onboarding = await p1.WaitForStageAsync("Onboarding");
+        JsonElement questions = onboarding.GetProperty("data").GetProperty("questions");
+        await p1.Connection.InvokeAsync("SubmitOnboarding", OnboardingAnswers(questions, "I like pasta"));
+
+        // In a game every seat is ready (bots too), so the flag says nothing about who is who.
+        await WaitUntilAsync(() => !p2.Rosters.IsEmpty && p2.Rosters.Last().GetArrayLength() == 4);
+        Assert.All(p2.Rosters.Last().EnumerateArray(), seat => Assert.True(seat.GetProperty("ready").GetBoolean()));
+
+        // The phone comes back on a new connection (a refresh, or a reconnect after the old one was lost).
+        await using Client again = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[0].PlayerId, joined[0].PlayerToken));
+        JsonElement result = again.Joined;
+        Assert.Equal("Onboarding", result.GetProperty("state").GetProperty("stage").GetString());
+        Assert.Equal(joined[0].Alias, result.GetProperty("you").GetProperty("alias").GetString());
+        // It already sent the form, so it shows "waiting", and the progress counts every seat (bots too).
+        Assert.True(result.GetProperty("yours").GetProperty("submitted").GetBoolean());
+        Assert.Equal(result.GetProperty("state").GetProperty("stageSeq").GetInt64(), result.GetProperty("yours").GetProperty("stageSeq").GetInt64());
+        JsonElement progress = result.GetProperty("progress");
+        Assert.Equal(4, progress.GetProperty("total").GetInt32());
+        Assert.Equal(3, progress.GetProperty("done").GetInt32()); // the two bots and this player
+
+        // The old connection is told, and can no longer act for the seat.
+        await WaitUntilAsync(() => p1.SeatTaken == 1);
+        HubException refused = await Assert.ThrowsAnyAsync<HubException>(() => p1.Connection.InvokeAsync("SubmitOnboarding", OnboardingAnswers(questions, "again")));
+        Assert.Contains("another screen", refused.Message);
+
+        // Sending the form again from the new connection is not counted twice.
+        await again.Connection.InvokeAsync("SubmitOnboarding", OnboardingAnswers(questions, "I like pasta"));
+        await WaitUntilAsync(() => again.Progress.Any());
+        Assert.All(again.Progress, p => Assert.True(p.GetProperty("done").GetInt32() <= 3));
+
+        // Every Progress message names the stage it counts.
+        Assert.All(p2.Progress, p => Assert.True(p.GetProperty("stageSeq").GetInt64() > 0));
     }
 
     [Fact]
@@ -445,8 +519,8 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
 
         // --- only the host or the leader moves the night on: to the scoreboard. Every bot was unmasked at the
         // results, so the team totals are public, and the winning side has the bonus.
-        await Assert.ThrowsAnyAsync<HubException>(() => p2.Connection.InvokeAsync("ContinueNight"));
-        await host.Connection.InvokeAsync("ContinueNight");
+        await Assert.ThrowsAnyAsync<HubException>(() => p2.Connection.InvokeAsync("ContinueNight", StageSeq(p1)));
+        await host.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         JsonElement board = await p1.WaitForStageAsync("Scoreboard");
         JsonElement boardTeams = board.GetProperty("data").GetProperty("teams");
         // Round points (100, 200, 400 ...) come on top of the bonus, so the winner has at least the bonus.
@@ -456,7 +530,7 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal("witty-bits", board.GetProperty("data").GetProperty("next").GetProperty("gameId").GetString());
 
         // --- Witty Bits on the same seats: everyone is back in, and players write and vote over the hub
-        await p1.Connection.InvokeAsync("ContinueNight");
+        await p1.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         await p1.WaitForStageAsync("Tutorial", gameId: "witty-bits");
         await WaitUntilAsync(() => p1.Rosters.Last().EnumerateArray().All(p => p.GetProperty("alive").GetBoolean()));
         await p1.Connection.InvokeAsync("TutorialDone");
@@ -466,9 +540,9 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(4, wittyResults.GetProperty("data").GetProperty("standings").GetArrayLength());
 
         // --- Shout Out: vote for categories, then buzz in and answer
-        await host.Connection.InvokeAsync("ContinueNight");
+        await host.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         await WaitUntilAsync(() => p1.States.Last().GetProperty("stage").GetString() == "Scoreboard");
-        await p1.Connection.InvokeAsync("ContinueNight");
+        await p1.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         await p1.WaitForStageAsync("Tutorial", gameId: "shout-out");
         await p1.Connection.InvokeAsync("TutorialDone");
         await PlayShoutOutAsync([(p1, joined[0].PlayerId), (p2, joined[1].PlayerId)]);
@@ -478,7 +552,7 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Contains(p1.States, st => st.GetProperty("stage").GetString() == "AnswerReveal");
 
         // --- the finale: the totals decide the winner, and every role is shown
-        await host.Connection.InvokeAsync("ContinueNight");
+        await host.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         JsonElement finale = await p1.WaitForStageAsync("Finale");
         JsonElement teams = finale.GetProperty("data").GetProperty("teams");
         int humans = teams.GetProperty("humans").GetInt32(), ai = teams.GetProperty("ai").GetInt32();
@@ -487,7 +561,7 @@ public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(4, finale.GetProperty("data").GetProperty("roles").GetArrayLength());
 
         // --- the leader sends everyone back to the lobby, and the bots leave
-        await p1.Connection.InvokeAsync("ContinueNight");
+        await p1.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         await WaitUntilAsync(() => host.States.Last().GetProperty("stage").GetString() == "Lobby");
         await WaitUntilAsync(() => host.Rosters.Last().GetArrayLength() == 2);
     }

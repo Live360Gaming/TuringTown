@@ -35,7 +35,8 @@ export class PresenceToast extends Scene {
         const look = LOOKS[status];
         if (!look) return;
 
-        const label = this.add.text(0, 0, look.text(player.alias), textStyle('instruction', {fontSize: '24px', color: look.color})).setOrigin(0.5);
+        // Lobby seats are anonymous (the lobby never says who is who), so they are just "A player".
+        const label = this.add.text(0, 0, look.text(player.alias || 'A player'), textStyle('instruction', {fontSize: '24px', color: look.color})).setOrigin(0.5);
         const w = label.width + 56;
         const h = 42;
         const bg = this.add.graphics()

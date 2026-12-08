@@ -14,6 +14,7 @@ export class NightScreen extends PlayerStage {
         this.bodyText = this.addText('', {align: 'center'});
         this.detailText = this.addText('', {align: 'center'}).setColor(COLORS.gold);
         this.errorText = this.addText('', {align: 'center'}).setColor(COLORS.danger);
+        this.stageSeq = this.session.state.stageSeq;
 
         this.continueBtn = createTextButton(this, 0, 0, this.continueLabel ?? 'Continue', () => this.continue(), {variant: 'primary'});
         this.setActions([this.continueBtn]);
@@ -40,7 +41,10 @@ export class NightScreen extends PlayerStage {
     continue() {
         this.continueBtn.setEnabled(false);
         this.errorText.setText('');
-        this.session.invoke('ContinueNight').catch(err => {
+        // The screen this press was made on: the server ignores it once the night has moved past it.
+        const visit = this.visit;
+        this.session.invoke('ContinueNight', this.stageSeq).catch(err => {
+            if (!this.isCurrent(visit)) return;
             this.continueBtn.setEnabled(true);
             this.errorText.setText(hubErrorMessage(err));
             this.relayout();

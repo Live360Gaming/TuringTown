@@ -122,11 +122,14 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
     public Task ChatMessage(Room room, ChatMessage message) => Task.CompletedTask;
     public Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
 
-    public Task Progress(Room room, int done, int total)
+    public Task Progress(Room room, ProgressInfo progress)
     {
-        lock (ProgressEvents) ProgressEvents.Add((done, total));
+        room.RecordProgress(progress);
+        lock (ProgressEvents) ProgressEvents.Add((progress.Done, progress.Total));
         return Task.CompletedTask;
     }
+
+    public Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
 
     public Task GameError(Room room, string message) => Task.CompletedTask;
 }

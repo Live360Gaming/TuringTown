@@ -7,20 +7,17 @@ public static class Characters
 {
     // Only human-looking characters are handed out, to humans and bots alike. The robot art (robot_01..03 in the
     // client) is never assigned: it is only shown once a bot has been found, which is the whole point of the game.
-    // Every seat (humans plus the night's bots) gets its own face: Program.cs refuses a Game:MaxPlayers whose full room
-    // would need more characters than this list has. Add art here and in CHARACTER_KEYS (constants.js) together.
+    // Faces may repeat: bots join after the humans have picked, so "a face nobody had" would point straight at a bot.
+    // Add art here and in CHARACTER_KEYS (constants.js) together.
     public static readonly string[] All =
         ["character_01", "character_02", "character_03", "character_04", "character_05", "character_06", "character_07"];
 
     /// <summary>
-    /// Picks a random character, preferring ones not in <paramref name="taken"/>.
+    /// Picks any character, uniformly, whoever else has it. <paramref name="next"/> returns a number in
+    /// [0, max): tests pass their own; by default it is a secure random number.
     /// </summary>
-    public static string PickRandom(IEnumerable<string> taken)
-    {
-        string[] free = All.Except(taken).ToArray();
-        string[] pool = free.Length > 0 ? free : All;
-        return pool[System.Security.Cryptography.RandomNumberGenerator.GetInt32(pool.Length)];
-    }
+    public static string PickRandom(Func<int, int>? next = null) =>
+        All[(next ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32)(All.Length)];
 }
 
 /// <summary>

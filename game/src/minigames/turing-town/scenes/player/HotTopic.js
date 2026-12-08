@@ -27,20 +27,29 @@ export class TuringTownPlayerHotTopic extends PlayerStage {
         this.inputEl = input;
         this.answerInput = this.add.dom(0, 0, input);
         this.sendBtn = createTextButton(this, 0, 0, 'Send', () => this.send(), {variant: 'primary'});
+        // Back after a reconnect or a refresh: the answer already sent, which can still be changed.
+        const sent = this.session.yours()?.answers?.[0];
+        if (sent) {
+            input.value = sent;
+            this.statusText.setText('Locked in. You can change it until time is up.').setColor(COLORS.green);
+        }
     }
 
     async send() {
         const text = this.inputEl.value.trim();
         if (!text || this.sending) return;
         this.sending = true;
+        const visit = this.visit;
         try {
             await this.session.invoke('SubmitHotTopic', text);
-            this.statusText.setText('Locked in. You can change it until time is up.').setColor(COLORS.green);
+            if (this.isCurrent(visit)) this.statusText.setText('Locked in. You can change it until time is up.').setColor(COLORS.green);
         } catch (err) {
-            this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);
+            if (this.isCurrent(visit)) this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);
         } finally {
-            this.relayout();
-            this.sending = false;
+            if (this.isCurrent(visit)) {
+                this.relayout();
+                this.sending = false;
+            }
         }
     }
 

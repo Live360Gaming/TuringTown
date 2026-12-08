@@ -81,7 +81,29 @@ public enum Stage
 public sealed record GameState(string GameId, Stage Stage, int Round, int Step, long? EndsAtUtcMs, object? Data, long? PausedAtUtcMs = null)
 {
     public static GameState InLobby(string gameId) => new(gameId, Stage.Lobby, 0, 0, null, null);
+
+    /// <summary>
+    /// Goes up by one every time the room publishes a state (set by <see cref="Room"/>). A client keeps the highest it
+    /// has seen, so a late broadcast or an older join snapshot can never take it back to an earlier screen.
+    /// </summary>
+    public long Seq { get; init; }
+
+    /// <summary>
+    /// Goes up by one every time a stage is entered (not on an update within the stage, such as a tutorial step or a
+    /// pause). Names one occurrence of a stage, so a late call for a Scoreboard cannot act on the next Scoreboard.
+    /// </summary>
+    public long StageSeq { get; init; }
 }
+
+/// <summary>How many of the required seats have finished the stage <paramref name="StageSeq"/> (answers or votes in).</summary>
+public readonly record struct ProgressInfo(long StageSeq, int Done, int Total);
+
+/// <summary>
+/// What this player already did in the current stage, sent only to them when they (re)join, so a refreshed phone shows
+/// "waiting" instead of an empty form. <paramref name="Choice"/> is a vote or a pick; <paramref name="Answers"/> are
+/// their own written answers (or picked ids), in the order the stage asks for them.
+/// </summary>
+public sealed record YourTurn(long StageSeq, bool Submitted, string? Choice = null, IReadOnlyList<string?>? Answers = null);
 
 /// <summary>
 /// The public view of a player. Deliberately has no token and no role.
@@ -95,9 +117,16 @@ public readonly record struct PlayerInfo(Guid Id, string Alias, string Color, st
 /// <summary>
 /// A server-side copy of a seat, including the secret role. Never serialize this.
 /// </summary>
-internal readonly record struct PlayerSeat(Guid Id, string Alias, string Color, string CharacterId, bool IsBot, bool Alive, bool Connected, bool Ready, bool Leader)
+internal readonly record struct PlayerSeat(Guid Id, string Alias, string Color, string CharacterId, bool IsBot, bool Alive, bool Connected, bool Ready, bool Leader, Guid LobbyKey = default)
 {
+    /// <summary>The public view during a game.</summary>
     public PlayerInfo ToInfo() => new(Id, Alias, Color, CharacterId, Alive, Connected, Ready, Leader);
+
+    /// <summary>
+    /// The public view in the lobby: an anonymous seat. Bots join only when the night starts, so any name or face seen
+    /// in the lobby would mark every new one at Planning as a bot. The id is the seat's lobby key, never its game id.
+    /// </summary>
+    public PlayerInfo ToLobbyInfo() => new(LobbyKey, string.Empty, string.Empty, string.Empty, Alive, Connected, Ready, Leader);
 }
 
 /// <param name="Mentions">Ids of the players this message @mentions (only real, seated players; never the sender).</param>
@@ -328,6 +357,7 @@ public readonly record struct WittyResultsData(IReadOnlyList<Standing> Standings
 /// <paramref name="Unmasked"/> lists the players who have already been revealed as bots (so a refreshed screen can
 /// show them as robots). It only ever holds bots whose reveal has been announced. <paramref name="Room"/> is the
 /// lobby's settings and limits (also pushed as <c>RoomChanged</c>), so no screen has to poll for them.
+/// State, roster, unmasked and progress are read in one go (<see cref="Models.Room.Snapshot"/>), so they always agree.
 /// </summary>
 public sealed record JoinResult(
     GameState State,
@@ -337,4 +367,17 @@ public sealed record JoinResult(
     long ServerTimeUtcMs,
     IReadOnlyList<Guid> Unmasked,
     RoomSnapshot Room,
-    SecretInfo? Secret = null);
+    SecretInfo? Secret = null)
+{
+    /// <summary>The joining player's own seat in the lobby's anonymous roster (its lobby key), or null.</summary>
+    public Guid? YouKey { get; init; }
+
+    /// <summary>The current stage's progress, or null when the stage has none.</summary>
+    public ProgressInfo? Progress { get; init; }
+
+    /// <summary>What the joining player already did in the current stage, or null.</summary>
+    public YourTurn? Yours { get; init; }
+}
+
+/// <summary>One consistent read of what a room has published (see <see cref="Room.Snapshot"/>).</summary>
+public sealed record RoomPublication(GameState State, IReadOnlyList<PlayerInfo> Roster, IReadOnlyList<Guid> Unmasked, ProgressInfo? Progress);

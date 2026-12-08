@@ -17,8 +17,15 @@ export class TuringTownPlayerOnboarding extends PlayerStage {
         this.title = this.addText('Tell us about you', {fontStyle: '800'});
         this.statusText = this.addText('', {align: 'center'});
 
-        this.buildForm();
         this.listen(this.session, 'progress', () => this.showWaiting());
+        // Back after a reconnect or a refresh with the form already sent: just wait (sending again changes nothing).
+        if (this.session.yours()?.submitted) {
+            this.submitted = true;
+            this.form = null;
+            this.showWaiting();
+            return;
+        }
+        this.buildForm();
     }
 
     // A real HTML form, so phones bring up their keyboard and scroll to the field being typed in.
@@ -149,23 +156,25 @@ export class TuringTownPlayerOnboarding extends PlayerStage {
 
         this.sending = true;
         this.setStatus('Sending...');
+        const visit = this.visit;
 
         try {
             await this.session.invoke('SubmitOnboarding', this.fields.map(field => field.read()));
+            if (!this.isCurrent(visit)) return;
             this.submitted = true;
             this.form.destroy();
             this.showWaiting();
             this.relayout();
         } catch (err) {
-            this.setStatus(hubErrorMessage(err));
+            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err));
         } finally {
-            this.sending = false;
+            if (this.isCurrent(visit)) this.sending = false;
         }
     }
 
     showWaiting() {
         if (!this.submitted) return;
-        // Only humans fill in the form, so the total would tell how many bots there are: show the count only.
+        // Only humans fill in the form; the server counts the bots as done, so the numbers say nothing about who is who.
         const {done, total} = this.session.progress;
         this.setStatus(`Answers sent!\nWaiting for everyone${total > 0 ? ` (${done} done)` : ''}`);
     }

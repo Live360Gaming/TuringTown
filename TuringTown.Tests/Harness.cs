@@ -275,9 +275,19 @@ internal sealed class Harness : IRoomBroadcaster
         return Task.CompletedTask;
     }
 
-    public Task Progress(Room room, int done, int total)
+    public Task Progress(Room room, ProgressInfo progress)
     {
-        Record("progress", new { done, total });
+        room.RecordProgress(progress);
+        Record("progress", progress);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Connections told that another connection took their seat over.</summary>
+    public List<string> SeatTakenEvents { get; } = [];
+
+    public Task SeatTaken(Room room, string connectionId)
+    {
+        lock (SeatTakenEvents) SeatTakenEvents.Add(connectionId);
         return Task.CompletedTask;
     }
 

@@ -42,6 +42,12 @@ public interface IGameEngine : IDisposable
 
     /// <summary>Bots whose reveal has been announced in this game.</summary>
     IReadOnlyList<Guid> GetUnmasked();
+
+    /// <summary>
+    /// What <paramref name="playerId"/> already did in the current stage (<paramref name="stageSeq"/>), for that player's
+    /// own join result only, so a refreshed phone does not show the form again. Null when the stage asks nothing of them.
+    /// </summary>
+    YourTurn? YourTurn(Guid playerId, long stageSeq);
 }
 
 /// <summary>

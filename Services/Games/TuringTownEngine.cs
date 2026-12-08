@@ -380,15 +380,13 @@ public sealed partial class TuringTownEngine : IGameEngine
         // Tell everyone who is out before the reveal, so the voted-out player's own screen switches to watching.
         await _broadcaster.RosterChanged(_room);
 
-        // From here on the bot is public knowledge, announced by the Reveal state itself.
-        if (reveal is {WasBot: true, Eliminated: { } found})
-        {
-            lock (_gate)
-                _unmasked.Add(found.Id);
-        }
-
+        // From here on the bot is public knowledge, announced by the Reveal state itself: the room publishes it with
+        // that state, in one step (a join while the reveal waits on a pause must not see it early).
+        Guid[] unmask = reveal is { WasBot: true, Eliminated: { } found } ? [found.Id] : [];
         TimeSpan revealTime = TimeSpan.FromSeconds(_opt.RevealSeconds);
-        await EnterStageAsync(Stage.Reveal, round, 0, revealTime, reveal);
+        await EnterStageAsync(Stage.Reveal, round, 0, revealTime, reveal, unmask);
+        lock (_gate)
+            _unmasked.UnionWith(unmask);
         await _clock.WaitAsync(revealTime);
 
         // The Final vote is the decision: the humans win only if it caught a bot.
@@ -553,23 +551,21 @@ public sealed partial class TuringTownEngine : IGameEngine
         Guid? imposter;
         lock (_gate) imposter = _imposterId;
         IReadOnlyList<RoleReveal> roles = _room.GetSeats().Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot, s.Id == imposter)).ToArray();
-        lock (_gate)
-        {
-            foreach (RoleReveal role in roles.Where(r => r.WasBot))
-                _unmasked.Add(role.PlayerId);
-        }
+        Guid[] bots = roles.Where(r => r.WasBot).Select(r => r.PlayerId).ToArray();
 
         ArchiveInBackground(winner, roles);
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
-        await EnterStageAsync(Stage.Results, 0, 0, duration, new ResultsData(winner, roles) { HotSeatWasTheirs = _shownWasTheirs });
+        await EnterStageAsync(Stage.Results, 0, 0, duration, new ResultsData(winner, roles) { HotSeatWasTheirs = _shownWasTheirs }, bots);
+        lock (_gate)
+            _unmasked.UnionWith(bots);
         await _clock.WaitAsync(duration, _resultsDone.Task);
     }
 
     // ---------------------------------------------------------------- stage helpers
 
-    private Task EnterStageAsync(Stage stage, int round, int step, TimeSpan? duration, object? data) =>
-        _stages.EnterAsync(stage, round, step, duration, data);
+    private Task EnterStageAsync(Stage stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null) =>
+        _stages.EnterAsync(stage, round, step, duration, data, unmask);
 
     private Task CurrentSignal()
     {
@@ -598,8 +594,12 @@ public sealed partial class TuringTownEngine : IGameEngine
             }
             case Stage.Onboarding:
             {
-                PlayerSeat[] required = seats.Where(s => !s.IsBot && s.Connected).ToArray();
-                return (stage, required.Count(s => _answers.ContainsKey(s.Id)), required.Length);
+                // Bots fill in their form after the stage, so they count as done from the start: the total is every
+                // seat, like every other stage. A total of only the humans would tell everyone how many bots there are
+                // and, with the roster, the early end would too.
+                PlayerSeat[] humans = seats.Where(s => !s.IsBot && s.Connected).ToArray();
+                int bots = seats.Count(s => s.IsBot);
+                return (stage, humans.Count(s => _answers.ContainsKey(s.Id)) + bots, humans.Length + bots);
             }
             case Stage.Voting:
             {
@@ -620,15 +620,17 @@ public sealed partial class TuringTownEngine : IGameEngine
     {
         (Stage Stage, int Done, int Total) progress;
         TaskCompletionSource signal;
+        long stageSeq;
         lock (_gate)
         {
+            stageSeq = _room.StageSeq;
             progress = ComputeProgress();
             signal = _stageDone;
         }
 
         if (progress.Stage is not (Stage.Onboarding or Stage.RapidFire or Stage.HotTopic or Stage.Voting)) return;
 
-        await _broadcaster.Progress(_room, progress.Done, progress.Total);
+        await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, progress.Done, progress.Total));
         if (progress.Done >= progress.Total) signal.TrySetResult();
     }
 
@@ -652,6 +654,27 @@ public sealed partial class TuringTownEngine : IGameEngine
     {
         lock (_gate)
             return _unmasked.ToArray();
+    }
+
+    public YourTurn? YourTurn(Guid playerId, long stageSeq)
+    {
+        lock (_gate)
+        {
+            return _room.State.Stage switch
+            {
+                Stage.Onboarding => new YourTurn(stageSeq, _answers.ContainsKey(playerId)),
+                Stage.RapidFire => _rapid.TryGetValue(playerId, out string?[]? mine)
+                    ? new YourTurn(stageSeq, mine.All(a => a is not null), Answers: mine.ToArray())
+                    : new YourTurn(stageSeq, false),
+                Stage.HotTopic => _topicAnswers.TryGetValue(playerId, out string? topic)
+                    ? new YourTurn(stageSeq, true, Answers: [topic])
+                    : new YourTurn(stageSeq, false),
+                Stage.Voting => _votes.TryGetValue(playerId, out Guid? vote)
+                    ? new YourTurn(stageSeq, true, vote?.ToString())
+                    : new YourTurn(stageSeq, false),
+                _ => null
+            };
+        }
     }
 
     /// <summary>

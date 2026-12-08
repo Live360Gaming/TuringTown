@@ -1,6 +1,7 @@
 import {Scene} from "phaser";
 import {HOST_CENTER_X, HOST_CENTER_Y, HOST_HEIGHT, HOST_WIDTH} from "../../../constants.js";
 import {applyVolume, getVolume, setVolume} from "../../../core/hostSettings.js";
+import {beginVisit} from "../../../core/stage/visit.js";
 import {BTN, createTextButton, PANEL} from "../../../core/ui/Button.js";
 
 const VOLUME_STEP = 5;
@@ -17,6 +18,8 @@ export class HostSettings extends Scene {
     }
 
     create() {
+        // A reply for an earlier opening of the panel must not write into this one.
+        this.visit = beginVisit(this);
         this.host = this.scene.get('Host');
         this.volume = getVolume();
 
@@ -92,7 +95,7 @@ export class HostSettings extends Scene {
         ui.family.setEnabled(!locked);
 
         this.renderVolume();
-        if (locked) this.showMessage('Locked during game');
+        if (locked) this.showMessage('Locked during game', this.visit);
     }
 
     renderVolume() {
@@ -125,17 +128,18 @@ export class HostSettings extends Scene {
 
     /** The server is authoritative: render whatever it returns, show its error otherwise. */
     async updateSettings(change) {
+        const visit = this.visit;
         try {
             // Applying on the Host emits 'state', which re-renders this panel.
             await this.host.updateSettings(change);
-            this.showMessage('');
+            this.showMessage('', visit);
         } catch (err) {
-            this.showMessage(err.message);
+            this.showMessage(err.message, visit);
         }
     }
 
-    showMessage(text) {
-        // The panel may have been closed while the request was in flight.
-        if (this.sys.isActive()) this.ui.message.setText(text);
+    showMessage(text, visit) {
+        // The panel may have been closed (or closed and opened again) while the request was in flight.
+        if (visit.live && this.sys.isActive()) this.ui.message.setText(text);
     }
 }

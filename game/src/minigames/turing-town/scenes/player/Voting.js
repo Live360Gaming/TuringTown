@@ -35,6 +35,9 @@ export class TuringTownPlayerVoting extends PlayerStage {
         this.session.roster
             .filter(player => player.alive && player.id !== me.id)
             .forEach(player => this.cards.push(this.createCard(player)));
+        // Back after a reconnect or a refresh: show the vote already cast (it still counts once).
+        const voted = this.cards.find(card => card.player.id === this.session.yours()?.choice);
+        if (voted) this.markVote(voted.player, voted.bg);
     }
 
     /** Everyone else's five answers as a scrolling list; tapping a player's block suspects them. */
@@ -57,18 +60,25 @@ export class TuringTownPlayerVoting extends PlayerStage {
                 line.textContent = `${i + 1}. ${answer ?? '...'}`;
                 return line;
             }));
+            const mark = () => {
+                [...list.children].forEach(child => child.classList.remove('on'));
+                block.classList.add('on');
+                this.statusText.setText(`You suspect ${entry.alias}. Tap another to change.`);
+            };
             block.addEventListener('click', async () => {
+                const visit = this.visit;
                 try {
                     await this.session.invoke('CastVote', entry.playerId);
-                    [...list.children].forEach(child => child.classList.remove('on'));
-                    block.classList.add('on');
-                    this.statusText.setText(`You suspect ${entry.alias}. Tap another to change.`);
+                    if (!this.isCurrent(visit)) return;
+                    mark();
                 } catch (err) {
+                    if (!this.isCurrent(visit)) return;
                     this.statusText.setText(hubErrorMessage(err));
                 }
                 this.relayout();
             });
             list.append(block);
+            if (this.session.yours()?.choice === entry.playerId) mark();
         });
 
         this.listEl = list;
@@ -87,19 +97,26 @@ export class TuringTownPlayerVoting extends PlayerStage {
 
         addHoverFill(bg);
         this.scroller.tap(bg, () => this.vote(player, bg));
-        return {container, bg, avatar, name, meta};
+        return {container, bg, avatar, name, meta, player};
     }
 
     async vote(player, bg) {
+        const visit = this.visit;
         try {
             await this.session.invoke('CastVote', player.id);
-            this.cards.forEach(card => card.bg.setStrokeStyle(3, 0xffffff));
-            bg.setStrokeStyle(6, SELECTED);
-            this.statusText.setText(`You voted for ${player.alias}.\nYou can change it until time is up.`);
+            if (!this.isCurrent(visit)) return;
+            this.markVote(player, bg);
         } catch (err) {
+            if (!this.isCurrent(visit)) return;
             this.statusText.setText(hubErrorMessage(err));
         }
         this.relayout();
+    }
+
+    markVote(player, bg) {
+        this.cards.forEach(card => card.bg.setStrokeStyle(3, 0xffffff));
+        bg.setStrokeStyle(6, SELECTED);
+        this.statusText.setText(`You voted for ${player.alias}.\nYou can change it until time is up.`);
     }
 
     /** Sizes a card: avatar on the left, the name and the suspicion under it, at least a thumb tall. */

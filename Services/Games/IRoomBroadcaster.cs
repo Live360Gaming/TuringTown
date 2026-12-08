@@ -20,8 +20,14 @@ public interface IRoomBroadcaster
     /// <summary>A player (human or bot, indistinguishable) started or stopped typing. Only the id is sent.</summary>
     Task Typing(Room room, Guid playerId, bool typing);
 
-    /// <summary>How many of the required players have finished the current stage (answers or votes in).</summary>
-    Task Progress(Room room, int done, int total);
+    /// <summary>
+    /// How many of the required players have finished the stage <see cref="ProgressInfo.StageSeq"/> (answers or votes
+    /// in). The room keeps the latest count for joining clients; a count for a stage that is already over is dropped.
+    /// </summary>
+    Task Progress(Room room, ProgressInfo progress);
+
+    /// <summary>Tells a connection that another connection has taken its seat over. It must stop acting for it.</summary>
+    Task SeatTaken(Room room, string connectionId);
 
     Task GameError(Room room, string message);
 
@@ -56,7 +62,10 @@ public sealed class SignalRRoomBroadcaster(IHubContext<GameHub> hub) : IRoomBroa
 
     public Task Typing(Room room, Guid playerId, bool typing) => Group(room).SendAsync("Typing", new { playerId, typing });
 
-    public Task Progress(Room room, int done, int total) => Group(room).SendAsync("Progress", new { done, total });
+    public Task Progress(Room room, ProgressInfo progress) =>
+        room.RecordProgress(progress) ? Group(room).SendAsync("Progress", progress) : Task.CompletedTask;
+
+    public Task SeatTaken(Room room, string connectionId) => hub.Clients.Client(connectionId).SendAsync("SeatTaken");
 
     public Task GameError(Room room, string message) => Group(room).SendAsync("GameError", message);
 

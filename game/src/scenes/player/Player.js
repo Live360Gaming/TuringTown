@@ -8,6 +8,7 @@ import {COLORS, textStyle} from "../../core/theme.js";
 import {measure} from "../../core/stage/playerMetrics.js";
 import {visibleArea, watchViewport} from "../../core/viewport.js";
 import {loadCredentials, saveCredentials} from "../../core/session.js";
+import {beginVisit} from "../../core/stage/visit.js";
 
 // Players can be on a phone or a laptop, so unlike the Host this scene fills the whole window
 // (Phaser RESIZE mode) and lays itself out from the real screen size instead of a fixed resolution.
@@ -17,7 +18,9 @@ export class Player extends Scene {
     }
 
     create() {
-        // A refresh mid-game: rejoin the same seat instead of asking for the code again.
+        this.visit = beginVisit(this);
+        this.joining = false;
+        // A seat this device still holds (a refresh, or a closed tab): rejoin it instead of asking for the code again.
         const saved = loadCredentials();
         if (saved) {
             this.scene.start('PlayerLobby', saved);
@@ -138,9 +141,12 @@ export class Player extends Scene {
 
         this.joining = true;
         this.setStatus('Joining...');
+        const visit = this.visit;
 
         try {
             const joined = await this.network.post('/api/room/join', {roomCode});
+            // Went Back before the answer came: do not keep the seat (the server frees it when nobody connects).
+            if (!visit.live) return;
 
             // Joined: hand off to the waiting screen, which opens the real-time connection.
             const credentials = {
@@ -151,9 +157,9 @@ export class Player extends Scene {
             saveCredentials(credentials);
             this.scene.start('PlayerLobby', credentials);
         } catch (err) {
-            this.setStatus(err.message);
+            if (visit.live) this.setStatus(err.message);
         } finally {
-            this.joining = false;
+            if (visit.live) this.joining = false;
         }
     }
 

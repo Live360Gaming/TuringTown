@@ -100,8 +100,7 @@ Who is an AI must stay hidden until Turing Town reveals it, even when Witty Bits
 
 | Method | Who | When |
 |---|---|---|
-| `ContinueNight()` | host or leader | a game's Results, the Scoreboard, or the Finale (back to the lobby) |
-| `ReturnToLobby()` | host or leader | the older name of `ContinueNight`, kept for old clients |
+| `ContinueNight(stageSeq)` | host or leader | a game's Results, the Scoreboard, or the Finale (back to the lobby). `stageSeq` is the screen the press was made on: it moves the night on once, and a press for a screen that is over is refused |
 
 Pausing works inside a game only; the night's own stages are short.
 

@@ -47,7 +47,13 @@ public class GameModuleContractTests
         public Task RoomChanged(Room room) => Record(room.GetSnapshot());
         public Task ChatMessage(Room room, ChatMessage message) => Record(message);
         public Task Typing(Room room, Guid playerId, bool typing) => Record(new { playerId, typing });
-        public Task Progress(Room room, int done, int total) => Record(new { done, total });
+        public Task Progress(Room room, ProgressInfo progress)
+        {
+            room.RecordProgress(progress);
+            return Record(progress);
+        }
+
+        public Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
         public Task GameError(Room room, string message) => Record(message);
 
         // Told to one player alone, so never in the broadcasts.

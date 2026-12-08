@@ -27,11 +27,18 @@ export class TuringTownPlayerResults extends PlayerStage {
         this.errorText = this.addText('', {align: 'center'}).setColor(COLORS.danger);
         this.againBtn = createTextButton(this, 0, 0, 'Continue', () => this.playAgain(), {variant: 'primary'});
         this.againBtn.setVisible(!!this.session.you?.leader);
+        this.stageSeq = this.session.state.stageSeq;
         this.setActions([this.againBtn]);
     }
 
     playAgain() {
-        this.session.invoke('ContinueNight').catch(err => {
+        // The press names this screen, so a second tap or a late one never moves the night on twice.
+        const visit = this.visit;
+        this.againBtn.setEnabled(false);
+        this.errorText.setText('');
+        this.session.invoke('ContinueNight', this.stageSeq).catch(err => {
+            if (!this.isCurrent(visit)) return;
+            this.againBtn.setEnabled(true);
             this.errorText.setText(hubErrorMessage(err));
             this.relayout();
         });

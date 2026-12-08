@@ -19,9 +19,9 @@ builder.Services.AddSignalR()
 builder.Services.AddOptions<GameOptions>()
     .Bind(builder.Configuration.GetSection(GameOptions.SectionName))
     .ValidateDataAnnotations()
-    // A full room (humans plus the bots the night seats) must not need more faces than there is character art.
+    // A full room (humans plus the bots the night seats) must not have more seats than there are faces, so repeats stay rare.
     .Validate<GameCatalog>((o, games) => games.SeatsFor(o.MaxPlayers) <= Characters.All.Length,
-        $"Game:MaxPlayers is too high for the character art: a full room needs a face per seat, and there are {Characters.All.Length}. Add human sprites (Models/Characters.cs, constants.js) first.")
+        $"Game:MaxPlayers is too high for the character art: a full room must not have more seats than there are faces ({Characters.All.Length}). Add human sprites (Models/Characters.cs, constants.js) first.")
     .ValidateOnStart();
 
 builder.Services.AddSingleton<RoomManager>();

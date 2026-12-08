@@ -45,6 +45,14 @@
       <EmbeddedResource Remove="TuringTown.Playground\**" />
     </ItemGroup>
 
+    <!-- Developer tools (see tools/UiAudit/README.md) are separate projects, built on their own. -->
+    <ItemGroup>
+      <Compile Remove="tools\**" />
+      <Content Remove="tools\**" />
+      <None Remove="tools\**" />
+      <EmbeddedResource Remove="tools\**" />
+    </ItemGroup>
+
     <ItemGroup>
       <Content Remove="transcripts\**" />
       <None Remove="transcripts\**" />

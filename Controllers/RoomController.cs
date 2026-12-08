@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services;
 using TuringTown.Services.Games;
@@ -8,7 +9,7 @@ namespace TuringTown.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster broadcaster) : ControllerBase
+public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster broadcaster, TimeProvider time, IOptions<GameOptions> options) : ControllerBase
 {
     public const string HostTokenHeader = "X-Host-Token";
 
@@ -27,6 +28,7 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
 
         // Create the room.
         Room room = roomManager.GetOrCreateRoom(roomCode);
+        _ = RoomCleanup.RemoveUnclaimedRoomAsync(room, TimeSpan.FromSeconds(options.Value.HostClaimGraceSeconds), time, roomManager.Remove);
 
         // Wrap the new code in the response
         return Ok(new CreateRoomResp(room.Code.ToString(), room.HostToken, room.GetSnapshot()));
@@ -82,6 +84,9 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
                 ? new JoinRoomResp {Error = "This room is full.", Code = "room_full"}
                 : new JoinRoomResp {Error = "The game has already started.", Code = "game_started"});
         }
+
+        // A join the phone never follows up with a connection must not hold a seat (and block Start) for ever.
+        _ = RoomCleanup.RemoveUnconnectedSeatAsync(room, player.Id, TimeSpan.FromSeconds(options.Value.JoinConnectGraceSeconds), time, broadcaster);
 
         // Return the player id to the client.
         return Ok(new JoinRoomResp

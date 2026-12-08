@@ -49,6 +49,8 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         // Lines that @mention you are shown in gold.
         this.feed = new ChatFeed(this, {highlightPlayerId: this.session.you?.id ?? null});
         this.feed.setMessages(this.session.transcript);
+        // After a reconnect the whole chat comes again, including anything said while this phone was away.
+        this.listen(this.session, 'transcript', transcript => this.feed.setMessages(transcript));
         this.listen(this.session, 'chat', message => {
             this.feed.add(message);
             // Everyone's buzz is identical for every message, so it never hints at who is a bot.

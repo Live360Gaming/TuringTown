@@ -32,8 +32,7 @@ public enum CharacterChangeError
 {
     None,
     NotInLobby,
-    UnknownCharacter,
-    Taken
+    UnknownCharacter
 }
 
 public enum RoomSettingsError
@@ -89,7 +88,8 @@ public readonly record struct RoomSnapshot(
 /// A running game.
 /// </summary>
 /// <param name="games">The games the host can pick, with their player limits. None: the server's limits alone apply.</param>
-public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? games = null)
+/// <param name="random">Returns a number in [0, max) for picking characters. Tests pass their own; null is secure random.</param>
+public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? games = null, Func<int, int>? random = null)
 {
     private readonly IReadOnlyList<LobbyGame> _games = games ?? [];
 
@@ -111,7 +111,15 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     private readonly List<Player> _players = new();
 
-    private GameState _state = GameState.InLobby(GameIds.Night);
+    // What the room has published, all guarded by the lock: the state (with its Seq and StageSeq), the bots whose
+    // reveal has been published, and the current stage's progress. A join reads them together (Snapshot), so a client
+    // never gets a state from one moment and an unmasked list from another.
+    private GameState _state = GameState.InLobby(GameIds.Night) with { Seq = 1, StageSeq = 1 };
+    private readonly HashSet<Guid> _unmasked = [];
+    private ProgressInfo? _progress;
+
+    /// <summary>True once a TV has joined as the host (see <see cref="ClaimHost"/>).</summary>
+    private bool _hostClaimed;
 
     // New sessions default to the most players every game allows.
     private RoomSettings _settings = new(LimitsFor(options, games ?? [], []).Max, FamilyFriendly: true);
@@ -208,12 +216,15 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         {
             Id = Guid.NewGuid(),
             Token = isBot ? string.Empty : Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)),
-            CharacterId = Characters.PickRandom(_players.Select(p => p.CharacterId)),
+            CharacterId = Characters.PickRandom(random),
             Alias = alias,
             Color = color,
             IsBot = isBot,
             // Bots are always "online"; there is no connection to lose.
-            Connected = isBot
+            Connected = isBot,
+            // Bots only join when the night starts, when every human is ready: they are seated ready too, so the flag
+            // is the same for every seat in a game.
+            Ready = isBot
         };
     }
 
@@ -236,7 +247,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     }
 
     /// <summary>
-    /// Lets a player in the lobby switch to a character nobody else has chosen. Choosing your own is a no-op.
+    /// Lets a player in the lobby switch to any character (faces may repeat, see <see cref="Characters"/>).
     /// </summary>
     public CharacterChangeError TryChangeCharacter(Guid playerId, string characterId)
     {
@@ -247,9 +258,6 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
 
             Player? player = _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot);
             if (player is null) return CharacterChangeError.UnknownCharacter;
-            if (player.CharacterId == characterId) return CharacterChangeError.None;
-            if (_players.Any(p => p.CharacterId == characterId)) return CharacterChangeError.Taken;
-
             player.CharacterId = characterId;
             return CharacterChangeError.None;
         }
@@ -300,21 +308,32 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
             for (int i = 0; i < bots; i++)
                 _players.Add(NewPlayer(isBot: true));
 
-            _state = new GameState(GameIds.Night, Stage.Planning, 0, 0, null, null);
+            Publish(new GameState(GameIds.Night, Stage.Planning, 0, 0, null, null), newStage: true);
             return RoomStartError.None;
         }
     }
 
     /// <summary>
-    /// Replaces the current state and returns it.
+    /// Enters a new stage and returns the state as published (with its <see cref="GameState.Seq"/> and
+    /// <see cref="GameState.StageSeq"/>). <paramref name="unmask"/> are the bots this state reveals: they become public
+    /// in the same step as the state that announces them, never before it.
     /// </summary>
-    internal GameState SetState(GameState state)
+    internal GameState SetState(GameState state, IEnumerable<Guid>? unmask = null)
     {
         lock (this)
         {
-            _state = state;
-            return state;
+            if (unmask is not null) _unmasked.UnionWith(unmask);
+            return Publish(state, newStage: true);
         }
+    }
+
+    // Must be called with the lock held.
+    private GameState Publish(GameState state, bool newStage)
+    {
+        long stageSeq = newStage ? _state.StageSeq + 1 : _state.StageSeq;
+        if (newStage) _progress = null;
+        _state = state with { Seq = _state.Seq + 1, StageSeq = stageSeq };
+        return _state;
     }
 
     /// <summary>
@@ -331,19 +350,85 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
                 return false;
             }
 
-            _state = change(_state);
-            state = _state;
+            state = Publish(change(_state), newStage: false);
             return true;
         }
     }
 
     /// <summary>
-    /// Everyone in the room, sorted by alias so that seat order never gives a bot away.
+    /// Everyone in the room as clients may see them. In a game: sorted by alias, so seat order never gives a bot away.
+    /// In the lobby: anonymous seats (<see cref="PlayerSeat.ToLobbyInfo"/>) sorted by their random lobby key, so nothing
+    /// seen in the lobby can be matched to a player once the bots have joined.
     /// </summary>
     public IReadOnlyList<PlayerInfo> GetRoster()
     {
         lock (this)
-            return _players.OrderBy(p => p.Alias, StringComparer.Ordinal).Select(ToSeat).Select(s => s.ToInfo()).ToArray();
+        {
+            return _state.Stage == Stage.Lobby
+                ? _players.Select(ToSeat).OrderBy(s => s.LobbyKey).Select(s => s.ToLobbyInfo()).ToArray()
+                : _players.OrderBy(p => p.Alias, StringComparer.Ordinal).Select(ToSeat).Select(s => s.ToInfo()).ToArray();
+        }
+    }
+
+    /// <summary>One player's own full view (name, face, color), for that player only. Null for an unknown id.</summary>
+    public PlayerInfo? GetPlayerInfo(Guid playerId)
+    {
+        lock (this)
+            return _players.FirstOrDefault(p => p.Id == playerId) is { } player ? ToSeat(player).ToInfo() : null;
+    }
+
+    /// <summary>The player's seat in the lobby's anonymous roster, or null for an unknown id.</summary>
+    public Guid? GetLobbyKey(Guid playerId)
+    {
+        lock (this)
+            return _players.FirstOrDefault(p => p.Id == playerId)?.LobbyKey;
+    }
+
+    /// <summary>
+    /// What the room has published, read in one step: the state, the roster, the bots revealed so far and the current
+    /// stage's progress. A joining client gets exactly this, so all of it agrees.
+    /// </summary>
+    public RoomPublication Snapshot()
+    {
+        lock (this)
+        {
+            ProgressInfo? progress = _progress is { } p && p.StageSeq == _state.StageSeq ? p : null;
+            return new RoomPublication(_state, GetRoster(), _unmasked.ToArray(), progress);
+        }
+    }
+
+    /// <summary>The bots whose reveal has been published (by the state that announced it).</summary>
+    public IReadOnlyList<Guid> Unmasked
+    {
+        get
+        {
+            lock (this)
+                return _unmasked.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Records the progress of the stage <see cref="ProgressInfo.StageSeq"/>, unless the room has already moved on.
+    /// Returns false for a stale count.
+    /// </summary>
+    internal bool RecordProgress(ProgressInfo progress)
+    {
+        lock (this)
+        {
+            if (progress.StageSeq != _state.StageSeq) return false;
+            _progress = progress;
+            return true;
+        }
+    }
+
+    /// <summary>The current <see cref="GameState.StageSeq"/>.</summary>
+    internal long StageSeq
+    {
+        get
+        {
+            lock (this)
+                return _state.StageSeq;
+        }
     }
 
     /// <summary>
@@ -367,19 +452,46 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
 
     // Must be called with the lock held (the leader is the first human in join order).
     private PlayerSeat ToSeat(Player p) => new(p.Id, p.Alias, p.Color, p.CharacterId, p.IsBot, p.Alive, p.Connected,
-        p.Ready, !p.IsBot && _players.FirstOrDefault(x => !x.IsBot) == p);
+        p.Ready, !p.IsBot && _players.FirstOrDefault(x => !x.IsBot) == p, p.LobbyKey);
 
     /// <summary>
-    /// Marks the player as connected through the given hub connection (a newer connection replaces an older one).
+    /// Marks the player as connected through the given hub connection. A newer connection takes the seat over: the
+    /// older one, returned so the caller can let it go, may no longer act for the seat (see <see cref="IsCurrentConnection"/>).
     /// </summary>
-    public void SetConnected(Guid playerId, string connectionId)
+    /// <returns>The connection this one replaced, or null.</returns>
+    public string? SetConnected(Guid playerId, string connectionId)
     {
         lock (this)
         {
             Player? player = _players.FirstOrDefault(p => p.Id == playerId);
-            if (player is null) return;
+            if (player is null) return null;
+            string? previous = player.ConnectionId;
             player.ConnectionId = connectionId;
             player.Connected = true;
+            return previous == connectionId ? null : previous;
+        }
+    }
+
+    /// <summary>True while <paramref name="connectionId"/> is the connection that owns the player's seat.</summary>
+    public bool IsCurrentConnection(Guid playerId, string connectionId)
+    {
+        lock (this)
+            return _players.FirstOrDefault(p => p.Id == playerId)?.ConnectionId == connectionId;
+    }
+
+    /// <summary>A TV joined as the host. A room nobody ever hosts is removed (see <see cref="IsHostClaimed"/>).</summary>
+    public void ClaimHost()
+    {
+        lock (this)
+            _hostClaimed = true;
+    }
+
+    public bool IsHostClaimed
+    {
+        get
+        {
+            lock (this)
+                return _hostClaimed;
         }
     }
 
@@ -417,7 +529,8 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
 
     /// <summary>
     /// Frees the seat of a human who dropped out in the lobby and has not come back since
-    /// (<paramref name="disconnectCount"/> is the drop the timer was started for).
+    /// (<paramref name="disconnectCount"/> is the drop the timer was started for). With a count of 0 it frees a seat that
+    /// was taken over HTTP but never connected (an abandoned join).
     /// </summary>
     /// <returns>True if the player was removed.</returns>
     public bool TryRemoveDisconnected(Guid playerId, int disconnectCount)
@@ -492,7 +605,8 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
                 player.Alive = true;
                 player.Ready = false;
             }
-            _state = GameState.InLobby(GameIds.Night);
+            _unmasked.Clear();
+            Publish(GameState.InLobby(GameIds.Night), newStage: true);
         }
     }
 

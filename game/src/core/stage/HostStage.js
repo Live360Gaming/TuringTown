@@ -5,6 +5,7 @@ import {getSession, leaveToMenu} from '../session.js';
 import {attachCountdown} from '../countdown.js';
 import {createAvatar} from '../characters.js';
 import {listen} from './listen.js';
+import {beginVisit} from './visit.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
 import {addNameplate} from '../ui/Nameplate.js';
 import {drawPlate, plateBehind} from '../ui/Plate.js';
@@ -31,6 +32,8 @@ export class HostStage extends Scene {
             return;
         }
 
+        // This visit's token: a reply or timer from an earlier visit must not touch this one (see isCurrent).
+        this.visit = beginVisit(this);
         fitImageToScreen(this, 'background_tv');
         this.header = this.add.graphics();
         this.title = this.add.text(HOST_CENTER_X, 48, '', textStyle('title', {fontSize: '44px'})).setOrigin(0.5);
@@ -57,6 +60,11 @@ export class HostStage extends Scene {
 
     /** Create this screen's objects. */
     build() {}
+
+    /** Whether `visit` (this.visit when a call started) is still the screen on show. */
+    isCurrent(visit) {
+        return visit === this.visit && visit.live && this.sys.isActive();
+    }
 
     /** The header title. A long one shrinks to fit between the progress bar and the timer, then ends in "…". */
     setTitle(text) {

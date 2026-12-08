@@ -4,6 +4,7 @@ import {enterFullWindow, safeInsets} from '../scaling.js';
 import {createTextButton} from '../ui/Button.js';
 import {drawPanel} from '../ui/Panel.js';
 import {listen} from './listen.js';
+import {beginVisit} from './visit.js';
 import {getSession, leaveToMenu} from '../session.js';
 import {attachCountdown} from '../countdown.js';
 import {createAvatar} from '../characters.js';
@@ -60,8 +61,8 @@ export class PlayerStage extends Scene {
         this.scroller = new ScrollArea(this);
         // Scene objects are reused, so forget the last visit's layout until this one is laid out.
         this.metrics = null;
-        // Counts the visits, so a hub call that ends after the screen moved on can tell (see isCurrent).
-        this.visit = (this.visit ?? 0) + 1;
+        // This visit's token, so a hub call that ends after the screen moved on can tell (see isCurrent).
+        this.visit = beginVisit(this);
         this.secretPill = null;
         this.actions = [];
         this.actionsRow = false;
@@ -96,7 +97,7 @@ export class PlayerStage extends Scene {
 
     /** Whether `visit` (this.visit when a call started) is still the screen on show. */
     isCurrent(visit) {
-        return visit === this.visit && this.sys.isActive();
+        return visit === this.visit && visit.live && this.sys.isActive();
     }
 
     relayout() {
@@ -169,6 +170,8 @@ export class PlayerStage extends Scene {
             y += m.button.height + gap;
         }
         footer.extraH = extra;
+        // Where the pinned actions sit (nothing else may cover them; tools/UiAudit checks this).
+        this.actionsBox = {x: footer.x, y: footer.y + footer.h - actionsH, w: footer.w, h: actionsH};
         return {content, footer};
     }
 

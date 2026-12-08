@@ -48,6 +48,7 @@ export class TuringTownHostDiscussion extends HostStage {
 
         const table = createTable(this, {drift: true, ceiling: () => ceiling});
         table.showRecent(this.session.transcript);
+        this.listen(this.session, 'transcript', transcript => table.showRecent(transcript));
 
         // A soft pop on the TV for every new line.
         this.listen(this.session, 'chat', () => this.sound.play('message_sfx2'));

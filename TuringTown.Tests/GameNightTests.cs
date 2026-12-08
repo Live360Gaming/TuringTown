@@ -53,6 +53,7 @@ public class GameNightTests
         public Task NotifyPresenceChangedAsync() => Task.CompletedTask;
         public IReadOnlyList<ChatMessage> GetTranscript() => [];
         public IReadOnlyList<Guid> GetUnmasked() => [];
+        public YourTurn? YourTurn(Guid playerId, long stageSeq) => null;
         public void Dispose() => _cts.Dispose();
     }
 
@@ -113,7 +114,7 @@ public class GameNightTests
         public Task AtAsync(string gameId, Stage stage) => UntilAsync(() => Room.State.GameId == gameId && Room.State.Stage == stage, $"{gameId} {stage}");
 
         /// <summary>Ends the current game's Results (or the Scoreboard / Finale) the way the host's button does.</summary>
-        public void Continue() => Assert.Null(Night.Continue());
+        public void Continue() => Assert.Null(Night.Continue(Room.State.StageSeq));
 
         public async Task PlayThroughAsync(string first, string second)
         {
@@ -142,7 +143,8 @@ public class GameNightTests
         public Task Secret(Room room, Guid playerId, SecretInfo secret) => Task.CompletedTask;
         public Task ChatMessage(Room room, ChatMessage message) => Task.CompletedTask;
         public Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
-        public Task Progress(Room room, int done, int total) => Task.CompletedTask;
+        public Task Progress(Room room, ProgressInfo progress) => Task.CompletedTask;
+        public Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
         public Task GameError(Room room, string message) => Task.CompletedTask;
     }
 
@@ -192,7 +194,7 @@ public class GameNightTests
         Assert.Equal(4, h.Seats.Count);
 
         // Only the night's own stages and a game's Results can be continued.
-        Assert.NotNull(h.Night.Continue());
+        Assert.NotNull(h.Night.Continue(h.Room.State.StageSeq));
 
         await h.PlayThroughAsync("b", "a");
         Assert.Equal(["a"], h.Last<ScoreboardData>(Stage.Scoreboard).Next is { } next ? [next.GameId] : Array.Empty<string>());
@@ -225,6 +227,44 @@ public class GameNightTests
     {
         NightHarness h = new(3, new FixedPlanner(() => throw new InvalidOperationException("down")), NoPoints, NoPoints);
         await h.UntilAsync(() => h.States.Any(s => s.Stage == Stage.Planning && ((PlanningData)s.Data!).Order.Count == 2), "the fallback plan");
+    }
+
+    [Fact]
+    public async Task Continue_moves_the_night_on_once_per_screen_and_never_for_a_screen_that_is_over()
+    {
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints);
+        await h.AtAsync("a", Stage.Results);
+        long results = h.Room.State.StageSeq;
+
+        // The host and the leader press at the same moment (and a phone double-taps): the night moves on once.
+        string?[] answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => h.Night.Continue(results))));
+        // A press that lands once the night has already moved on is refused: that screen is over.
+        Assert.All(answers, a => Assert.True(a is null or "That part is already over.", a));
+        Assert.Contains(answers, a => a is null);
+        await h.AtAsync(GameIds.Night, Stage.Scoreboard);
+        long board = h.Room.State.StageSeq;
+
+        // A press from the Results screen that arrives late, on the Scoreboard, is refused: the Scoreboard stays.
+        Assert.NotNull(h.Night.Continue(results));
+        await Task.Delay(50);
+        Assert.Equal(Stage.Scoreboard, h.Room.State.Stage);
+        Assert.Equal(board, h.Room.State.StageSeq);
+
+        // Two presses on the Scoreboard: on to game b, which is not skipped.
+        Assert.Null(h.Night.Continue(board));
+        Assert.Null(h.Night.Continue(board));
+        await h.AtAsync("b", Stage.Results);
+        Assert.True(h.Engines.ContainsKey("b"));
+
+        // The same stage again, later in the night (game b's Results): a press for game a's Results is refused, and so
+        // is one from a phone that came back with the Scoreboard still on its screen.
+        Assert.NotNull(h.Night.Continue(results));
+        Assert.NotNull(h.Night.Continue(board));
+        await Task.Delay(50);
+        Assert.Equal(("b", Stage.Results), (h.Room.State.GameId, h.Room.State.Stage));
+
+        h.Continue();
+        await h.AtAsync(GameIds.Night, Stage.Finale);
     }
 
     [Fact]
@@ -292,7 +332,6 @@ public class GameNightTests
         shown.Continue();
         await shown.AtAsync(GameIds.Night, Stage.Scoreboard);
         Assert.Equal(new TeamTotals(1000, 0), shown.Last<ScoreboardData>(Stage.Scoreboard).Teams);
-        Assert.Equal(shown.Seats.Where(s => s.IsBot).Select(s => s.Id).Order(), shown.Night.GetUnmasked().Order());
     }
 
     [Fact]

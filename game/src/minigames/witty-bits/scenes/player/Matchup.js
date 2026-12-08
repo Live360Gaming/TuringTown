@@ -26,23 +26,34 @@ export class WittyBitsPlayerMatchup extends PlayerStage {
         const mine = myAnswers(this.session);
         this.statusText.setText(lastBit ? 'Vote for your favorite' : 'Tap the funnier answer');
         answers.filter(a => !a.missing).forEach(answer => this.cards.push(this.createCard(answer, lastBit && mine.has(answer.text))));
+        // Back after a reconnect or a refresh: show the vote already cast.
+        const voted = this.cards.find(card => card.answerId === this.session.yours()?.choice);
+        if (voted) this.markVote(voted);
     }
 
     createCard(answer, own) {
         const card = createChoiceCard(this, own ? `${answer.text} (yours)` : answer.text, () => this.vote(answer, card), {dim: own});
+        card.answerId = answer.id;
         return card;
     }
 
     async vote(answer, card) {
+        const visit = this.visit;
         try {
             await this.session.invoke('CastWittyVote', answer.id);
-            this.cards.forEach(c => c.setPicked(false));
-            card.setPicked(true);
-            this.statusText.setText('Vote in! You can change it until time is up.').setColor(COLORS.green);
+            if (!this.isCurrent(visit)) return;
+            this.markVote(card);
         } catch (err) {
+            if (!this.isCurrent(visit)) return;
             this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);
         }
         this.relayout();
+    }
+
+    markVote(card) {
+        this.cards.forEach(c => c.setPicked(false));
+        card.setPicked(true);
+        this.statusText.setText('Vote in! You can change it until time is up.').setColor(COLORS.green);
     }
 
     layout(m) {

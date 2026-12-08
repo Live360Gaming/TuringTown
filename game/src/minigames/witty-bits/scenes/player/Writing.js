@@ -39,6 +39,19 @@ export class WittyBitsPlayerWriting extends PlayerStage {
 
         this.buildForm();
         this.listen(this.session, 'progress', () => this.showWaiting());
+
+        // Back after a reconnect or a refresh: answers already sent (in the order of this player's prompts) are done.
+        const mine = this.session.yours()?.answers ?? [];
+        this.fields.forEach((field, i) => {
+            if (mine[i] == null) return;
+            this.sent.add(field.prompt.promptId);
+            myAnswers(this.session).add(tidy(mine[i]));
+            field.box.remove();
+        });
+        if (this.sent.size === this.fields.length) {
+            this.form.destroy();
+            this.showWaiting();
+        }
     }
 
     // A real HTML form, so phones bring up their keyboard and scroll to the field being typed in.
@@ -96,10 +109,13 @@ export class WittyBitsPlayerWriting extends PlayerStage {
 
         this.sending = true;
         this.setStatus('Sending...');
+        const visit = this.visit;
         try {
             for (const field of todo) {
                 const text = tidy(field.input.value);
                 await this.session.invoke('SubmitWittyAnswer', field.prompt.promptId, text);
+                // The screen moved on while this was sent: stop, and touch nothing.
+                if (!this.isCurrent(visit)) return;
                 this.sent.add(field.prompt.promptId);
                 myAnswers(this.session).add(text);
                 field.box.remove();
@@ -113,9 +129,9 @@ export class WittyBitsPlayerWriting extends PlayerStage {
                 this.setStatus('Sent! Now the other one.');
             }
         } catch (err) {
-            this.setStatus(hubErrorMessage(err));
+            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err));
         } finally {
-            this.sending = false;
+            if (this.isCurrent(visit)) this.sending = false;
         }
     }
 

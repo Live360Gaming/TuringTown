@@ -29,6 +29,20 @@ public sealed class GameOptions : IValidatableObject
     [Range(1, 3600)]
     public int LobbyDisconnectGraceSeconds { get; set; } = 15;
 
+    /// <summary>
+    /// How long a seat taken over HTTP (<c>POST /api/room/join</c>) waits for its phone to connect. A join that is never
+    /// followed up (the player went back, or the reply was lost) frees the seat after this, so it cannot hold up Start.
+    /// </summary>
+    [Range(1, 3600)]
+    public int JoinConnectGraceSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// How long a new room waits for its TV to connect as the host. A room nobody ever hosts (the TV quit before the
+    /// reply, or the request was abandoned) is removed after this.
+    /// </summary>
+    [Range(1, 86400)]
+    public int HostClaimGraceSeconds { get; set; } = 120;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (MaxPlayers < MinPlayers)

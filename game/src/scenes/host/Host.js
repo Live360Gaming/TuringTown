@@ -13,6 +13,8 @@ import {GameSession, getSession, leaveToMenu, setSession} from "../../core/sessi
 import {LOBBY_TRACK, loadStageMusic, playTrack} from "../../minigames/turing-town/music.js";
 import {getMusic} from "../../core/music.js";
 import {lineupLine} from "../../core/lineup.js";
+import {listen} from "../../core/stage/listen.js";
+import {beginVisit} from "../../core/stage/visit.js";
 
 // Overlay scenes launched on top of the lobby (see scenes/host/overlays).
 const OVERLAYS = ['HostSettings', 'QuitConfirm'];
@@ -53,7 +55,9 @@ export class Host extends Scene {
         // Input may have been left off if the scene stopped while an overlay was open.
         this.setInputEnabled(true);
 
-        this.closed = false;
+        // This visit's token: a reply that arrives after the host left (or after a later visit began) touches nothing.
+        this.visit = beginVisit(this);
+        const visit = this.visit;
         this.savingGames = false;
         this.startPulse = null;
         this.starting = false;
@@ -95,18 +99,19 @@ export class Host extends Scene {
         this.network = new NetworkManager({baseUrl: window.location.origin});
 
         try {
-            await this.openRoom();
+            await this.openRoom(visit);
         } catch (err) {
-            if (!this.closed) this.statusText.setText(err.message);
+            if (visit.live) this.statusText.setText(err.message);
         }
     }
 
     /** Creates the room (or reuses the one from before the game) and connects to it. */
-    async openRoom() {
+    async openRoom(visit) {
         let session = getSession(this);
         if (session?.role !== 'host') {
             const room = await this.network.post('/api/room/create');
-            if (this.closed) return;
+            // Left before the room was made: nobody claims it, and the server drops it after a while.
+            if (!visit.live) return;
 
             session = new GameSession(this.game, {role: 'host', roomCode: room.roomCode, hostToken: room.hostToken, lobbyKey: 'Host'});
             setSession(this.game, session);
@@ -123,17 +128,23 @@ export class Host extends Scene {
         this.codeText.setText(this.roomCode);
 
         // The player count and settings, pushed by the server whenever they change (limits depend on who has joined).
-        session.on('room', this.applyState, this);
-
-        // Who has joined, shown as their avatars and aliases.
-        session.on('roster', this.onRoster, this);
-        session.on('gameError', this.showGameError, this);
+        // All three stop when this visit ends.
+        listen(this, session, 'room', this.applyState);
+        // Who has joined, shown as anonymous seats (the lobby does not say who is who).
+        listen(this, session, 'roster', this.onRoster);
+        listen(this, session, 'gameError', this.showGameError);
 
         // Real-time connection: lets the host start the game and moves every screen along with it.
-        if (!session.connection) {
-            await session.connect();
-            if (this.closed) return;
+        if (!session.firstJoin) {
+            try {
+                await session.connect();
+            } catch {
+                // Closed, or the room is gone: the session has already gone back to the menu.
+                return;
+            }
+            if (session.closed) return;
             session.attachDirector();
+            if (!visit.live) return;
         }
         this.readyIds = new Set(session.roster.filter(p => p.ready).map(p => p.id));
         this.drawRoster(session.roster);
@@ -153,10 +164,6 @@ export class Host extends Scene {
         // Without a session (the room never opened) nothing else will stop the lobby music. With one, it carries on
         // into the game and the session stops it when the room is left.
         if (!getSession(this)) getMusic(this.game).stop(400);
-        this.session?.off('roster', this.onRoster, this);
-        this.session?.off('room', this.applyState, this);
-        this.session?.off('gameError', this.showGameError, this);
-        this.closed = true;
         // The session stays open: it carries the room through the game. Quit closes it (see quit()).
     }
 
@@ -398,19 +405,26 @@ export class Host extends Scene {
     async saveGames(change) {
         if (this.savingGames) return;
         this.savingGames = true;
+        const visit = this.visit;
         try {
             await this.updateSettings(change);
-            this.statusText.setText('');
+            if (visit.live) this.statusText.setText('');
         } catch (err) {
-            if (!this.closed) this.statusText.setText(err.message);
+            if (visit.live) this.statusText.setText(err.message);
         } finally {
-            this.savingGames = false;
+            if (visit.live) this.savingGames = false;
         }
     }
 
-    /** Sends a settings change (host only). The server's answer is applied; its refusal is thrown as an Error. */
+    /**
+     * Sends a settings change (host only). The server's answer is applied, unless a newer change was sent meanwhile or
+     * the lobby was left (the newest answer wins). Its refusal is thrown as an Error.
+     */
     async updateSettings(change) {
-        this.applyState(await this.network.put(`/api/room/${encodeURIComponent(this.roomCode)}/settings`, change));
+        const visit = this.visit;
+        const request = this.settingsRequest = (this.settingsRequest ?? 0) + 1;
+        const state = await this.network.put(`/api/room/${encodeURIComponent(this.roomCode)}/settings`, change);
+        if (visit.live && request === this.settingsRequest) this.applyState(state);
     }
 
     /** Stores the latest server state and tells any open overlay (e.g. HostSettings) about it. */
@@ -425,16 +439,17 @@ export class Host extends Scene {
     }
 
     async startGame() {
-        if (!this.session?.connection || this.starting) return;
+        if (!this.session?.joined || this.starting) return;
+        const visit = this.visit;
         this.starting = true;
         this.statusText.setText('');
         try {
             // The server moves everyone to the tutorial; the director then switches screens (see core/director.js).
             await this.session.invoke('StartGame');
         } catch (err) {
-            this.statusText.setText(hubErrorMessage(err));
+            if (visit.live) this.statusText.setText(hubErrorMessage(err));
         } finally {
-            this.starting = false;
+            if (visit.live) this.starting = false;
         }
     }
 }

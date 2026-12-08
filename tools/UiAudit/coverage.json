@@ -1,0 +1,49 @@
+{
+  "comment": "What one audit night must capture. Every row needs a capture for each of its clients at every viewport of that client (tv: tvViewports; phone: the leader's phone at phoneViewports; the other phones are shot at one size as extras). keyboard: p2 with the on-screen keyboard up, at keyboardViewports. A row with rounds needs each of those rounds. The run fails on any missing capture.",
+  "tvViewports": ["tv-1920x1080", "laptop-1366x768", "mac-1440x900", "4x3-1024x768", "ultrawide-2560x1080"],
+  "phoneViewports": ["small-320x568", "galaxy-360x740", "iphoneSE-375x667", "iphone14-390x844", "pixel7-412x915", "landscape-844x390", "ipad-768x1024", "ipad-land-1180x820", "laptop-1440x900"],
+  "keyboardViewports": ["kb-portrait-390x470", "kb-landscape-844x190", "turned-844x390", "turned-back-390x844"],
+  "rows": [
+    {"game": "app", "stage": "menu", "clients": ["tv", "phone"]},
+    {"game": "app", "stage": "join-form", "clients": ["phone"]},
+    {"game": "app", "stage": "host-lobby-empty", "clients": ["tv"]},
+    {"game": "app", "stage": "lobby-not-ready", "clients": ["tv", "phone"]},
+    {"game": "app", "stage": "lobby-two-ready", "clients": ["tv", "phone"]},
+    {"game": "app", "stage": "lobby-custom-order", "clients": ["tv", "phone"]},
+    {"game": "app", "stage": "lobby-single-game", "clients": ["tv", "phone"]},
+    {"game": "app", "stage": "lobby-all-ready", "clients": ["tv", "phone"]},
+    {"game": "app", "stage": "back-in-lobby", "clients": ["tv", "phone"]},
+
+    {"game": "game-night", "stage": "Planning", "clients": ["tv", "phone"]},
+    {"game": "game-night", "stage": "Scoreboard", "clients": ["tv", "phone"]},
+    {"game": "game-night", "stage": "Finale", "clients": ["tv", "phone"]},
+
+    {"game": "turing-town", "stage": "Tutorial", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Transition", "beat": "survey", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Onboarding", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Transition", "beat": "rapid", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "RapidFire", "clients": ["tv", "phone"], "keyboard": true},
+    {"game": "turing-town", "stage": "Voting", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Reveal", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Transition", "beat": "topic", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "HotTopic", "clients": ["tv", "phone"], "keyboard": true},
+    {"game": "turing-town", "stage": "Transition", "beat": "hotseat", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Transition", "beat": "answer", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Discussion", "rounds": [2, 3], "clients": ["tv", "phone"], "keyboard": true},
+    {"game": "turing-town", "stage": "Transition", "beat": "verdict", "clients": ["tv", "phone"]},
+    {"game": "turing-town", "stage": "Results", "clients": ["tv", "phone"]},
+
+    {"game": "witty-bits", "stage": "Tutorial", "clients": ["tv", "phone"]},
+    {"game": "witty-bits", "stage": "Writing", "rounds": [1, 2], "clients": ["tv", "phone"], "keyboard": true},
+    {"game": "witty-bits", "stage": "Matchup", "clients": ["tv", "phone"]},
+    {"game": "witty-bits", "stage": "MatchupResult", "clients": ["tv", "phone"]},
+    {"game": "witty-bits", "stage": "Results", "clients": ["tv", "phone"]},
+
+    {"game": "shout-out", "stage": "Tutorial", "clients": ["tv", "phone"]},
+    {"game": "shout-out", "stage": "Categories", "clients": ["tv", "phone"]},
+    {"game": "shout-out", "stage": "Question", "rounds": [1, 2, 3], "clients": ["tv", "phone"]},
+    {"game": "shout-out", "stage": "Buzzed", "rounds": [1, 2, 3], "clients": ["tv", "phone"]},
+    {"game": "shout-out", "stage": "AnswerReveal", "clients": ["tv", "phone"]},
+    {"game": "shout-out", "stage": "Results", "clients": ["tv", "phone"]}
+  ]
+}

@@ -27,18 +27,30 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
         return room;
     }
 
-    private JoinResult BuildJoinResult(Room room, PlayerInfo? you)
+    /// <summary>
+    /// What a joining client starts from. The state, roster, unmasked bots and progress come from one
+    /// <see cref="Room.Snapshot"/>, so they always agree. A player also gets their own seat (<paramref name="playerId"/>):
+    /// their full info, their lobby key, a secret role if they have one, and what they already did in this stage.
+    /// </summary>
+    private JoinResult BuildJoinResult(Room room, Guid? playerId)
     {
         games.TryGetNight(room, out GameNight? night);
         IReadOnlyList<ChatMessage> transcript = night?.GetTranscript() ?? [];
-        IReadOnlyList<Guid> unmasked = night?.GetUnmasked() ?? [];
+        RoomPublication published = room.Snapshot();
+        games.TryGetEngine(room, out IGameEngine? engine);
 
+        PlayerInfo? you = playerId is { } id ? room.GetPlayerInfo(id) : null;
         // Only the player it concerns gets a secret (the Imposter), and only while that game runs.
-        SecretInfo? secret = you is not null && games.TryGetEngine(room, out IGameEngine? engine) && engine is TuringTownEngine turingTown
-            ? turingTown.SecretFor(you.Value.Id)
-            : null;
-        return new JoinResult(room.State, room.GetRoster(), you, transcript, time.GetUtcNow().ToUnixTimeMilliseconds(), unmasked,
-            room.GetSnapshot(), secret);
+        SecretInfo? secret = playerId is { } pid && engine is TuringTownEngine turingTown ? turingTown.SecretFor(pid) : null;
+        YourTurn? yours = playerId is { } me && engine is not null ? engine.YourTurn(me, published.State.StageSeq) : null;
+
+        return new JoinResult(published.State, published.Roster, you, transcript, time.GetUtcNow().ToUnixTimeMilliseconds(),
+            published.Unmasked, room.GetSnapshot(), secret)
+        {
+            YouKey = playerId is { } key ? room.GetLobbyKey(key) : null,
+            Progress = published.Progress,
+            Yours = yours
+        };
     }
 
     public async Task<JoinResult> JoinAsHost(string roomCode, string hostToken)
@@ -49,6 +61,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
 
         Context.Items[RoleKey] = "host";
         Context.Items[RoomKey] = room;
+        room.ClaimHost();
         await Groups.AddToGroupAsync(Context.ConnectionId, room.Code.ToString());
         return BuildJoinResult(room, null);
     }
@@ -64,12 +77,17 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
         Context.Items[PlayerKey] = player.Id;
         await Groups.AddToGroupAsync(Context.ConnectionId, room.Code.ToString());
 
-        room.SetConnected(player.Id, Context.ConnectionId);
+        // The newest connection owns the seat. An older one (another tab, or a phone that came back on a new
+        // connection before the old one timed out) leaves the room's group, is told so, and can no longer act for it.
+        if (room.SetConnected(player.Id, Context.ConnectionId) is { } previous)
+        {
+            await Groups.RemoveFromGroupAsync(previous, room.Code.ToString());
+            await broadcaster.SeatTaken(room, previous);
+        }
+
         await broadcaster.RosterChanged(room);
         await NotifyPresence(room);
-
-        PlayerInfo you = room.GetRoster().First(p => p.Id == player.Id);
-        return BuildJoinResult(room, you);
+        return BuildJoinResult(room, player.Id);
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
@@ -197,14 +215,16 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
     /// The host, or the leader (the first player), moves the night on: past a game's results, past the scoreboard to
     /// the next game, or from the finale back to the lobby.
     /// </summary>
-    public Task ContinueNight()
+    /// <remarks>
+    /// <paramref name="stageSeq"/> is the <see cref="GameState.StageSeq"/> of the screen the button was pressed on.
+    /// There is no form without it: a stale or duplicate press must never move the night past a stage. Clients built
+    /// before this cannot be in a running room (rooms live in memory, so a deploy ends them).
+    /// </remarks>
+    public Task ContinueNight(long stageSeq)
     {
-        Throw(RequireNight(RequireHostOrLeader()).Continue());
+        Throw(RequireNight(RequireHostOrLeader()).Continue(stageSeq));
         return Task.CompletedTask;
     }
-
-    /// <summary>The older name of <see cref="ContinueNight"/>, kept for clients that still send it.</summary>
-    public Task ReturnToLobby() => ContinueNight();
 
     // ---------------------------------------------------------------- players
 
@@ -292,19 +312,22 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
         Throw(await RequireEngine<WittyBitsEngine>(room).CastVoteAsync(playerId, answerId));
     }
 
-    /// <summary>While waiting in the lobby, switch to a character nobody else has chosen.</summary>
-    public async Task ChangeCharacter(string characterId)
+    /// <summary>
+    /// While waiting in the lobby, switch to any character (faces may repeat). Returns your own updated info: the
+    /// lobby roster is anonymous, so it does not carry your face.
+    /// </summary>
+    public async Task<PlayerInfo?> ChangeCharacter(string characterId)
     {
         (Room room, Guid playerId) = RequirePlayer();
         string? error = room.TryChangeCharacter(playerId, characterId) switch
         {
             CharacterChangeError.None => null,
             CharacterChangeError.NotInLobby => "Characters can only be changed in the lobby.",
-            CharacterChangeError.Taken => "Someone else already picked that character.",
             _ => "Unknown character."
         };
         Throw(error);
         await broadcaster.RosterChanged(room);
+        return room.GetPlayerInfo(playerId);
     }
 
     /// <summary>While waiting in the lobby, mark yourself ready (or not).</summary>
@@ -329,6 +352,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
             && Context.Items.TryGetValue(RoomKey, out object? r) && r is Room room
             && Context.Items.TryGetValue(PlayerKey, out object? p) && p is Guid playerId)
         {
+            if (!room.IsCurrentConnection(playerId, Context.ConnectionId)) throw new HubException(SeatTakenMessage);
             return room.IsLeader(playerId) ? room : throw new HubException("Only the host or the first player can do that.");
         }
         return RequireHost();
@@ -348,8 +372,14 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
             || !Context.Items.TryGetValue(RoomKey, out object? r) || r is not Room room
             || !Context.Items.TryGetValue(PlayerKey, out object? p) || p is not Guid playerId)
             throw new HubException("Join the room first.");
+        // Only the connection that owns the seat may act for it (see JoinAsPlayer).
+        if (!room.IsCurrentConnection(playerId, Context.ConnectionId))
+            throw new HubException(SeatTakenMessage);
         return (room, playerId);
     }
+
+    /// <summary>The error for a connection whose seat another connection has taken over.</summary>
+    public const string SeatTakenMessage = "This seat is open on another screen.";
 
     private GameNight RequireNight(Room room) =>
         games.TryGetNight(room, out GameNight? night) && night is not null
