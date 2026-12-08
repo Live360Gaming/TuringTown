@@ -4,7 +4,7 @@ export const TUTORIAL_STEPS = [
     {
         id: 'welcome',
         type: 'animation',
-        animation: 'pulse',
+        animation: 'welcome',
         title: 'Welcome to Shout Out',
         caption: 'Buzz-in trivia. Know it? Hit the buzzer before anyone else. The AI is playing too, and it is not as clever as it thinks.',
         durationMs: 6500,

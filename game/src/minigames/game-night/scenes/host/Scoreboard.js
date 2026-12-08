@@ -1,5 +1,6 @@
-import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from '../../../../constants.js';
+import {HOST_HEIGHT, HOST_WIDTH} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
+import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
 import {addContinueButton} from '../../continue.js';
 import {drawStandings, drawTeamTotals} from '../../standings.js';
@@ -15,18 +16,22 @@ export class GameNightHostScoreboard extends HostStage {
         this.setTitle('Scoreboard');
         this.setInstruction(next ? `Up next: ${next.title}` : 'Up next: the finale');
 
-        drawStandings(this, standings, {x: 60, y: 150, width: 560, max: 8});
+        const top = this.headerBottom + 20;
+        drawStandings(this, standings, {x: 60, y: top, width: 560, max: 8});
 
+        // The right column: one plate holding the team totals (or why they are hidden), level with the standings.
         const rightX = HOST_WIDTH - 340;
+        const panelW = 560, panelH = 250;
+        drawPlate(this.add.graphics(), rightX - panelW / 2, top, panelW, panelH);
         if (teams) {
-            this.add.text(rightX, 170, 'Humans vs AI', textStyle('instruction')).setOrigin(0.5);
-            drawTeamTotals(this, teams, {cx: rightX, y: 200, width: 520});
+            this.add.text(rightX, top + 40, 'Humans vs AI', textStyle('instruction')).setOrigin(0.5);
+            drawTeamTotals(this, teams, {cx: rightX, y: top + 84, width: 520});
         } else {
             // A team total could point at the one player whose points it matches, so it stays hidden while a bot hides.
-            this.add.text(rightX, 260, 'The team totals stay secret\nwhile an AI is still hiding.', textStyle('bodyOnArt', {fontSize: '26px', align: 'center'})).setOrigin(0.5);
-            this.add.text(rightX, 340, 'Who is human? Keep guessing.', textStyle('body', {fontSize: '22px', color: COLORS.gold})).setOrigin(0.5);
+            this.add.text(rightX, top + 100, 'The team totals stay secret\nwhile an AI is still hiding.', textStyle('bodyOnArt', {fontSize: '28px', align: 'center'})).setOrigin(0.5);
+            this.add.text(rightX, top + 190, 'Who is human? Keep guessing.', textStyle('name', {fontSize: '24px', color: COLORS.gold})).setOrigin(0.5);
         }
 
-        addContinueButton(this, HOST_CENTER_X + 300, HOST_HEIGHT - 80, next ? `Play ${next.title}` : 'Continue', {width: 360});
+        addContinueButton(this, rightX, HOST_HEIGHT - 90, next ? `Play ${next.title}` : 'Continue', {width: 400});
     }
 }

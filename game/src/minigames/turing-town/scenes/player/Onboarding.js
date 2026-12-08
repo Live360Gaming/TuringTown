@@ -165,8 +165,9 @@ export class TuringTownPlayerOnboarding extends PlayerStage {
 
     showWaiting() {
         if (!this.submitted) return;
+        // Only humans fill in the form, so the total would tell how many bots there are: show the count only.
         const {done, total} = this.session.progress;
-        this.setStatus(`Answers sent!\nWaiting for everyone${total > 0 ? ` (${done}/${total})` : ''}`);
+        this.setStatus(`Answers sent!\nWaiting for everyone${total > 0 ? ` (${done} done)` : ''}`);
     }
 
     /** A message under the form, or in the middle once it is done. Its height can change, so lay out again. */
@@ -192,11 +193,11 @@ export class TuringTownPlayerOnboarding extends PlayerStage {
         this.statusText.setPosition(content.cx, content.y + content.h - this.statusText.height / 2);
         const formTop = content.y + this.title.height + gap;
         const formH = Math.max(120, content.y + content.h - statusH - formTop);
-        this.form.setOrigin(0.5, 0).setPosition(content.cx, formTop);
+        // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.
+        this.form.setOrigin(0, 0).setPosition(content.x, formTop);
         this.form.node.style.width = `${content.w}px`;
         this.form.node.style.height = `${formH}px`;
         this.form.node.style.maxHeight = `${formH}px`;
-        // Phaser caches the element's size for centring, so re-measure after changing it.
         this.form.updateSize();
     }
 }

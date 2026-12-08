@@ -28,9 +28,9 @@ export class TuringTownHostTutorial extends HostStage {
         });
         this.tutorial.start(0);
 
-        createTextButton(this, HOST_WIDTH - 130, HOST_HEIGHT - 50, 'Skip intro', () => this.tutorial.finish(), {width: 200, height: 56, fontSize: '24px'});
-        this.add.text(32, HOST_HEIGHT - 50, 'The first player can skip from their phone', textStyle('meta', {fontSize: '18px', color: COLORS.textDim}))
-            .setOrigin(0, 0.5);
+        createTextButton(this, HOST_WIDTH - 112, HOST_HEIGHT - 40, 'Skip intro', () => this.tutorial.finish(), {width: 180, height: 50, fontSize: '22px'});
+        this.platedText(0, HOST_HEIGHT - 40, 'The first player can skip from their phone', textStyle('meta', {fontSize: '18px', color: COLORS.textMuted}),
+            {padX: 14, padY: 8}).setOrigin(0, 0.5).setX(44);
         this.events.once('shutdown', () => this.tutorial.destroy());
     }
 

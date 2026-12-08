@@ -7,9 +7,15 @@ import {createAvatar} from '../characters.js';
 import {listen} from './listen.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
 import {addNameplate} from '../ui/Nameplate.js';
+import {drawPlate, plateBehind} from '../ui/Plate.js';
 import {getNarration} from '../narration/index.js';
 import {speechOccurrence} from '../narration/scopes.js';
 import {narrationEntry} from '../../narration/registry.js';
+
+// The header plate spans the TV between these x positions; the timer needs about this much room on the right.
+const HEADER_LEFT = 40;
+const HEADER_RIGHT = HOST_WIDTH - 40;
+const TIMER_ROOM = 130;
 
 /**
  * Base for a screen on the TV during a game: the fixed 16:9 canvas, background, a title, the stage countdown,
@@ -28,12 +34,17 @@ export class HostStage extends Scene {
         fitImageToScreen(this, 'background_tv');
         this.header = this.add.graphics();
         this.title = this.add.text(HOST_CENTER_X, 48, '', textStyle('title', {fontSize: '44px'})).setOrigin(0.5);
-        this.timerText = this.add.text(HOST_WIDTH - 40, 48, '', textStyle('timer', {fontSize: '40px'})).setOrigin(1, 0.5);
+        // Inside the plate's right edge, with room to breathe.
+        this.timerText = this.add.text(HEADER_RIGHT - 26, 48, '', textStyle('timer', {fontSize: '40px'})).setOrigin(1, 0.5);
         // Optional extras inside the header plate; they stay hidden unless a scene uses them.
-        this.instructionText = this.add.text(HOST_CENTER_X, 100, '', textStyle('instruction')).setOrigin(0.5);
+        this.instructionText = this.add.text(HOST_CENTER_X, 100, '', textStyle('instruction', {
+            align: 'center', wordWrap: {width: HEADER_RIGHT - HEADER_LEFT - 80, useAdvancedWrap: true},
+        })).setOrigin(0.5, 0);
         this.headerProgressText = this.add.text(72, 34, '', textStyle('meta')).setOrigin(0, 0.5).setVisible(false);
         this.headerProgressBar = this.add.graphics();
         this.headerProgress = null;
+        // The top of the narration caption while one is up (screens keep their content above it).
+        this.narrationTop = HOST_HEIGHT;
         this.drawHeader();
 
         attachCountdown(this, this.session, this.timerText);
@@ -47,8 +58,33 @@ export class HostStage extends Scene {
     /** Create this screen's objects. */
     build() {}
 
+    /** The header title. A long one shrinks to fit between the progress bar and the timer, then ends in "…". */
     setTitle(text) {
-        this.title.setText(text);
+        this.title.setData('full', text);
+        this.fitTitle();
+    }
+
+    fitTitle() {
+        const full = this.title.getData('full') ?? this.title.text;
+        // Keep clear of the progress bar on the left and the timer on the right (the title is centred).
+        const left = this.headerProgress ? 300 : HEADER_LEFT + 30;
+        const right = this.timerText.visible ? HEADER_RIGHT - 26 - TIMER_ROOM : HEADER_RIGHT - 30;
+        const maxWidth = 2 * Math.min(HOST_CENTER_X - left, right - HOST_CENTER_X);
+        this.title.setText(full);
+        for (let size = 44; size >= 26; size -= 2) {
+            this.title.setFontSize(size);
+            if (this.title.width <= maxWidth) return;
+        }
+        let cut = full;
+        while (this.title.width > maxWidth && cut.length > 1) {
+            cut = cut.slice(0, -1);
+            this.title.setText(`${cut.trimEnd()}…`);
+        }
+    }
+
+    /** The bottom of the header plate: content goes below this. */
+    get headerBottom() {
+        return 10 + this.headerHeight;
     }
 
     /** A line under the title telling the room what to do, e.g. "Answer the questions on your phone". */
@@ -58,22 +94,26 @@ export class HostStage extends Scene {
     }
 
     /** "3 of 5 done" with a bar, in the header. Pass total 0 to hide it. */
-    setProgress(done, total) {
-        this.headerProgress = total > 0 ? {done, total} : null;
-        this.headerProgressText.setVisible(this.headerProgress !== null).setText(this.headerProgress ? `${done} / ${total}` : '');
+    setProgress(done, total, {countOnly = false} = {}) {
+        this.headerProgress = total > 0 ? {done, total, countOnly} : null;
+        const label = !this.headerProgress ? '' : countOnly ? `${done} done` : `${done} / ${total}`;
+        this.headerProgressText.setVisible(this.headerProgress !== null).setText(label);
         this.drawHeader();
+        this.fitTitle();
     }
 
     /** The dark plate behind the title, timer and instruction. It stays in the ceiling band, above the sign. */
     drawHeader() {
-        const height = this.instructionText.text ? 120 : 76;
+        // A two-line instruction makes the plate taller.
+        const height = this.instructionText.text ? 84 + this.instructionText.height : 76;
+        this.headerHeight = height;
         this.header.clear()
-            .fillStyle(HEX.bgDeep, 0.82).fillRoundedRect(40, 10, HOST_WIDTH - 80, height, 20)
-            .lineStyle(2, HEX.cyan, 0.7).strokeRoundedRect(40, 10, HOST_WIDTH - 80, height, 20);
-        this.instructionText.setVisible(this.instructionText.text !== '');
+            .fillStyle(HEX.bgDeep, 0.86).fillRoundedRect(HEADER_LEFT, 10, HEADER_RIGHT - HEADER_LEFT, height, 20)
+            .lineStyle(2, HEX.cyan, 0.7).strokeRoundedRect(HEADER_LEFT, 10, HEADER_RIGHT - HEADER_LEFT, height, 20);
+        this.instructionText.setY(80).setVisible(this.instructionText.text !== '');
 
         this.headerProgressBar.clear();
-        if (this.headerProgress) {
+        if (this.headerProgress && !this.headerProgress.countOnly) {
             const {done, total} = this.headerProgress;
             this.headerProgressBar
                 .fillStyle(HEX.surfaceRaised, 1).fillRoundedRect(72, 54, 200, 10, 5)
@@ -95,26 +135,64 @@ export class HostStage extends Scene {
      */
     speak(key, hostLine) {
         const entry = narrationEntry(key);
-        const height = hostLine ? 118 : 86;
-        const top = HOST_HEIGHT - height - 18;
-        const plate = this.add.graphics().setDepth(20)
-            .fillStyle(HEX.bgDeep, 0.92).fillRoundedRect(70, top, HOST_WIDTH - 140, height, 18)
-            .lineStyle(2, HEX.cyan, 0.7).strokeRoundedRect(70, top, HOST_WIDTH - 140, height, 18);
-        const caption = this.add.text(HOST_CENTER_X, top + 40, entry.transcript, textStyle('instruction', {
-            fontSize: '24px', align: 'center', wordWrap: {width: HOST_WIDTH - 200},
-        })).setOrigin(0.5).setDepth(21);
-        const items = [plate, caption];
-        if (hostLine) {
-            items.push(this.add.text(HOST_CENTER_X, top + height - 24, hostLine, textStyle('instruction', {fontSize: '22px', color: COLORS.gold}))
-                .setFontStyle('italic').setOrigin(0.5).setDepth(21));
-        }
+        // The words first, so the plate can be as tall as they need.
+        const caption = this.add.text(HOST_CENTER_X, 0, entry.transcript, textStyle('instruction', {
+            fontSize: '24px', align: 'center', wordWrap: {width: HOST_WIDTH - 200, useAdvancedWrap: true},
+        })).setOrigin(0.5, 0).setDepth(21);
+        const host = hostLine ? this.add.text(HOST_CENTER_X, 0, hostLine, textStyle('instruction', {
+            fontSize: '22px', color: COLORS.gold, align: 'center', wordWrap: {width: HOST_WIDTH - 200, useAdvancedWrap: true},
+        })).setFontStyle('italic').setOrigin(0.5, 0).setDepth(21) : null;
+        const height = 28 + caption.height + (host ? 8 + host.height : 0);
+        const top = HOST_HEIGHT - height - 14;
+        caption.setY(top + 14);
+        host?.setY(caption.y + caption.height + 8);
+        const plate = drawPlate(this.add.graphics().setDepth(20), 70, top, HOST_WIDTH - 140, height, {alpha: 0.94, edgeAlpha: 0.7, radius: 18});
+        const items = [plate, caption, host].filter(Boolean);
+        this.narrationTop = top;
 
-        const hide = () => items.forEach(item => item.active && item.destroy());
+        const hide = () => {
+            items.forEach(item => item.active && item.destroy());
+            this.narrationTop = HOST_HEIGHT;
+        };
         getNarration(this.game).play(key, {occurrence: speechOccurrence(key, this.session.state.round)}).then(result => {
             if (!plate.active) return;
             if (result === 'missing' || result === 'blocked') this.time.delayedCall(entry.durationMs, hide);
             else hide();
         });
+    }
+
+    /**
+     * A text on its own dark plate, so it reads over the busy art. The plate follows the text: it is redrawn when the
+     * text, its position or its visibility changes. `look` overrides the plate (see core/ui/Plate.js).
+     */
+    platedText(x, y, text, style, {padX = 18, padY = 8, look = {}} = {}) {
+        const plate = this.add.graphics();
+        const label = this.add.text(x, y, text, style).setOrigin(0.5);
+        const refresh = () => plateBehind(plate, label, {padX, padY, ...look});
+        for (const name of ['setText', 'setPosition', 'setVisible', 'setFontSize', 'setOrigin', 'setY', 'setX']) {
+            const original = label[name].bind(label);
+            label[name] = (...args) => {
+                original(...args);
+                if (label.scene) refresh();
+                return label;
+            };
+        }
+        const setDepth = label.setDepth.bind(label);
+        label.setDepth = d => {
+            setDepth(d);
+            plate.setDepth(d);
+            return label;
+        };
+        const setAlpha = label.setAlpha.bind(label);
+        label.setAlpha = a => {
+            setAlpha(a);
+            plate.setAlpha(a);
+            return label;
+        };
+        label.once('destroy', () => plate.destroy());
+        label.plate = plate;
+        refresh();
+        return label;
     }
 
     /** Subscribe to an emitter for as long as this scene is running. */

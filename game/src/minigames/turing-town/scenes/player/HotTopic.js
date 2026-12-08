@@ -61,7 +61,7 @@ export class TuringTownPlayerHotTopic extends PlayerStage {
         this.inputEl.style.height = `${rowH}px`;
         this.inputEl.style.fontSize = `${Math.max(16, m.type.body)}px`;
         this.answerInput.updateSize();
-        this.answerInput.setPosition(footer.x + inputW / 2, rowY);
+        this.answerInput.setOrigin(0, 0).setPosition(footer.x, rowY - rowH / 2);
         this.sendBtn.resize(sendW, rowH, m.type.button).setPosition(footer.x + footer.w - sendW / 2, rowY);
     }
 }

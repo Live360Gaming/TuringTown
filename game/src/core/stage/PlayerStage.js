@@ -50,7 +50,9 @@ export class PlayerStage extends Scene {
             .setOrigin(0, 0.5).setResolution(window.devicePixelRatio);
         this.timerText = this.add.text(0, 0, '', textStyle('timer', {stroke: undefined, strokeThickness: 0}))
             .setOrigin(1, 0.5).setResolution(window.devicePixelRatio);
-        this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => leaveToMenu(this), {width: 84, height: 44, fontSize: '18px', variant: 'ghost'});
+        // Above everything else: masked scroll content still takes input, and must never take a tap meant for Quit.
+        this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => leaveToMenu(this), {width: 84, height: 44, fontSize: '18px', variant: 'ghost'})
+            .setDepth(10);
 
         if (this.escapeLeaves) this.input.keyboard.on('keydown-ESC', () => leaveToMenu(this));
         attachCountdown(this, this.session, this.timerText);
@@ -58,6 +60,8 @@ export class PlayerStage extends Scene {
         this.scroller = new ScrollArea(this);
         // Scene objects are reused, so forget the last visit's layout until this one is laid out.
         this.metrics = null;
+        // Counts the visits, so a hub call that ends after the screen moved on can tell (see isCurrent).
+        this.visit = (this.visit ?? 0) + 1;
         this.secretPill = null;
         this.actions = [];
         this.actionsRow = false;
@@ -90,6 +94,11 @@ export class PlayerStage extends Scene {
         this.actionsRow = row;
     }
 
+    /** Whether `visit` (this.visit when a call started) is still the screen on show. */
+    isCurrent(visit) {
+        return visit === this.visit && this.sys.isActive();
+    }
+
     relayout() {
         // A late viewport event can arrive after the scene has gone.
         if (this.sys.settings.status >= Phaser.Scenes.SHUTDOWN) return;
@@ -98,9 +107,6 @@ export class PlayerStage extends Scene {
         const view = visibleArea(height);
         const m = measure({width, height: view.keyboard > 0 ? view.height : height, top: view.keyboard > 0 ? view.top : 0, safe: safeInsets()});
         m.keyboard = view.keyboard;
-        // Older names, still used by a few helpers.
-        m.s = m.u;
-        m.fs = (px, min = 14) => Math.max(min, Math.round(px * m.u));
         this.metrics = m;
 
         this.background.setPosition(width / 2, height / 2)

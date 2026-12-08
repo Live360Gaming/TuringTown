@@ -244,15 +244,18 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         this.closeMentions();
 
         this.sending = true;
+        const visit = this.visit;
         try {
             await this.session.invoke('SendChat', text);
+            if (!this.isCurrent(visit)) return;
             input.value = '';
             this.reportTyping(true);
             this.setStatus(this.hint);
         } catch (err) {
-            this.setStatus(hubErrorMessage(err), COLORS.danger);
+            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err), COLORS.danger);
         } finally {
-            this.sending = false;
+            // A new visit starts with its own flag (reset in build), so only this visit's is cleared.
+            if (this.visit === visit) this.sending = false;
         }
     }
 
@@ -304,10 +307,12 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
             this.chatInput.node.style.width = `${inputW}px`;
             this.inputEl.style.height = `${rowH}px`;
             this.inputEl.style.fontSize = `${Math.max(16, m.type.body)}px`;
+            // A narrow box keeps the short hint, so it is never cut off mid-word.
+            this.inputEl.placeholder = inputW < 280 ? 'Say something…' : 'Say something... (@ to mention)';
             // The popup can grow up to the top of the chat, then scrolls.
             this.mentionList.style.maxHeight = `${Math.max(120, rowCenter - content.y - rowH)}px`;
             this.chatInput.updateSize();
-            this.chatInput.setPosition(footer.x + inputW / 2, rowCenter);
+            this.chatInput.setOrigin(0, 0).setPosition(footer.x, rowCenter - rowH / 2);
             this.sendBtn.resize(sendW, rowH, m.type.button).setPosition(footer.x + footer.w - sendW / 2, rowCenter);
         }
     }

@@ -324,7 +324,7 @@ export class PlayerLobby extends Scene {
         const maxCardH = m.panelH;
         let hero;
         if (twoCol) hero = Math.min(180, maxCardH - 2 * m.pad - topRowH - gap - this.nameText.height - gap - footerH - m.space.lg);
-        else hero = Math.min(200, colW * 0.5, maxCardH - 2 * m.pad - fixed - gap);
+        else hero = Math.min(220, colW * 0.6, maxCardH - 2 * m.pad - fixed - gap);
         hero = Math.max(56, hero);
 
         // On a big screen the card hugs what is on it instead of filling the window.
@@ -356,6 +356,9 @@ export class PlayerLobby extends Scene {
             const pickerBottom = this.layoutPicker(rightCx, ry, colW, pickerCell);
             this.statusText.setPosition(rightCx, pickerBottom + gap + this.statusText.height / 2);
         } else {
+            // Centred in the room above the buttons, so a tall phone has no empty band in the middle.
+            const blockH = hero + gap + this.nameText.height + gap + pickerH + gap + this.statusText.height;
+            y += Math.max(0, (footerTop - m.space.lg - y - blockH) / 2);
             this.avatar?.setPosition(m.cx, y + hero / 2).setScale(hero / 200);
             y += hero + gap;
             this.nameText.setPosition(m.cx, y + this.nameText.height / 2);

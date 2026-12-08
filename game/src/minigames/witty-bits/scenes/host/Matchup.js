@@ -13,8 +13,8 @@ export class WittyBitsHostMatchup extends HostStage {
         this.setTitle(lastBit ? 'The Last Bit' : `Round ${round}: ${index + 1} of ${count}`);
         this.setInstruction(lastBit ? 'Vote for your favorite (not your own!)' : 'Vote for the funnier answer on your phone');
 
-        drawPrompt(this, prompt ?? '');
-        const slots = cardSlots(answers.length, answers.length <= 2 ? 300 : 270);
+        const promptBottom = drawPrompt(this, prompt ?? '');
+        const slots = cardSlots(answers.length, promptBottom + (answers.length <= 2 ? 40 : 24));
         const edges = [HEX.cyan, HEX.pink, HEX.gold, HEX.green];
         answers.forEach((answer, i) => drawAnswerCard(this, slots[i], answer, {edge: edges[i % edges.length]}));
 

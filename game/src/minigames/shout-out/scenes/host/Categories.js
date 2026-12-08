@@ -20,16 +20,17 @@ export class ShoutOutHostCategories extends HostStage {
             const row = Math.floor(i / cols);
             const inRow = Math.min(cols, categories.length - row * cols);
             const x = HOST_CENTER_X + ((i % cols) - (inRow - 1) / 2) * (w + gapX);
-            const y = 260 + row * (h + gapY);
+            const y = this.headerBottom + 40 + h / 2 + row * (h + gapY);
             this.add.graphics()
                 .fillStyle(HEX.bgDeep, 0.9).fillRoundedRect(x - w / 2, y - h / 2, w, h, 20)
                 .lineStyle(4, EDGES[i % EDGES.length], 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 20);
-            this.add.text(x, y, category.name, textStyle('name', {fontSize: '30px', align: 'center', wordWrap: {width: w - 30}}))
+            const name = this.add.text(x, y, category.name, textStyle('name', {fontSize: '30px', align: 'center', wordWrap: {width: w - 30, useAdvancedWrap: true}}))
                 .setOrigin(0.5);
+            for (let size = 30; name.height > h - 16 && size > 20; ) name.setFontSize(size -= 2);
         });
 
-        this.add.text(HOST_CENTER_X, 560, 'The two most picked make the cut, plus one wildcard.',
-            textStyle('bodyOnArt', {fontSize: '22px', color: COLORS.cyan})).setOrigin(0.5);
+        this.platedText(HOST_CENTER_X, 590, 'The two most picked make the cut, plus one wildcard.',
+            textStyle('bodyOnArt', {fontSize: '26px', color: COLORS.cyan}), {padX: 26, padY: 10});
 
         this.listen(this.session, 'progress', () => this.showProgress());
         this.showProgress();

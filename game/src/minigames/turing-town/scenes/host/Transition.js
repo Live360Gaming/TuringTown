@@ -2,7 +2,8 @@ import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from '../../../../constants.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
-import {COLORS, textStyle} from '../../../../core/theme.js';
+import {COLORS, HEX, readableOn, textStyle} from '../../../../core/theme.js';
+import {createPlatedText} from '../../../../core/ui/Plate.js';
 import {TutorialPlayer} from '../../../../core/tutorial/TutorialPlayer.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {TRANSITIONS} from '../../data/transitions.js';
@@ -19,7 +20,7 @@ export class TuringTownHostTransition extends HostStage {
         this.player = null;
         this.extras = [];
 
-        createTextButton(this, HOST_WIDTH - 130, HOST_HEIGHT - 50, 'Skip', () => this.player?.finish(), {width: 200, height: 56, fontSize: '24px'});
+        createTextButton(this, HOST_WIDTH - 112, HOST_HEIGHT - 40, 'Skip', () => this.player?.finish(), {width: 180, height: 50, fontSize: '22px'});
 
         // Two transitions can follow each other without a scene change, so each new beat is drawn from the state.
         this.listen(this.session, 'state', () => this.showBeat());
@@ -34,11 +35,7 @@ export class TuringTownHostTransition extends HostStage {
         if (!step) return;
         this.beat = data.beat;
 
-        this.player?.destroy();
-        this.player?.layer.destroy();
-        this.player?.title.destroy();
-        this.player?.caption.destroy();
-        this.player?.dots.forEach(dot => dot.destroy());
+        this.player?.dispose();
         this.extras.forEach(item => item.destroy());
         this.extras = [];
 
@@ -61,11 +58,19 @@ export class TuringTownHostTransition extends HostStage {
     }
 
     showHotSeat({hotSeat, topic, answer, beat}) {
-        this.extras.push(createAvatar(this, HOST_CENTER_X, 240, 170, hotSeat));
-        this.extras.push(this.add.text(HOST_CENTER_X, 350, hotSeat.alias, textStyle('title', {fontSize: '34px', color: hotSeat.color})).setOrigin(0.5));
+        const top = this.headerBottom + 14;
+        this.extras.push(createAvatar(this, HOST_CENTER_X, top + 85, 170, hotSeat));
+        this.extras.push(this.platedText(HOST_CENTER_X, top + 196, hotSeat.alias,
+            textStyle('title', {fontSize: '34px', color: readableOn(hotSeat.color, COLORS.bgDeep)}), {padX: 22, padY: 6}));
         if (beat !== 'answer') return;
-        this.extras.push(this.add.text(HOST_CENTER_X, 440, `${topic}\n"${answer ?? 'said nothing'}"`, textStyle('instruction', {
-            fontSize: '32px', align: 'center', wordWrap: {width: 1100},
-        })).setOrigin(0.5));
+        // The question, then the answer under their name, as a quote card.
+        const quote = createPlatedText(this, `${topic}\n"${answer ?? 'said nothing'}"`, {
+            role: 'instruction', style: {fontSize: '30px'}, look: {edge: HEX.gold, edgeAlpha: 0.8, alpha: 0.9}, pad: 16, fitWidth: true,
+        }).relayout(1000);
+        // A long answer shrinks rather than run into the caption under it.
+        const room = (this.player?.wordsTop ?? HOST_HEIGHT) - 12 - (top + 236);
+        for (let size = 30; quote.layoutHeight > room && size > 20; ) quote.relayout(1000, size -= 2);
+        quote.setPosition(HOST_CENTER_X, top + 236 + quote.layoutHeight / 2);
+        this.extras.push(quote);
     }
 }

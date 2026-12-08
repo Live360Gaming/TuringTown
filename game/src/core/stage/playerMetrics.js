@@ -43,9 +43,11 @@ export function measure({width, height, top = 0, safe = {top: 0, right: 0, botto
         : clamp(Math.min(cardW / 400, cardH / 720), 0.9, 1.3);
 
     const px = (size, min) => Math.max(min, Math.round(size * u));
+    // A tall phone has room to spare: the words that matter (titles, questions) get bigger rather than float.
+    const tall = compact ? 1 : clamp(cardH / (cardW * 1.6), 1, 1.18);
     const type = {
-        title: px(compact ? 24 : 28, 20),
-        heading: px(22, 18),
+        title: px((compact ? 24 : 28) * tall, 20),
+        heading: px(22 * tall, 18),
         body: px(18, MIN_BODY),
         small: px(15, 14),
         button: px(20, 17),

@@ -133,7 +133,7 @@ export class TuringTownPlayerVoting extends PlayerStage {
             this.listEl.style.width = `${rest.w}px`;
             this.listEl.style.height = `${rest.h}px`;
             this.answerList.updateSize();
-            this.answerList.setPosition(rest.x + rest.w / 2, rest.y + rest.h / 2);
+            this.answerList.setOrigin(0, 0).setPosition(rest.x, rest.y);
         }
         if (this.cards.length === 0) return;
 

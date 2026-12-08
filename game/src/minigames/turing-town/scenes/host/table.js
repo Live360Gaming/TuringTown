@@ -15,7 +15,10 @@ const TABLE_WIDTH = 1200;
 const TABLE_BOTTOM = 712;
 const AVATAR_Y = 410;
 const NAME_Y = 490;
-const BUBBLE_WIDTH = 230;
+const BUBBLE_MAX_WIDTH = 280;
+// How far a bubble is lifted above its neighbour's when seats are close.
+const STAGGER = 70;
+const BUBBLE_MIN_WIDTH = 96;
 const BUBBLE_SECONDS = 7;
 
 /**
@@ -24,14 +27,18 @@ const BUBBLE_SECONDS = 7;
  *
  * With `drift: true` the living characters slowly shuffle a little left and right at random, like people
  * talking round a table. They never stray far from their seat, so neighbours do not pile up.
+ *
+ * `ceiling()` returns the highest y a bubble may reach, so bubbles never cover what the screen shows above the table
+ * (the hot seat question). A message too long for the room left is cut with "…": the phones have the full chat.
  */
-export function createTable(scene, {drift = false} = {}) {
+export function createTable(scene, {drift = false, ceiling = () => 140} = {}) {
     const session = scene.session;
     const seats = new Map(); // player id -> {x, size, index, avatar}
     const bubbles = new Map(); // player id -> container
     const typingBubbles = new Map(); // player id -> container with animated dots
     let items = [];
     let driftTweens = [];
+    let seatGap = HOST_WIDTH;
 
     // Each character keeps wandering to a new random spot near its seat, at its own pace.
     const startDrift = (avatar, seatX, range) => {
@@ -59,6 +66,7 @@ export function createTable(scene, {drift = false} = {}) {
 
         const players = session.seatedRoster();
         const gap = (HOST_WIDTH - 220) / Math.max(players.length, 1);
+        seatGap = gap;
         const size = Math.min(150, gap * 0.95);
         const startX = HOST_CENTER_X - ((players.length - 1) * gap) / 2;
 
@@ -87,7 +95,8 @@ export function createTable(scene, {drift = false} = {}) {
     scene.listen(session, 'roster', draw);
     draw();
 
-    // A bubble above the speaker. Neighbours alternate between two heights so wide bubbles do not sit on each other.
+    // A bubble above the speaker. When seats are close, odd seats lift their bubble so neighbours do not overlap; when
+    // there is no room to lift (a tall card under the header), bubbles stay level and narrower than the seat gap.
     const showBubble = message => {
         const seat = seats.get(message.playerId);
         if (!seat) return;
@@ -96,21 +105,37 @@ export function createTable(scene, {drift = false} = {}) {
         hideTyping(message.playerId);
 
         const text = scene.add.text(0, 0, message.text, textStyle('bubble', {
-            align: 'center', wordWrap: {width: BUBBLE_WIDTH - 24},
+            align: 'center', wordWrap: {width: 200, useAdvancedWrap: true},
         })).setOrigin(0.5, 1);
+        const lineHeight = text.height / Math.max(1, text.getWrappedText().length);
+        const base = AVATAR_Y - seat.size / 2 - 14;
+        const roomAt = bottom => bottom - 10 - ceiling() - 24;
+        // Lifting only helps if a lifted bubble still has room for two lines.
+        const close = seatGap < BUBBLE_MAX_WIDTH + 12;
+        const canLift = roomAt(base - STAGGER) >= 2 * lineHeight;
+        const stagger = close && canLift && seat.index % 2 === 1 ? STAGGER : 0;
+        // Level neighbours must fit side by side; lifted ones may reach past the gap.
+        const limit = close && !canLift ? seatGap - 12 : seatGap * 1.6;
+        const maxWidth = Math.max(BUBBLE_MIN_WIDTH, Math.min(BUBBLE_MAX_WIDTH, limit));
+        // As wide as the words need, so a short "lol no" is a small bubble.
+        text.setWordWrapWidth(maxWidth - 24, true);
+        const width = Math.max(BUBBLE_MIN_WIDTH, Math.min(maxWidth, text.width + 28));
+
+        const bottom = base - stagger;
+        // At least two lines always show, even when the card above leaves little room.
+        fitLines(text, Math.max(2 * lineHeight, roomAt(bottom)));
         const height = text.height + 24;
 
         const background = scene.add.graphics();
         // A message that @mentions someone gets a golden bubble, so the room sees who is being spoken to.
         const bubbleColor = message.mentions?.length ? 0xffe082 : 0xffffff;
-        background.fillStyle(bubbleColor, 1).fillRoundedRect(-BUBBLE_WIDTH / 2, -height - 10, BUBBLE_WIDTH, height, 18);
+        background.fillStyle(bubbleColor, 1).fillRoundedRect(-width / 2, -height - 10, width, height, 18);
         background.fillTriangle(-12, -10, 12, -10, 0, 6);
         text.setPosition(0, -22);
 
-        const stagger = seat.index % 2 === 0 ? 0 : 90;
         // Above wherever the character is standing right now (they drift during the discussion).
-        const x = Math.min(HOST_WIDTH - BUBBLE_WIDTH / 2 - 10, Math.max(BUBBLE_WIDTH / 2 + 10, seat.avatar.x));
-        const bubble = scene.add.container(x, AVATAR_Y - seat.size / 2 - 14 - stagger, [background, text]).setDepth(3);
+        const x = Math.min(HOST_WIDTH - width / 2 - 10, Math.max(width / 2 + 10, seat.avatar.x));
+        const bubble = scene.add.container(x, bottom, [background, text]).setDepth(3);
         bubbles.set(message.playerId, bubble);
 
         scene.time.delayedCall(BUBBLE_SECONDS * 1000, () => {
@@ -169,4 +194,18 @@ export function createTable(scene, {drift = false} = {}) {
     };
 
     return {showBubble, showRecent};
+}
+
+/** Cuts a wrapped text to the lines that fit in `maxHeight` px, ending the last one with "…". */
+function fitLines(text, maxHeight) {
+    if (text.height <= maxHeight) return;
+    const lines = text.getWrappedText();
+    const lineHeight = text.height / Math.max(1, lines.length);
+    const keep = Math.max(1, Math.floor(maxHeight / lineHeight));
+    if (keep >= lines.length) return;
+    const kept = lines.slice(0, keep);
+    kept[keep - 1] = `${kept[keep - 1].replace(/\s*\S{0,3}$/, '')}…`;
+    text.setText(kept.join(' '));
+    // Re-wrapping can add a line back; trim the end until it fits.
+    while (text.height > maxHeight && text.text.length > 2) text.setText(`${text.text.slice(0, -2).trimEnd()}…`);
 }

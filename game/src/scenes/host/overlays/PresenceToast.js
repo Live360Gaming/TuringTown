@@ -5,7 +5,8 @@ import {getSession} from "../../../core/session.js";
 
 const SHOW_MS = 4500;
 const MAX_VISIBLE = 3;
-const TOP = 28;
+// Just under the lobby marquee and the game header, so a banner never hides the join code, the title or the timer.
+const TOP = 108;
 const ROW_H = 54;
 
 const LOOKS = {
@@ -40,7 +41,7 @@ export class PresenceToast extends Scene {
         const bg = this.add.graphics()
             .fillStyle(HEX.bgDeep, 0.92).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2)
             .lineStyle(2, look.hex, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-        const banner = this.add.container(HOST_CENTER_X, TOP - ROW_H, [bg, label]).setDepth(1000).setAlpha(0);
+        const banner = this.add.container(HOST_CENTER_X, TOP - 20, [bg, label]).setDepth(1000).setAlpha(0);
 
         // A newer message for the same player replaces the older one instead of stacking.
         this.banners.filter(b => b.playerId === player.id).forEach(b => this.dismiss(b, true));

@@ -109,9 +109,9 @@ export class Player extends Scene {
         this.codeInput.node.style.width = `${w}px`;
         this.codeInput.node.style.height = `${inputH}px`;
         this.codeInput.node.style.fontSize = `${Math.max(20, Math.round(30 * m.u))}px`;
-        // Phaser caches the element's size for centring, so re-measure after changing it.
+        // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.
         this.codeInput.updateSize();
-        this.codeInput.setPosition(m.cx, y + inputH / 2);
+        this.codeInput.setOrigin(0, 0).setPosition(m.cx - w / 2, y);
         y += inputH + gap;
         if (statusH) {
             this.statusText.setPosition(m.cx, y + this.statusText.height / 2);

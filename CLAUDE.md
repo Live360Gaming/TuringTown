@@ -96,8 +96,26 @@ served under a sub-path).
   `Host`/`PlayerLobby`, which reuse the same session. A player's credentials are kept in `sessionStorage` so a page
   refresh rejoins the same seat.
 - Game screens extend `core/stage/HostStage.js` (TV, fixed 16:9) or `core/stage/PlayerStage.js` (phone card layout) and
-  implement `build()` / `layout(m)`. The TV how-to-play is a data-driven step list played by `core/tutorial/TutorialPlayer.js`
-  (animation / slide / video steps; see `minigames/turing-town/data/tutorial.js`).
+  implement `build()` / `layout(m)`. The TV how-to-play is a data-driven step list played by
+  `core/tutorial/TutorialPlayer.js` (animation / slide / video steps; see `minigames/turing-town/data/tutorial.js`).
+- **Responsive player layout.** Game screens on phones do not place things at fixed offsets (the join and lobby screens lay out from `measure()` directly). `core/stage/playerMetrics.js` (pure,
+  unit tested in `game/test/`) turns the visible area into a size class (`compact` for short screens such as a phone on
+  its side or with the keyboard up, `phone`, `tablet`), type and spacing tokens with floors (16px body, 48px touch
+  targets) and the content/footer regions. In `layout(m)` a screen calls `setActions([...])` for its buttons (pinned to
+  the footer, always reachable), `frame(m)` for the regions, and `stack(items, box)` for the rest (it scrolls through
+  `core/stage/ScrollArea.js` when it does not fit; use `scroller.tap` for taps inside it, since a mask does not clip
+  input). `m.columns === 2` on a wide short screen. `core/viewport.js` follows `visualViewport` for the iOS keyboard.
+  Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback),
+  `core/stage/PlayerTutorial.js` (the "watch the TV" screen) and `createTextButton` variants and `resize` in
+  `core/ui/Button.js`. Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
+  (`this.add.dom`) are placed by their top-left corner (`setOrigin(0, 0)`): Phaser's cached size, used to centre them,
+  lags behind CSS size changes.
+- **TV text** goes on a plate when it sits on the art: `HostStage.platedText` or `drawPlate` (`core/ui/Plate.js`). Screens
+  lay content out between `headerBottom` and `narrationTop` (the top of the narration caption while it shows), so
+  nothing hides under the header or the caption.
+- The main menu's buttons (`core/ui/MenuButton.js`) keep the painted art for the frame, icon and seasonal decorations
+  and draw the words as live text on a screen over the art's own lettering. Its `TEXT_AREAS` table says where that
+  lettering is for each season's art: new button art needs an entry there.
 - Character art is real: seven human sprites (`character_01..07`) and three robots (`robot_01..03`) in
   `game/public/assets/characters/` (512x512 transparent PNGs; keys in `constants.js`). **Robots are never assigned as a
   player's character**: the server only hands out the human sprites, so a bot looks like any player. The client draws a
@@ -108,7 +126,7 @@ served under a sub-path).
   window size. **Host** switches to a fixed 1280x720 (`HOST_*` in `constants.js`) with `FIT`. Switch with
   `enterFullWindow` / `enterFixedSize` in `core/scaling.js`.
 - `core/network.js` `NetworkManager` is an event emitter wrapper over `fetch`. Calls return promises **and** emit events,
-  and `startPolling(name, path, ms)` emits `poll` events. Host polls `/api/room/<code>` every second.
+  and `startPolling(name, path, ms)` emits `poll` events (nothing uses it now: the lobby follows `RoomChanged`).
 - Boot loads only the preloader image. Preloader loads all other assets (hard-coded in `Preloader.js`), shows
   `core/ui/LoadingIndicator`, and offers retry when a file fails.
 - Look and feel: `core/theme.js` holds the colors, font stacks and text styles (`textStyle`, `readableOn`); the same values are

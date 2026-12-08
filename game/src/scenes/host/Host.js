@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 import {Scene} from "phaser";
-import {HOST_CENTER_X, HOST_CENTER_Y, HOST_HEIGHT, HOST_WIDTH} from "../../constants.js";
+import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from "../../constants.js";
 import {NetworkManager} from "../../core/network.js";
 import {enterFixedSize, fitImageToScreen} from "../../core/scaling.js";
 import {applyVolume} from "../../core/hostSettings.js";
@@ -8,6 +8,7 @@ import {createTextButton} from "../../core/ui/Button.js";
 import {hubErrorMessage} from "../../core/gameHub.js";
 import {createPlaceholderAvatar} from "../../core/characters.js";
 import {COLORS, HEX, prefersReducedMotion, textStyle} from "../../core/theme.js";
+import {drawPlate} from "../../core/ui/Plate.js";
 import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
 import {LOBBY_TRACK, loadStageMusic, playTrack} from "../../minigames/turing-town/music.js";
 import {getMusic} from "../../core/music.js";
@@ -27,9 +28,11 @@ const SETTINGS_X = MARQUEE_RIGHT - 28 - SETTINGS_W / 2;
 const START_X = SETTINGS_X - SETTINGS_W / 2 - 16 - START_W / 2;
 
 // The games panel under the marquee: a row of chips (AI picks, then one per game) and, for a single game, the final reveal.
-const GAMES_LABEL_Y = 196;
-const GAMES_ROW_Y = 244;
-const REVEAL_ROW_Y = 304;
+const PANEL_TOP = 120;
+const LINEUP_Y = 150;
+const GAMES_LABEL_Y = 190;
+const GAMES_ROW_Y = 238;
+const REVEAL_ROW_Y = 298;
 const CHIP_W = 230;
 const CHIP_GAP = 16;
 
@@ -74,15 +77,17 @@ export class Host extends Scene {
         this.startBtn = createTextButton(this, START_X, MARQUEE_Y + MARQUEE_H / 2, 'Start Game', () => this.startGame(),
             {width: START_W, height: 60, fontSize: '26px', variant: 'primary'});
         this.startBtn.setEnabled(false);
-        // Errors (room could not be created, game could not start) show just under the marquee.
-        this.statusText = this.add.text(HOST_CENTER_X, MARQUEE_Y + MARQUEE_H + 14, '',
-            textStyle('bodyOnArt', {fontSize: '20px', color: COLORS.pink})).setOrigin(0.5);
+        // The games panel: one plate behind the lineup line, the hint and the chips (sized in drawGames).
+        this.gamesPanel = this.add.graphics();
+        // Errors (room could not be created, game could not start) show just under the games panel.
+        this.statusText = this.add.text(HOST_CENTER_X, 0, '',
+            textStyle('bodyOnArt', {fontSize: '22px', color: COLORS.pink})).setOrigin(0.5);
         createTextButton(this, SETTINGS_X, MARQUEE_Y + MARQUEE_H / 2, 'Settings', () => this.openOverlay('HostSettings'), {width: SETTINGS_W, height: 60, fontSize: '24px'});
         // What tonight is: the games (the AI's pick or the host's), and the side with more points at the end wins.
-        this.lineupText = this.add.text(HOST_CENTER_X, MARQUEE_Y + MARQUEE_H + 50, '',
-            textStyle('bodyOnArt', {fontSize: '22px', color: COLORS.cyan})).setOrigin(0.5);
-        this.add.text(HOST_CENTER_X, GAMES_LABEL_Y, 'GAMES: tap them in the order to play, or let the AI pick',
-            textStyle('meta', {fontSize: '16px'})).setOrigin(0.5);
+        this.lineupText = this.add.text(HOST_CENTER_X, LINEUP_Y, '',
+            textStyle('instruction', {fontSize: '24px', color: COLORS.cyan, align: 'center', wordWrap: {width: 1000, useAdvancedWrap: true}})).setOrigin(0.5);
+        this.add.text(HOST_CENTER_X, GAMES_LABEL_Y, 'Tap the games in the order to play them, or let the AI pick',
+            textStyle('name', {fontSize: '20px', color: COLORS.textMuted})).setOrigin(0.5);
         this.gameChips = [];
         this.drawGames();
 
@@ -266,8 +271,8 @@ export class Host extends Scene {
                 if (player.ready) this.rosterItems.push(...this.drawReadyOverlay(avatar, x, y, size));
                 this.rosterItems.push(this.drawReadyBadge(x, feet + 28, player.ready));
                 if (!player.connected) {
-                    this.rosterItems.push(this.add.text(x, feet + 54, 'Reconnecting…',
-                        textStyle('meta', {fontSize: '14px', color: COLORS.pink})).setOrigin(0.5));
+                    this.rosterItems.push(this.add.text(x, feet + 56, 'Reconnecting…',
+                        textStyle('bodyOnArt', {fontSize: '16px', color: COLORS.pink})).setOrigin(0.5));
                 }
             } else {
                 this.rosterItems.push(this.drawEmptySeat(x, y, size));
@@ -294,19 +299,20 @@ export class Host extends Scene {
         return [ring, clip];
     }
 
-    /** "READY" in a green pill, or a muted "Not ready". */
+    /** "READY" in a solid green pill, or "NOT READY" in a dark pill with a gold edge: distinct by color and shape. */
     drawReadyBadge(x, y, ready) {
-        if (!ready) return this.add.text(x, y, 'Not ready', textStyle('meta', {fontSize: '16px', color: COLORS.textMuted})).setOrigin(0.5);
-        const label = this.add.text(0, 0, 'READY', textStyle('meta', {fontSize: '16px', color: COLORS.bgDeep})).setOrigin(0.5);
-        const w = label.width + 28;
-        const bg = this.add.graphics().fillStyle(HEX.green, 1).fillRoundedRect(-w / 2, -13, w, 26, 13);
+        const label = this.add.text(0, 0, ready ? 'READY ✓' : 'NOT READY', textStyle('meta', {fontSize: '18px', color: ready ? COLORS.bgDeep : COLORS.gold})).setOrigin(0.5);
+        const w = label.width + 28, h = 30;
+        const bg = this.add.graphics();
+        if (ready) bg.fillStyle(HEX.green, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+        else bg.fillStyle(HEX.bgDeep, 0.9).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2).lineStyle(2, HEX.gold, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
         return this.add.container(x, y, [bg, label]);
     }
 
     /** A dashed circle with "Waiting..." for a seat nobody has taken. */
     drawEmptySeat(x, y, size) {
         const radius = size * 0.36;
-        const ring = this.add.graphics().setPosition(x, y);
+        const ring = this.add.graphics();
         ring.fillStyle(HEX.bgDeep, 0.35).fillCircle(0, 0, radius);
         ring.lineStyle(3, HEX.cyan, 0.7);
         const segments = 20;
@@ -316,7 +322,9 @@ export class Host extends Scene {
             ring.strokePath();
         }
         const label = this.add.text(0, 0, 'Waiting…', textStyle('bodyOnArt', {fontSize: '18px'})).setOrigin(0.5);
-        return this.add.container(0, 0, [ring, label]);
+        if (label.width > radius * 1.8) label.setScale(radius * 1.8 / label.width);
+        // The ring and its label are drawn around (0, 0) and the container puts them on the seat.
+        return this.add.container(x, y, [ring, label]);
     }
 
     /** Runs an overlay scene on top of the lobby and blocks lobby input (pointer and keyboard) until it closes. */
@@ -347,7 +355,9 @@ export class Host extends Scene {
         this.gameChips = [];
         const {availableGames = [], settings = {}, phase} = this.state;
         const picked = settings.games ?? [];
-        this.lineupText.setText(`GAME NIGHT: HUMANS VS AI. ${lineupLine(this.state)}`);
+        // One line: a long lineup shrinks to fit the panel instead of wrapping into the hint under it.
+        this.lineupText.setText(`GAME NIGHT: HUMANS VS AI. ${lineupLine(this.state)}`).setFontSize(24);
+        for (let size = 24; this.lineupText.height > size * 1.6 && size > 16; ) this.lineupText.setFontSize(size -= 1);
 
         const chips = [{id: null, title: 'AI picks'}, ...availableGames];
         const rowW = chips.length * CHIP_W + (chips.length - 1) * CHIP_GAP;
@@ -356,19 +366,26 @@ export class Host extends Scene {
             const on = game.id === null ? picked.length === 0 : order >= 0;
             const label = order >= 0 ? `${order + 1}. ${game.title}` : game.title;
             const x = HOST_CENTER_X - rowW / 2 + CHIP_W / 2 + i * (CHIP_W + CHIP_GAP);
-            const chip = createTextButton(this, x, GAMES_ROW_Y, label, () => this.pickGame(game.id),
-                {width: CHIP_W, height: 52, fontSize: '22px', variant: on ? 'secondary' : 'ghost'});
+            // Picked chips are solid green with their number; the rest are dark with a cyan edge.
+            const chip = createTextButton(this, x, GAMES_ROW_Y, on ? `✓ ${label}` : label, () => this.pickGame(game.id),
+                {width: CHIP_W, height: 56, fontSize: '22px', variant: on ? 'on' : 'chip'});
             chip.setEnabled(phase === 'Lobby');
             this.gameChips.push(chip);
         });
 
         if (picked.length === 1) {
             const reveal = createTextButton(this, HOST_CENTER_X, REVEAL_ROW_Y,
-                `Final reveal: ${settings.finalReveal ? 'ON' : 'OFF'}`, () => this.saveGames({finalReveal: !settings.finalReveal}),
-                {width: 300, height: 48, fontSize: '20px', variant: settings.finalReveal ? 'secondary' : 'ghost'});
+                `Final reveal: ${settings.finalReveal ? 'ON ✓' : 'OFF'}`, () => this.saveGames({finalReveal: !settings.finalReveal}),
+                {width: 320, height: 50, fontSize: '20px', variant: settings.finalReveal ? 'on' : 'chip'});
             reveal.setEnabled(phase === 'Lobby');
             this.gameChips.push(reveal);
         }
+
+        // The plate grows to hold the final reveal row when it shows; errors go just under it.
+        const panelW = Math.max(rowW, 1000) + 48;
+        const panelBottom = (picked.length === 1 ? REVEAL_ROW_Y + 25 : GAMES_ROW_Y + 28) + 16;
+        drawPlate(this.gamesPanel, HOST_CENTER_X - panelW / 2, PANEL_TOP, panelW, panelBottom - PANEL_TOP);
+        this.statusText.setY(panelBottom + 22);
     }
 
     /** "AI picks" (id null) clears the order; a game is added to the end of the order, or taken out if it is in it. */

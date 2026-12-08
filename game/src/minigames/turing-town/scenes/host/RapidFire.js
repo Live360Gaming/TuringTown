@@ -14,9 +14,11 @@ export class TuringTownHostRapidFire extends HostStage {
         this.setTitle(roundTitle(this.session.state));
         this.setInstruction('Answer all five on your phone. Everyone will see them.');
         const questions = this.session.state.data?.questions ?? [];
-        this.add.text(HOST_CENTER_X, 230, questions.map((q, i) => `${i + 1}. ${q}`).join('\n'), textStyle('instruction', {
-            fontSize: '26px', align: 'left', wordWrap: {width: 1100},
-        })).setOrigin(0.5);
+        // On a plate just under the header, so the words read over the diner and never meet the header.
+        const block = this.platedText(HOST_CENTER_X, 0, questions.map((q, i) => `${i + 1}. ${q}`).join('\n'), textStyle('instruction', {
+            fontSize: '26px', align: 'left', wordWrap: {width: 1080, useAdvancedWrap: true},
+        }), {padX: 24, padY: 14});
+        block.setOrigin(0.5, 0).setY(this.headerBottom + 26);
 
         createTable(this);
 

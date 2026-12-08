@@ -3,6 +3,7 @@ import {createAvatar} from '../../../../core/characters.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {endingKey} from '../../../../core/narration/scopes.js';
+import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {narrationEntry} from '../../../../narration/registry.js';
 import {addMeter} from './meter.js';
 
@@ -16,29 +17,41 @@ export class TuringTownHostReveal extends HostStage {
         const {eliminated, wasBot, tally = [], final, meter = []} = this.session.state.data ?? {};
         this.setTitle(final ? 'The verdict' : 'Suspicion meter');
 
-        // Before the final vote nobody leaves: the votes only move the meter.
+        // Before the final vote nobody leaves: the votes only move the meter. It fits between the header and the
+        // narration caption, so the caption never covers a bar.
         if (!final) {
-            addMeter(this, meter, {y: 200, rowHeight: Math.min(60, 380 / Math.max(meter.length, 1))});
             this.speak('meter', this.session.state.data.hostLine);
+            const top = this.headerBottom + 24;
+            const rowHeight = Math.min(60, (this.narrationTop - 24 - top) / Math.max(meter.length, 1));
+            addMeter(this, meter, {y: top + rowHeight / 2, rowHeight});
             return;
         }
 
         // Exactly one ending line, chosen from the server's result; its words show under the verdict.
         const ending = endingKey(this.session.state.data);
-        this.add.text(HOST_CENTER_X, 500, narrationEntry(ending).transcript, {fontSize: '28px', color: '#ffd476', align: 'center', wordWrap: {width: 1100}}).setOrigin(0.5);
         getNarration(this.game).enqueue([ending], {occurrence: 'ending'});
 
         if (eliminated) {
             createAvatar(this, HOST_CENTER_X, 230, 190, eliminated);
-            this.add.text(HOST_CENTER_X, 370, eliminated.alias, {fontSize: '44px', color: eliminated.color}).setOrigin(0.5);
-            this.add.text(HOST_CENTER_X, 425, wasBot ? 'was an AI BOT!' : 'was a human...', {
-                fontSize: '40px', color: wasBot ? '#39ff14' : '#ff4d4d',
-            }).setOrigin(0.5);
+            this.platedText(HOST_CENTER_X, 372, eliminated.alias, textStyle('title', {
+                fontSize: '44px', color: readableOn(eliminated.color, COLORS.bgDeep),
+            }));
+            this.platedText(HOST_CENTER_X, 432, wasBot ? 'was an AI BOT!' : 'was a human...', textStyle('title', {
+                fontSize: '40px', color: wasBot ? COLORS.green : COLORS.danger,
+            }));
         } else {
-            this.add.text(HOST_CENTER_X, 260, 'No verdict!\nThe bots slip away.', {fontSize: '48px', color: '#ffffff', align: 'center'}).setOrigin(0.5);
+            this.platedText(HOST_CENTER_X, 270, 'No verdict!\nThe bots slip away.', textStyle('title', {fontSize: '48px', align: 'center'}));
         }
 
-        const lines = tally.map(t => `${t.alias}: ${t.votes} ${t.votes === 1 ? 'vote' : 'votes'}`).join('    ');
-        this.add.text(HOST_CENTER_X, 560, lines || 'Nobody voted.', {fontSize: '26px', color: '#ffffff', align: 'center', wordWrap: {width: 1100}}).setOrigin(0.5);
+        this.platedText(HOST_CENTER_X, 514, narrationEntry(ending).transcript, textStyle('instruction', {
+            fontSize: '28px', color: COLORS.gold, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
+        }));
+
+        const lines = tally.map(t => `${t.alias}: ${t.votes} ${t.votes === 1 ? 'vote' : 'votes'}`).join('     ');
+        const votes = this.platedText(HOST_CENTER_X, 0, lines || 'Nobody voted.', textStyle('instruction', {
+            fontSize: '26px', align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
+        }));
+        // Under the ending line, however many lines that took.
+        votes.setOrigin(0.5, 0).setY(590);
     }
 }

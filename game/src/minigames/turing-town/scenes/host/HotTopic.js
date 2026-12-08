@@ -12,9 +12,11 @@ export class TuringTownHostHotTopic extends HostStage {
     build() {
         this.setTitle('One more question');
         this.setInstruction('Answer on your phone');
-        this.add.text(HOST_CENTER_X, 190, this.session.state.data?.topic ?? '', textStyle('title', {
-            fontSize: '36px', align: 'center', wordWrap: {width: 1100},
-        })).setOrigin(0.5);
+        // On a plate just under the header, so the words read over the diner and never meet the header.
+        const block = this.platedText(HOST_CENTER_X, 0, this.session.state.data?.topic ?? '', textStyle('title', {
+            fontSize: '36px', align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
+        }), {padX: 24, padY: 14});
+        block.setOrigin(0.5, 0).setY(this.headerBottom + 26);
 
         createTable(this);
 

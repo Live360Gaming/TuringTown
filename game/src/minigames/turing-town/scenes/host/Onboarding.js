@@ -17,7 +17,8 @@ export class TuringTownHostOnboarding extends HostStage {
     }
 
     showProgress() {
+        // Only humans fill in the form, so the total would tell the room how many bots there are: show the count only.
         const {done, total} = this.session.progress;
-        this.setProgress(done, total);
+        this.setProgress(done, total, {countOnly: true});
     }
 }

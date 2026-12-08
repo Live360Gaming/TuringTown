@@ -48,7 +48,9 @@ export class PlayerTutorial extends PlayerStage {
     skip() {
         this.skipBtn.setEnabled(false);
         this.errorText.setText('');
+        const visit = this.visit;
         this.session.invoke('TutorialDone').catch(err => {
+            if (!this.isCurrent(visit)) return;
             this.skipBtn.setEnabled(true);
             this.errorText.setText(hubErrorMessage(err));
             this.relayout();

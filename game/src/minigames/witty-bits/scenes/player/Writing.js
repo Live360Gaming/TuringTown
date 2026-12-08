@@ -43,9 +43,14 @@ export class WittyBitsPlayerWriting extends PlayerStage {
 
     // A real HTML form, so phones bring up their keyboard and scroll to the field being typed in.
     buildForm() {
+        // The prompts scroll and Send stays below them (Phaser sets display: block on the element it holds, so the
+        // flex layout lives on an inner element).
         this.form = this.add.dom(0, 0, 'div');
-        const root = this.form.node;
+        const wrap = this.form.node;
+        wrap.className = 'tt-formwrap';
+        const root = document.createElement('div');
         root.className = 'tt-form';
+        wrap.append(root);
         root.addEventListener('focusin', e => e.target.scrollIntoView?.({block: 'nearest'}));
 
         this.fields = this.prompts.map((prompt, index) => {
@@ -78,7 +83,7 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         send.textContent = 'Send';
         send.className = 'tt-submit';
         send.addEventListener('click', () => this.submit());
-        root.append(send);
+        wrap.append(send);
     }
 
     async submit() {
@@ -143,11 +148,11 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         this.statusText.setPosition(content.cx, content.y + content.h - this.statusText.height / 2);
         const formTop = content.y + this.title.height + gap;
         const formH = Math.max(120, content.y + content.h - statusH - formTop);
-        this.form.setOrigin(0.5, 0).setPosition(content.cx, formTop);
+        // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.
+        this.form.setOrigin(0, 0).setPosition(content.x, formTop);
         this.form.node.style.width = `${content.w}px`;
         this.form.node.style.height = `${formH}px`;
         this.form.node.style.maxHeight = `${formH}px`;
-        // Phaser caches the element's size for centring, so re-measure after changing it.
         this.form.updateSize();
     }
 }

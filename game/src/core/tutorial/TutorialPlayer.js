@@ -4,6 +4,11 @@ import {TUTORIAL_ANIMATIONS} from './animations.js';
 import {AUDIO_MIX, getMusic} from '../music.js';
 import {getNarration} from '../narration/index.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
+import {drawPlate} from '../ui/Plate.js';
+
+// The caption's width, and where the step's words end: clear of the Skip button in the bottom-right corner.
+const CAPTION_WIDTH = HOST_WIDTH - 440;
+const WORDS_BOTTOM = 652;
 
 /**
  * Plays a game's how-to-play on the TV, one step after another.
@@ -30,10 +35,13 @@ export class TutorialPlayer {
         this.onDone = onDone;
 
         this.layer = scene.add.container(0, 0);
+        // The step's words sit on a dark plate, so they read over the art; narrow enough to stay clear of the Skip
+        // button in the corner.
+        this.plate = scene.add.graphics();
         this.title = scene.add.text(HOST_CENTER_X, 548, '', textStyle('title', {fontSize: '38px', color: COLORS.gold})).setOrigin(0.5);
         this.caption = scene.add.text(HOST_CENTER_X, 612, '', textStyle('instruction', {
-            fontSize: '27px', align: 'center', wordWrap: {width: HOST_WIDTH - 260},
-        })).setOrigin(0.5, 0.5);
+            fontSize: '27px', align: 'center', wordWrap: {width: CAPTION_WIDTH, useAdvancedWrap: true},
+        })).setOrigin(0.5, 0);
 
         // One dot per step, the current one lit.
         const gap = 26;
@@ -66,6 +74,7 @@ export class TutorialPlayer {
         const step = this.steps[index];
         this.title.setText(step.title ?? '');
         this.caption.setText(step.caption ?? '');
+        this.drawWords();
         this.dots.forEach((dot, i) => dot.setFillStyle(i === index ? HEX.cyan : i < index ? HEX.textDim : HEX.border).setScale(i === index ? 1.3 : 1));
         this.onStep(index);
 
@@ -96,6 +105,23 @@ export class TutorialPlayer {
             voiceDone = true;
             advance();
         })) voiceDone = false;
+    }
+
+    /** Stacks the title over the caption, ending above the bottom row of buttons, and draws their plate. */
+    drawWords() {
+        const bottom = WORDS_BOTTOM;
+        const hasTitle = !!this.title.text;
+        const titleH = hasTitle ? this.title.height : 0;
+        const top = bottom - this.caption.height - (hasTitle ? titleH + 6 : 0);
+        this.title.setY(top + titleH / 2);
+        this.caption.setY(top + (hasTitle ? titleH + 6 : 0));
+        const w = Math.max(hasTitle ? this.title.width : 0, this.caption.width) + 60;
+        this.plate.clear();
+        // The top of the words' block (with the step dots above it), for screens that put more above it.
+        this.wordsTop = top - 40;
+        if (!this.title.text && !this.caption.text) return;
+        drawPlate(this.plate, HOST_CENTER_X - w / 2, top - 12, w, bottom - top + 24, {alpha: 0.88});
+        this.dots.forEach(dot => dot.setY(top - 30));
     }
 
     /**
@@ -159,6 +185,13 @@ export class TutorialPlayer {
         this.stop();
     }
 
+    /** Stops and removes everything it drew, so the same screen can start another player (see Transition). */
+    dispose() {
+        this.stop();
+        [this.layer, this.title, this.caption, this.plate, ...this.dots].forEach(item => item?.destroy());
+    }
+
+    // The words and their plate stay on screen until the scene moves on, so the last step can still be read.
     stop() {
         this.finished = true;
         this.clearStep();

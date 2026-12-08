@@ -4,7 +4,7 @@ export const TUTORIAL_STEPS = [
     {
         id: 'welcome',
         type: 'animation',
-        animation: 'pulse',
+        animation: 'welcome',
         title: 'Welcome to Witty Bits',
         caption: 'The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.',
         durationMs: 6000,

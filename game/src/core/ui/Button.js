@@ -110,38 +110,3 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
     button.buttonSize = () => ({...size});
     return button;
 }
-
-/**
- * Image button with hover / press feedback that fires on release.
- * `getBaseScale` returns the button's current layout scale, so the feedback scales with it.
- */
-export function createImageButton(scene, textureKey, onClick, getBaseScale = () => 1) {
-    const btn = scene.add.image(0, 0, textureKey)
-        .setInteractive({useHandCursor: true});
-
-    // Hover effect (desktop)
-    btn.on('pointerover', () => {
-        btn.setScale(1.05 * getBaseScale());
-        btn.setTint(0xffffff);
-    });
-
-    btn.on('pointerout', () => {
-        btn.setScale(getBaseScale());
-        btn.clearTint();
-    });
-
-    // Press down effect
-    btn.on('pointerdown', () => {
-        btn.setScale(0.96 * getBaseScale());
-        btn.setTint(0xcccccc);
-    });
-
-    // Trigger action on release
-    btn.on('pointerup', () => {
-        btn.setScale(1.05 * getBaseScale());
-        btn.clearTint();
-        onClick();
-    });
-
-    return btn;
-}

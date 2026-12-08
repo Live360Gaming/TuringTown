@@ -1,6 +1,6 @@
 import {Scene} from 'phaser'
 import {enterFullWindow, fitImageToScreen} from "../../core/scaling.js";
-import {createImageButton} from "../../core/ui/Button.js";
+import {createMenuButton} from "../../core/ui/MenuButton.js";
 import {MENU_NOTICE_KEY} from "../../core/session.js";
 
 export class MainMenu extends Scene {
@@ -14,19 +14,11 @@ export class MainMenu extends Scene {
 
         fitImageToScreen(this, 'background');
 
-        // A season's button art can have another size; scale each button so it is as wide as the normal one.
-        const BUTTON_WIDTH = 432;
-        const baseScale = (btn) => () => this.baseScale * BUTTON_WIDTH / btn.width;
-
-        // Create the Host button
-        this.hostBtn = createImageButton(this, 'start_tv_btn', () => {
-            this.scene.start('Host');
-        }, () => baseScale(this.hostBtn)());
-
-        // Create the Player Join button
-        this.playerBtn = createImageButton(this, 'join_phone_btn', () => {
-            this.scene.start('Player');
-        }, () => baseScale(this.playerBtn)());
+        // The art gives the frame and icon; the words are live text, sized for this screen (see core/ui/MenuButton.js).
+        this.hostBtn = createMenuButton(this, 'start_tv_btn', {title: 'TV', subtitle: 'START HOST CLIENT (TV SCREEN)', short: 'TV SCREEN', accent: 0x39ff14},
+            () => this.scene.start('Host'));
+        this.playerBtn = createMenuButton(this, 'join_phone_btn', {title: 'JOIN', subtitle: 'JOIN A GAME (MOBILE CONTROLLER)', short: 'MOBILE CONTROLLER', accent: 0xffa630},
+            () => this.scene.start('Player'));
 
         // One-time message, e.g. the goodbye when the host closed the room.
         const notice = this.game.registry.get(MENU_NOTICE_KEY);
@@ -45,15 +37,13 @@ export class MainMenu extends Scene {
         const {width, height} = this.scale;
         const buttonHeight = 170;
         const gap = 16;
-        const buttonScale = (btn) => this.baseScale * 432 / btn.width;
-        // As wide as a phone allows (so the small print on the buttons stays readable), never taller than the screen.
-        this.baseScale = Math.min(1.15, (width - 32) / 432, (height - 48) / (2 * buttonHeight + gap));
+        // As wide as a phone allows, never taller than the screen, and a little bigger on a big screen.
+        const most = Math.max(1.15, Math.min(1.5, width / 1300));
+        const scale = Math.min(most, (width - 32) / 432, (height - 48) / (2 * buttonHeight + gap));
 
-        const half = (buttonHeight * this.baseScale + gap) / 2;
-        this.hostBtn.setPosition(width / 2, height / 2 - half);
-        this.playerBtn.setPosition(width / 2, height / 2 + half);
-        this.hostBtn.setScale(buttonScale(this.hostBtn));
-        this.playerBtn.setScale(buttonScale(this.playerBtn));
+        const half = (buttonHeight * scale + gap) / 2;
+        this.hostBtn.resize(432 * scale).setPosition(width / 2, height / 2 - half);
+        this.playerBtn.resize(432 * scale).setPosition(width / 2, height / 2 + half);
         this.notice?.setPosition(width / 2, 16).setWordWrapWidth(width - 32);
     }
 }

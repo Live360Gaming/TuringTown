@@ -3,8 +3,10 @@ import {createAvatar} from '../../../../core/characters.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
+import {drawPlate} from '../../../../core/ui/Plate.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {truthKey} from '../../../../core/narration/scopes.js';
+import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {narrationEntry} from '../../../../narration/registry.js';
 
 // The end of the game: who won, and who was a bot all along.
@@ -21,27 +23,37 @@ export class TuringTownHostResults extends HostStage {
         this.setInstruction(humansWon ? 'A bot was caught.' : 'The bots blended in perfectly.');
 
         const byId = new Map(this.session.roster.map(player => [player.id, player]));
-        const gap = Math.min(170, (HOST_WIDTH - 120) / Math.max(roles.length, 1));
-        const startX = HOST_CENTER_X - ((roles.length - 1) * gap) / 2;
+        const shown = roles.filter(role => byId.has(role.playerId));
+        const gap = Math.min(170, (HOST_WIDTH - 140) / Math.max(shown.length, 1));
+        const startX = HOST_CENTER_X - ((shown.length - 1) * gap) / 2;
 
-        roles.forEach((role, i) => {
+        // Everyone on one plate, so the names and roles read over the diner.
+        const rowW = Math.max(shown.length * gap, 360) + 20;
+        drawPlate(this.add.graphics(), HOST_CENTER_X - rowW / 2, 222, rowW, 222);
+
+        shown.forEach((role, i) => {
             const player = byId.get(role.playerId);
-            if (!player) return;
             const x = startX + i * gap;
-            createAvatar(this, x, 300, 100, player);
-            this.add.text(x, 380, role.alias, {fontSize: '20px', color: player.color}).setOrigin(0.5);
-            this.add.text(x, 415, role.wasBot ? 'BOT' : role.imposter ? 'IMPOSTER' : 'HUMAN',
-                {fontSize: '26px', color: role.wasBot ? '#39ff14' : role.imposter ? '#ffd476' : '#ffffff'}).setOrigin(0.5);
+            createAvatar(this, x, 296, 100, player);
+            const name = this.add.text(x, 378, role.alias, textStyle('name', {
+                fontSize: '20px', color: readableOn(player.color, COLORS.bgDeep),
+            })).setOrigin(0.5);
+            if (name.width > gap - 12) name.setScale((gap - 12) / name.width);
+            this.add.text(x, 414, role.wasBot ? 'BOT' : role.imposter ? 'IMPOSTER' : 'HUMAN', textStyle('name', {
+                fontSize: '26px', color: role.wasBot ? COLORS.green : role.imposter ? COLORS.gold : COLORS.text,
+            })).setOrigin(0.5);
         });
 
         // Queued behind the ending line, if that is still being said.
         const truth = truthKey(hotSeatWasTheirs);
         if (truth) {
-            this.add.text(HOST_CENTER_X, 490, narrationEntry(truth).transcript, {fontSize: '30px', color: '#ffd476'}).setOrigin(0.5);
+            this.platedText(HOST_CENTER_X, 500, narrationEntry(truth).transcript, textStyle('instruction', {
+                fontSize: '30px', color: COLORS.gold, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
+            }));
             getNarration(this.game).enqueue([truth], {occurrence: 'truth'});
         }
 
-        this.statusText = this.add.text(HOST_CENTER_X, 560, '', {fontSize: '24px', color: '#ff4d4d'}).setOrigin(0.5);
+        this.statusText = this.platedText(HOST_CENTER_X, 572, '', textStyle('name', {fontSize: '24px', color: COLORS.danger}));
         createTextButton(this, HOST_CENTER_X, HOST_HEIGHT - 70, 'Continue', () => this.continueNight(), {width: 320, height: 64, fontSize: '30px'});
     }
 

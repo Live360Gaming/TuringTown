@@ -144,7 +144,7 @@ export class ScrollArea {
 }
 
 /** The on-screen height of a text, image, shape or container. */
-export function measureHeight(obj) {
+function measureHeight(obj) {
     if (obj.layoutHeight != null) return obj.layoutHeight;
     if (obj.type === 'Container') return obj.getBounds().height;
     return obj.displayHeight ?? obj.height ?? 0;

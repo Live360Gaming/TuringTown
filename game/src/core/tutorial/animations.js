@@ -61,12 +61,40 @@ export const TUTORIAL_ANIMATIONS = {
         return () => {};
     },
 
-    // A circle that breathes in and out.
-    pulse(scene, layer, {cx, cy}) {
-        const circle = scene.add.circle(cx, cy - 20, 90, 0x3355aa).setStrokeStyle(6, 0xffffff);
-        layer.add(circle);
-        const tween = scene.tweens.add({targets: circle, scale: 1.4, yoyo: true, repeat: -1, duration: 700});
-        return () => tween.remove();
+    // The cast walks on: five residents stroll in from both sides under a spotlight and wave hello, and one robot
+    // peeks over their shoulders now and then (there is always one in the crowd).
+    welcome(scene, layer, {cx, cy}) {
+        const run = runner(scene);
+        const glow = scene.add.ellipse(cx, cy + 90, 900, 120, HEX.cyan, 0.12);
+        const spot = scene.add.ellipse(cx, cy - 10, 760, 300, HEX.bgDeep, 0.45);
+        layer.add([spot, glow]);
+
+        const robot = sprite(scene, layer, ROBOT_KEYS[0], cx + 40, cy + 40, 150).setAlpha(0);
+        const xs = [-340, -170, 0, 170, 340];
+        const cast = CHARACTER_KEYS.slice(0, 5).map((key, i) => {
+            const from = xs[i] < 0 ? -760 : xs[i] > 0 ? 760 : 0;
+            const face = sprite(scene, layer, key, cx + from, cy + 10, 160).setAlpha(from === 0 ? 0 : 1);
+            run.tween({
+                targets: face, x: cx + xs[i], alpha: 1, duration: 900, delay: 150 * Math.abs(i - 2), ease: 'Back.easeOut',
+                onComplete: () => bob(run, face, i, 8),
+            });
+            return face;
+        });
+
+        // Every few seconds the robot rises behind the crowd, looks around, and ducks back down.
+        run.every(3200, () => {
+            const spotX = cx + xs[Math.floor(Math.random() * xs.length)] + 85;
+            robot.setPosition(spotX, cy + 40).setAlpha(0);
+            run.tween({targets: robot, y: cy - 70, alpha: 1, duration: 420, ease: 'Sine.easeOut', yoyo: true, hold: 900});
+        });
+        // A friendly wave, one resident at a time.
+        let next = 0;
+        run.every(900, () => {
+            const face = cast[next++ % cast.length];
+            run.tween({targets: face, angle: {from: -8, to: 8}, duration: 160, yoyo: true, repeat: 2, onComplete: () => face.setAngle(0)});
+        });
+        layer.bringToTop?.(cast[2]);
+        return () => run.stop();
     },
 
     // Four characters that keep swapping places.

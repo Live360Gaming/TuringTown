@@ -20,7 +20,8 @@ export function plateBehind(graphics, text, {padX = 18, padY = 10, ...look} = {}
     }
     const b = text.getBounds();
     drawPlate(graphics, b.x - padX, b.y - padY, b.width + 2 * padX, b.height + 2 * padY, look);
-    graphics.setDepth((text.depth ?? 0) - 0.01);
+    // Same depth as the text: the plate was added first, so it draws underneath.
+    graphics.setDepth(text.depth ?? 0);
     return graphics;
 }
 

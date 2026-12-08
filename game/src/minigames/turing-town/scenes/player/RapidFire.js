@@ -93,6 +93,6 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         this.inputEl.style.height = `${rowH}px`;
         this.inputEl.style.fontSize = `${Math.max(16, m.type.body)}px`;
         this.answerInput.updateSize();
-        this.answerInput.setPosition(footer.x + footer.w / 2, footer.y + rowH / 2);
+        this.answerInput.setOrigin(0, 0).setPosition(footer.x, footer.y);
     }
 }

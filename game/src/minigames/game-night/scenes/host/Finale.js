@@ -1,7 +1,8 @@
 import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from '../../../../constants.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
-import {COLORS, textStyle} from '../../../../core/theme.js';
+import {drawPlate} from '../../../../core/ui/Plate.js';
+import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 import {addContinueButton} from '../../continue.js';
 import {getNarration} from '../../../../core/narration/index.js';
@@ -24,24 +25,30 @@ export class GameNightHostFinale extends HostStage {
         const {winner, teams = {humans: 0, ai: 0}, roles = []} = this.session.state.data ?? {};
         this.setTitle(HEADLINES[winner] ?? 'Game over');
 
-        drawTeamTotals(this, teams, {cx: HOST_CENTER_X, y: 120, width: 600});
+        drawTeamTotals(this, teams, {cx: HOST_CENTER_X, y: this.headerBottom + 16, width: 600});
 
         const byId = new Map(this.session.roster.map(player => [player.id, player]));
-        const gap = Math.min(170, (HOST_WIDTH - 120) / Math.max(roles.length, 1));
-        const startX = HOST_CENTER_X - ((roles.length - 1) * gap) / 2;
-        roles.forEach((role, i) => {
+        const shown = roles.filter(role => byId.has(role.playerId));
+        const gap = Math.min(170, (HOST_WIDTH - 140) / Math.max(shown.length, 1));
+        const startX = HOST_CENTER_X - ((shown.length - 1) * gap) / 2;
+        // Everyone on one plate; each role is a chip in its team's color under the name.
+        const rowW = Math.max(shown.length * gap, 360) + 20;
+        drawPlate(this.add.graphics(), HOST_CENTER_X - rowW / 2, 282, rowW, 216);
+        shown.forEach((role, i) => {
             const player = byId.get(role.playerId);
-            if (!player) return;
             const x = startX + i * gap;
-            createAvatar(this, x, 380, 110, player);
-            addNameplate(this, x, 460, player, {maxWidth: gap - 8, fontSize: 18});
-            this.add.text(x, 500, role.wasBot ? 'AI' : role.imposter ? 'IMPOSTER' : 'HUMAN',
-                textStyle('meta', {fontSize: '24px', color: role.wasBot ? COLORS.green : role.imposter ? COLORS.gold : COLORS.text})).setOrigin(0.5);
+            createAvatar(this, x, 344, 100, player);
+            addNameplate(this, x, 420, player, {maxWidth: gap - 8, fontSize: 18});
+            const [label, color, hex] = role.wasBot ? ['AI', COLORS.green, HEX.green] : role.imposter ? ['IMPOSTER', COLORS.gold, HEX.gold] : ['HUMAN', COLORS.text, HEX.border];
+            const chip = this.platedText(x, 466, label, textStyle('meta', {fontSize: '22px', color}), {padX: 12, padY: 4, look: {fill: HEX.surface, edge: hex, edgeAlpha: 1, radius: 12}});
+            // With many players a long role shrinks to its column.
+            if (chip.width > gap - 34) chip.setFontSize(Math.max(14, Math.floor(22 * (gap - 34) / chip.width)));
         });
 
         const {goodbye} = this.session.state.data ?? {};
-        this.add.text(HOST_CENTER_X, 560, goodbyeText(goodbye), textStyle('instruction', {fontSize: '28px', color: COLORS.gold, align: 'center'}))
-            .setOrigin(0.5);
+        this.platedText(HOST_CENTER_X, 556, goodbyeText(goodbye), textStyle('instruction', {
+            fontSize: '28px', color: COLORS.gold, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
+        }), {padX: 26, padY: 10});
         getNarration(this.game).enqueue(goodbyeKeys(goodbye), {occurrence: 'finale'});
 
         addContinueButton(this, HOST_CENTER_X, HOST_HEIGHT - 80, 'Back to lobby', {width: 340});

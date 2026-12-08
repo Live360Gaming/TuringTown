@@ -1,6 +1,11 @@
 import {HOST_CENTER_X, HOST_HEIGHT} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
+import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
+
+// The roster stands along the bottom; everything else stays above it.
+const ROSTER_Y = HOST_HEIGHT - 130;
+const ROSTER_TOP = ROSTER_Y - 55 - 16;
 
 // The night begins: the AI team picks which games are played and in what order, then shows its choice.
 export class GameNightHostPlanning extends HostStage {
@@ -11,11 +16,11 @@ export class GameNightHostPlanning extends HostStage {
     build() {
         this.setTitle('Game Night');
         this.items = [];
-        this.thinking = this.add.text(HOST_CENTER_X, 260, '', textStyle('instruction', {fontSize: '34px'})).setOrigin(0.5);
+        this.thinking = this.platedText(HOST_CENTER_X, 280, '', textStyle('instruction', {fontSize: '34px'}), {padX: 28, padY: 12});
         this.dots = 0;
         this.time.addEvent({delay: 400, loop: true, callback: () => this.tick()});
 
-        this.createRosterRow(HOST_HEIGHT - 130, {size: 110});
+        this.createRosterRow(ROSTER_Y, {size: 110});
         this.listen(this.session, 'state', () => this.show());
         this.show();
     }
@@ -23,7 +28,8 @@ export class GameNightHostPlanning extends HostStage {
     tick() {
         if (!this.thinking.visible) return;
         this.dots = (this.dots + 1) % 4;
-        this.thinking.setText(`The AI is choosing tonight's games${'.'.repeat(this.dots)}`);
+        // Padded with spaces so the plate keeps its width while the dots come and go.
+        this.thinking.setText(`The AI is choosing tonight's games${'.'.repeat(this.dots)}${' '.repeat(3 - this.dots)}`);
     }
 
     show() {
@@ -38,20 +44,28 @@ export class GameNightHostPlanning extends HostStage {
         this.timerText.setVisible(chosen);
         if (!chosen) return;
 
+        // The games, then the AI's line, between the header and the roster.
+        const top = this.headerBottom + 18;
+        const step = Math.min(84, (ROSTER_TOP - top - 110) / order.length);
+        const rowH = Math.min(72, step - 10);
         order.forEach((game, i) => {
-            const y = 210 + i * 90;
+            const y = top + rowH / 2 + i * step;
             this.items.push(
-                this.add.graphics().fillStyle(HEX.bgDeep, 0.88).fillRoundedRect(HOST_CENTER_X - 300, y - 36, 600, 72, 18)
-                    .lineStyle(2, HEX.cyan, 0.9).strokeRoundedRect(HOST_CENTER_X - 300, y - 36, 600, 72, 18),
+                drawPlate(this.add.graphics(), HOST_CENTER_X - 300, y - rowH / 2, 600, rowH, {edgeAlpha: 0.9, radius: 18}),
                 this.add.text(HOST_CENTER_X - 260, y, `${i + 1}`, textStyle('title', {fontSize: '34px', color: COLORS.gold})).setOrigin(0.5),
                 this.add.text(HOST_CENTER_X - 220, y, game.title, textStyle('title', {fontSize: '32px'})).setOrigin(0, 0.5),
             );
         });
 
         if (line) {
-            const y = 210 + order.length * 90 + 20;
-            this.items.push(this.add.text(HOST_CENTER_X, y, `"${line}"\n- the AI`, textStyle('bodyOnArt', {fontSize: '26px', align: 'center', color: COLORS.green, wordWrap: {width: 900}}))
-                .setOrigin(0.5, 0));
+            const quoteTop = top + order.length * step + 14;
+            const quote = this.platedText(HOST_CENTER_X, 0, `"${line}"\n- the AI`, textStyle('bodyOnArt', {
+                fontSize: '26px', align: 'center', color: COLORS.green, wordWrap: {width: 900, useAdvancedWrap: true},
+            }), {padX: 26, padY: 12, look: {edge: HEX.green, edgeAlpha: 0.8}});
+            quote.setOrigin(0.5, 0).setY(quoteTop);
+            // A long line shrinks rather than run into the roster.
+            for (let size = 26; quote.y + quote.height + 12 > ROSTER_TOP && size > 18; ) quote.setFontSize(size -= 2);
+            this.items.push(quote);
         }
     }
 }

@@ -3,7 +3,7 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
-import {drawOptions, drawQuestion, questionTitle} from './board.js';
+import {drawOptions, drawQuestion, showQuestionHeader} from './board.js';
 
 // A question on the TV: the question, then the four answers. "Get ready..." until buzzing opens, then "BUZZ IN!".
 export class ShoutOutHostQuestion extends HostStage {
@@ -13,13 +13,15 @@ export class ShoutOutHostQuestion extends HostStage {
 
     build() {
         const data = this.session.state.data ?? {};
-        this.setTitle(questionTitle(data));
+        showQuestionHeader(this, data);
         const bottom = drawQuestion(this, data.text ?? '');
-        drawOptions(this, data.options ?? [], bottom + 30);
+        drawOptions(this, data.options ?? [], bottom + 24);
 
         const out = new Set(data.out ?? []);
-        this.status = this.add.text(HOST_CENTER_X, HOST_HEIGHT - 60, '', textStyle('title', {fontSize: '40px'})).setOrigin(0.5);
-        this.outText = this.add.text(HOST_CENTER_X, HOST_HEIGHT - 20, '', textStyle('meta', {fontSize: '18px', color: COLORS.textDim})).setOrigin(0.5);
+        this.status = this.platedText(HOST_CENTER_X, HOST_HEIGHT - 76, '', textStyle('title', {fontSize: '40px'}), {padX: 28});
+        this.outText = this.platedText(HOST_CENTER_X, HOST_HEIGHT - 26, '', textStyle('name', {
+            fontSize: '20px', color: COLORS.textMuted, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
+        }), {padY: 5});
         if (out.size) {
             const names = this.session.roster.filter(p => out.has(p.id)).map(p => p.alias);
             this.outText.setText(`Already tried: ${names.join(', ')}`);
@@ -32,7 +34,9 @@ export class ShoutOutHostQuestion extends HostStage {
     tick() {
         const opensAt = this.session.state.data?.buzzOpensAtUtcMs ?? 0;
         const open = this.session.serverNow() >= opensAt;
-        this.status.setText(open ? 'BUZZ IN!' : 'Get ready...').setColor(open ? COLORS.green : COLORS.gold);
+        const label = open ? 'BUZZ IN!' : 'Get ready...';
+        // Ticks ten times a second; only a change of words redraws the text and its plate.
+        if (this.status.text !== label) this.status.setColor(open ? COLORS.green : COLORS.gold).setText(label);
     }
 }
 
@@ -44,8 +48,8 @@ export class ShoutOutHostBuzzed extends HostStage {
 
     build() {
         const data = this.session.state.data ?? {};
-        this.setTitle(questionTitle(data));
-        const bottom = drawQuestion(this, data.text ?? '', 180);
+        showQuestionHeader(this, data);
+        const bottom = drawQuestion(this, data.text ?? '');
         drawOptions(this, data.options ?? [], bottom + 20);
 
         const player = this.session.roster.find(p => p.id === data.buzzerId);
@@ -54,8 +58,10 @@ export class ShoutOutHostBuzzed extends HostStage {
             createAvatar(this, HOST_CENTER_X - 230, y, 100, player);
             addNameplate(this, HOST_CENTER_X - 230, y + 56, player, {maxWidth: 200, fontSize: 18});
         }
-        this.add.text(HOST_CENTER_X + 60, y, `${data.buzzerAlias ?? 'Someone'} buzzed in!`, textStyle('title', {fontSize: '36px', color: COLORS.pink}))
-            .setOrigin(0.5);
+        const buzzed = this.platedText(HOST_CENTER_X + 60, y, `${data.buzzerAlias ?? 'Someone'} buzzed in!`,
+            textStyle('title', {fontSize: '36px', color: COLORS.pink}), {padX: 24, padY: 10});
+        // A long name shrinks to fit beside the avatar.
+        if (buzzed.width > 640) buzzed.setFontSize(Math.max(22, Math.floor(36 * 640 / buzzed.width)));
         this.sound.play('message_sfx2');
     }
 }
