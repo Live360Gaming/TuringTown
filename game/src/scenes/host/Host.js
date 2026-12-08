@@ -9,7 +9,7 @@ import {hubErrorMessage} from "../../core/gameHub.js";
 import {createPlaceholderAvatar} from "../../core/characters.js";
 import {COLORS, HEX, prefersReducedMotion, textStyle} from "../../core/theme.js";
 import {drawPlate} from "../../core/ui/Plate.js";
-import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
+import {GameSession, getSession, leaveToMenu, loadHostSeat, saveHostSeat, setSession} from "../../core/session.js";
 import {openOverlay, setInputEnabled} from "../../core/stage/overlay.js";
 import {getMusic, LOBBY_TRACK, loadStageMusic, playTrack} from "../../core/music.js";
 import {lineupLine} from "../../core/lineup.js";
@@ -105,16 +105,25 @@ export class Host extends Scene {
         }
     }
 
-    /** Creates the room (or reuses the one from before the game) and connects to it. */
+    /**
+     * Creates the room (or reuses the one from before the game, or goes back into the one this tab hosted before a
+     * refresh) and connects to it.
+     */
     async openRoom(visit) {
         let session = getSession(this);
-        if (session?.role !== 'host') {
+        const saved = session?.role === 'host' ? null : loadHostSeat();
+        if (saved) {
+            // A refreshed TV: back into its room. The join brings the room's state, and the director the game's stage.
+            session = new GameSession(this.game, {role: 'host', roomCode: saved.roomCode, hostToken: saved.hostToken, lobbyKey: 'Host'});
+            setSession(this.game, session);
+        } else if (session?.role !== 'host') {
             const room = await this.network.post('/api/room/create');
             // Left before the room was made: nobody claims it, and the server drops it after a while.
             if (!visit.live) return;
 
             session = new GameSession(this.game, {role: 'host', roomCode: room.roomCode, hostToken: room.hostToken, lobbyKey: 'Host'});
             setSession(this.game, session);
+            saveHostSeat({roomCode: room.roomCode, hostToken: room.hostToken});
             this.applyState(room.state);
         } else if (session.room) {
             this.applyState(session.room);

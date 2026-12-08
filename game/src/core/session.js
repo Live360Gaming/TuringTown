@@ -7,6 +7,7 @@ import {getMusic} from './music.js';
 import {followStageMusic} from '../minigames/stageMusic.js';
 import {createReconnector} from './reconnect.js';
 import {credentials} from './credentials.js';
+import {hostSeat} from './hostSeat.js';
 import {leaveSession} from './leave.js';
 import {hideLinkBanner, showLinkBanner} from './ui/LinkBanner.js';
 import {keepRunning} from './background.js';
@@ -85,6 +86,12 @@ export class GameSession extends Phaser.Events.EventEmitter {
     /** The seat this session holds, as saved on this device (players only). */
     get seat() {
         return this.role === 'player' ? {roomCode: this.roomCode, playerId: this.playerId, playerToken: this.playerToken} : null;
+    }
+
+    /** Forgets what this device saved to come back to this room: a player's seat, or the TV's room. */
+    forgetSaved() {
+        if (this.seat) credentials.clear(this.seat);
+        if (this.role === 'host') hostSeat.clear({roomCode: this.roomCode, hostToken: this.hostToken});
     }
 
     /**
@@ -219,7 +226,7 @@ export class GameSession extends Phaser.Events.EventEmitter {
         if (this.closed) return;
         const game = this.game;
         const notice = FINAL_JOIN_ERRORS.get(hubErrorMessage(err));
-        if (this.seat) credentials.clear(this.seat);
+        this.forgetSaved();
         closeSession(game, this);
         backToMenu(game, notice);
     }
@@ -239,7 +246,7 @@ export class GameSession extends Phaser.Events.EventEmitter {
     onRoomClosed(reason) {
         if (this.closed) return;
         const game = this.game;
-        if (this.seat) credentials.clear(this.seat);
+        this.forgetSaved();
         closeSession(game, this);
         // `abandoned`: nobody was connected for a long while (the server's RoomSweeper), so the room was closed.
         const who = reason === 'leader' ? 'The first player has left' : reason === 'abandoned' ? 'Everyone had left' : 'The host has left';
@@ -531,6 +538,16 @@ export function saveCredentials(seat) {
     credentials.save(seat);
 }
 
+/** The room this TV tab hosts, saved so a refresh goes back into it (see core/hostSeat.js), or null. */
+export function loadHostSeat() {
+    return hostSeat.load();
+}
+
+/** Remembers the room this TV tab hosts. */
+export function saveHostSeat(seat) {
+    hostSeat.save(seat);
+}
+
 /** The saved seat, if it has not expired and no other tab is playing it right now. */
 export function loadCredentials() {
     const saved = credentials.load();
@@ -558,6 +575,7 @@ export function leaveToMenu(scene) {
         invoke: (session, method) => session.invoke(method),
         close: session => closeSession(game, session),
         clear: session => {
+            if (session.role === 'host') session.forgetSaved();
             if (!session.seat) return;
             credentials.clear(session.seat);
             if (session.state && session.state.stage !== 'Lobby') credentials.keepLeft(session.seat);

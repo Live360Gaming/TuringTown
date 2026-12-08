@@ -118,7 +118,8 @@ served under a sub-path).
   `TuringTownHostDiscussion`), so there is no scene registry. After a game night the director brings everyone back to
   `Host`/`PlayerLobby`, which reuse the same session. A player's seat is kept in `localStorage` (`core/credentials.js`,
   compare-and-clear, one tab at a time), so a refresh or reopening the site rejoins it (the Preloader goes straight to
-  `PlayerLobby`). The session owns reconnecting (`core/reconnect.js`, one coordinator, no SignalR auto-reconnect): it
+  `PlayerLobby`); the TV keeps its room for its own tab (`core/hostSeat.js`, sessionStorage), so a refreshed TV goes
+  back into it. The session owns reconnecting (`core/reconnect.js`, one coordinator, no SignalR auto-reconnect): it
   shows "Reconnecting...", refuses `invoke` while down, and gives up only on a definitive server refusal. The TV keeps
   running when not in front (`core/background.js`).
 - **Async work in a scene** keeps the visit token it started with (`this.visit`, `core/stage/visit.js`) and checks

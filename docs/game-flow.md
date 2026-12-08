@@ -185,7 +185,13 @@ renders the current stage. The client:
 Opening the site again with a saved seat goes straight back in, unless another tab of the same browser is playing that
 seat. Quit is different: the site never reopens a seat by itself after it. In the lobby Quit frees the seat; during a game
 the server keeps it (the player is only away), and the phone keeps it apart, so the join form offers that room code and
-Join goes back into the same seat (a new seat is refused once a game has started). A second device with the same seat takes it over (`SeatTaken`), and the first one stops without taking it back.
+Join goes back into the same seat (a new seat is refused once a game has started).
+
+The TV keeps its room for its own tab (`core/hostSeat.js`, sessionStorage), so a refreshed TV goes back into the same
+room and the game's current screen. ESC on the TV asks first (`QuitConfirm`), in the lobby and in a game, since quitting
+the TV closes the room for everyone.
+
+A second device with the same seat takes it over (`SeatTaken`), and the first one stops without taking it back.
 A seat made by `POST /api/room/join` that never connects is freed after `Game:JoinConnectGraceSeconds` (60), and a room
 whose TV never connects is removed after `Game:HostClaimGraceSeconds` (120). The seat stays reserved while disconnected. In the lobby only, a player who is still offline after `Game:LobbyDisconnectGraceSeconds` (default 15) is cleared, their seat is freed and the next player becomes leader; the room stays open (the TV owns it). A player who is away when a night ends gets the same grace once the room is back in the lobby. A room nobody is connected to (no TV, no player) for `Game:AbandonedRoomMinutes` (10) is closed by `RoomSweeper`: its game stops and the code stops working. The host TV shows a banner for every drop, return and clear (`PresenceToast`).
 

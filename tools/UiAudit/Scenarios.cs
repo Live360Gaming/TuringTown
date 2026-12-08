@@ -370,6 +370,12 @@ public sealed class Scenarios(Audit audit)
         audit.Check(quit && offered == code && backInGame,
             $"Quit during a game, then Join the same room: back in the same seat (menu after quit: {quit}, code offered: {offered == code}, same seat: {sameSeat}{(status == "" ? "" : $", form says: {status}")})");
 
+        // A refreshed TV goes back into its room, on the game's current screen (not a new room).
+        await tv.ReloadAsync();
+        bool tvBack = await Audit.WaitAsync(async () => (await Audit.SessionAsync(tv)) is { Joined: true } && (await Audit.ScenesAsync(tv)).Any(s => s.StartsWith("TuringTownHost") || s.StartsWith("GameNightHost")), 40000);
+        string tvRoom = await tv.EvaluateAsync<string>("() => window.__ttAudit?.game.registry.get('session')?.roomCode ?? ''");
+        audit.Check(tvBack && tvRoom == code, $"a refreshed TV goes back into its room on the game's screen (back: {tvBack}, same room: {tvRoom == code})");
+
         // ESC on the TV during the game asks first; Cancel keeps the room and the game going.
         long seqBeforeEsc = watch.StageSeq;
         string tvScreen = (await Audit.ScenesAsync(tv)).First(s => s.StartsWith("TuringTownHost") || s.StartsWith("GameNightHost"));
