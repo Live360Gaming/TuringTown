@@ -2,6 +2,7 @@ import {HOST_CENTER_X, HOST_HEIGHT} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
 import {drawOptions, drawQuestion, plateAround, showQuestionHeader} from './board.js';
+import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 
 // The right answer in green, wrong picks in red, and how each buzz went.
 export class ShoutOutHostAnswerReveal extends HostStage {
@@ -15,8 +16,11 @@ export class ShoutOutHostAnswerReveal extends HostStage {
         showQuestionHeader(this, data);
         const wrong = new Set(attempts.filter(a => !a.correct && a.optionId).map(a => a.optionId));
         const bottom = drawQuestion(this, data.text ?? '');
-        drawOptions(this, data.options ?? [], bottom + 20,
+        const cards = drawOptions(this, data.options ?? [], bottom + 20,
             option => option.id === correctId ? 'right' : wrong.has(option.id) ? 'wrong' : 'dim');
+        // The right answer pops; then the result lines come in.
+        const right = cards[(data.options ?? []).findIndex(option => option.id === correctId)];
+        if (right) popIn(this, right, {from: 0.85, duration: 320});
 
         const winner = attempts.find(a => a.correct);
         const line = winner
@@ -33,6 +37,6 @@ export class ShoutOutHostAnswerReveal extends HostStage {
             textStyle('name', {fontSize: '22px', color: COLORS.danger, align: 'center', wordWrap: wrap})).setOrigin(0.5, 1);
         const lineText = this.add.text(HOST_CENTER_X, missText.y - (misses.length ? missText.height + 8 : 0), line,
             textStyle('title', {fontSize: '34px', color: winner ? COLORS.green : COLORS.gold, align: 'center', wordWrap: wrap})).setOrigin(0.5, 1);
-        plateAround(this, [lineText, missText, leadersText]);
+        fadeIn(this, [plateAround(this, [lineText, missText, leadersText]), lineText, missText, leadersText], {delay: 500});
     }
 }

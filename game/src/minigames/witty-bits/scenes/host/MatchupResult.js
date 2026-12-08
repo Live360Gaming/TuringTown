@@ -3,6 +3,7 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 import {cardSlots, drawAnswerCard, drawCardFooter, drawPrompt} from './cards.js';
+import {countUp, fadeIn} from '../../../../core/ui/motion.js';
 
 // Who wrote what, the votes and the points. The answer with the most votes is highlighted.
 export class WittyBitsHostMatchupResult extends HostStage {
@@ -31,19 +32,24 @@ export class WittyBitsHostMatchupResult extends HostStage {
             const below = slot.y + slot.h / 2 + (big ? 50 : 28);
             const avatarSize = big ? 64 : 40;
             const stripH = big ? 80 : 46;
-            drawCardFooter(this, slot, below - stripH / 2, stripH);
-            createAvatar(this, slot.x - slot.w / 2 + avatarSize / 2 + 10, below, avatarSize, player);
+            // Staged: who wrote it (every card at once, bots and humans alike), then the votes and points count up.
+            const footer = drawCardFooter(this, slot, below - stripH / 2, stripH);
+            const avatar = createAvatar(this, slot.x - slot.w / 2 + avatarSize / 2 + 10, below, avatarSize, player);
             const plate = addNameplate(this, 0, below, player, {maxWidth: slot.w - avatarSize - 140, fontSize: big ? 20 : 16});
             plate.setX(slot.x - slot.w / 2 + avatarSize + 20 + plate.width / 2);
 
-            const votes = `${answer.votes} vote${answer.votes === 1 ? '' : 's'}`;
-            this.add.text(slot.x + slot.w / 2 - 10, below - (big ? 14 : 0), big ? votes : `+${answer.points}`, textStyle('meta', {fontSize: big ? '22px' : '20px', color: COLORS.text}))
+            const voteWord = v => `${v} vote${v === 1 ? '' : 's'}`;
+            const first = this.add.text(slot.x + slot.w / 2 - 10, below - (big ? 14 : 0), big ? voteWord(answer.votes) : `+${answer.points}`, textStyle('meta', {fontSize: big ? '22px' : '20px', color: COLORS.text}))
                 .setOrigin(1, 0.5);
-            if (big) {
-                this.add.text(slot.x + slot.w / 2 - 10, below + 16, `+${answer.points}`, textStyle('meta', {fontSize: '26px', color: COLORS.gold})).setOrigin(1, 0.5);
-            }
+            const second = big
+                ? this.add.text(slot.x + slot.w / 2 - 10, below + 16, `+${answer.points}`, textStyle('meta', {fontSize: '26px', color: COLORS.gold})).setOrigin(1, 0.5)
+                : null;
+            fadeIn(this, [footer, avatar, plate, first, second], {delay: 400});
+            if (big) countUp(this, first, 0, answer.votes, {delay: 700, duration: 700, format: voteWord});
+            countUp(this, second ?? first, 0, answer.points, {delay: 700, duration: 700, format: v => `+${v}`});
             if (answer.sweep) {
-                this.platedText(slot.x, slot.y - slot.h / 2 - 4, 'CLEAN SWEEP!', textStyle('title', {fontSize: '26px', color: COLORS.gold}), {padY: 4}).setDepth(2);
+                const sweep = this.platedText(slot.x, slot.y - slot.h / 2 - 4, 'CLEAN SWEEP!', textStyle('title', {fontSize: '26px', color: COLORS.gold}), {padY: 4}).setDepth(2);
+                fadeIn(this, sweep, {delay: 1500, duration: 300});
             }
         });
     }

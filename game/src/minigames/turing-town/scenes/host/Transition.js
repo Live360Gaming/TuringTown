@@ -4,6 +4,7 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, readableOn, textStyle} from '../../../../core/theme.js';
 import {createPlatedText} from '../../../../core/ui/Plate.js';
+import {popIn} from '../../../../core/ui/motion.js';
 import {TutorialPlayer} from '../../../../core/tutorial/TutorialPlayer.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {TRANSITIONS} from '../../data/transitions.js';
@@ -60,7 +61,10 @@ export class TuringTownHostTransition extends HostStage {
 
     showHotSeat({hotSeat, topic, answer, beat}) {
         const top = this.headerBottom + 14;
-        this.extras.push(createAvatar(this, HOST_CENTER_X, top + 85, 170, hotSeat));
+        // The hot seat pops up: the same for whoever sits there.
+        const avatar = createAvatar(this, HOST_CENTER_X, top + 85, 170, hotSeat);
+        this.extras.push(avatar);
+        popIn(this, avatar, {duration: 320});
         this.extras.push(this.platedText(HOST_CENTER_X, top + 196, hotSeat.alias,
             textStyle('title', {fontSize: '34px', color: readableOn(hotSeat.color, COLORS.bgDeep)}), {padX: 22, padY: 6}));
         if (beat !== 'answer') return;

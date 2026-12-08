@@ -8,6 +8,8 @@ import {addContinueButton} from '../../continue.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {goodbyeKeys, goodbyeText} from '../../quips.js';
 import {drawTeamTotals} from '../../standings.js';
+import {fadeIn, popIn} from '../../../../core/ui/motion.js';
+import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 
 const HEADLINES = {
     Humans: 'The humans win the night!',
@@ -34,21 +36,25 @@ export class GameNightHostFinale extends HostStage {
         // Everyone on one plate; each role is a chip in its team's color under the name.
         const rowW = Math.max(shown.length * gap, 360) + 20;
         drawPlate(this.add.graphics(), HOST_CENTER_X - rowW / 2, 282, rowW, 216);
+        // Everyone comes in left to right, the same way whatever they were; then the goodbye.
+        const delays = staggerDelays(shown.length, {start: 300, step: 140, duration: 300, budget: REVEAL_MS - 300});
         shown.forEach((role, i) => {
             const player = byId.get(role.playerId);
             const x = startX + i * gap;
-            createAvatar(this, x, 344, 100, player);
-            addNameplate(this, x, 420, player, {maxWidth: gap - 8, fontSize: 18});
+            popIn(this, createAvatar(this, x, 344, 100, player), {delay: delays[i], duration: 300});
+            fadeIn(this, addNameplate(this, x, 420, player, {maxWidth: gap - 8, fontSize: 18}), {delay: delays[i]});
             const [label, color, hex] = role.wasBot ? ['AI', COLORS.green, HEX.green] : role.imposter ? ['IMPOSTER', COLORS.gold, HEX.gold] : ['HUMAN', COLORS.text, HEX.border];
             const chip = this.platedText(x, 466, label, textStyle('meta', {fontSize: '22px', color}), {padX: 12, padY: 4, look: {fill: HEX.surface, edge: hex, edgeAlpha: 1, radius: 12}});
             // With many players a long role shrinks to its column.
             if (chip.width > gap - 34) chip.setFontSize(Math.max(14, Math.floor(22 * (gap - 34) / chip.width)));
+            fadeIn(this, chip, {delay: delays[i] + 150});
         });
 
         const {goodbye} = this.session.state.data ?? {};
-        this.platedText(HOST_CENTER_X, 556, goodbyeText(goodbye), textStyle('instruction', {
+        const farewell = this.platedText(HOST_CENTER_X, 556, goodbyeText(goodbye), textStyle('instruction', {
             fontSize: '28px', color: COLORS.gold, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
         }), {padX: 26, padY: 10});
+        fadeIn(this, farewell, {delay: (delays.at(-1) ?? 300) + 400});
         getNarration(this.game).enqueue(goodbyeKeys(goodbye), {occurrence: 'finale'});
 
         addContinueButton(this, HOST_CENTER_X, HOST_HEIGHT - 80, 'Back to lobby', {width: 340});

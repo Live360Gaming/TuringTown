@@ -6,6 +6,7 @@ import {endingKey} from '../../narration.js';
 import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {narrationEntry} from '../../../../narration/registry.js';
 import {addMeter} from './meter.js';
+import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 
 // The result of the vote. This is the first time anyone learns whether a player was a bot.
 export class TuringTownHostReveal extends HostStage {
@@ -31,19 +32,22 @@ export class TuringTownHostReveal extends HostStage {
         const ending = endingKey(this.session.state.data);
         getNarration(this.game).enqueue([ending], {occurrence: 'ending'});
 
+        // Staged: who, then their name, a beat, then the verdict. The timing is the same for a bot and a human, so the
+        // pause gives nothing away; the narration is not held back for it.
         if (eliminated) {
-            createAvatar(this, HOST_CENTER_X, 230, 190, eliminated);
-            this.platedText(HOST_CENTER_X, 372, eliminated.alias, textStyle('title', {
+            popIn(this, createAvatar(this, HOST_CENTER_X, 230, 190, eliminated), {duration: 320});
+            fadeIn(this, this.platedText(HOST_CENTER_X, 372, eliminated.alias, textStyle('title', {
                 fontSize: '44px', color: readableOn(eliminated.color, COLORS.bgDeep),
-            }));
-            this.platedText(HOST_CENTER_X, 432, wasBot ? 'was an AI BOT!' : 'was a human...', textStyle('title', {
+            })), {delay: 350});
+            fadeIn(this, this.platedText(HOST_CENTER_X, 432, wasBot ? 'was an AI BOT!' : 'was a human...', textStyle('title', {
                 fontSize: '40px', color: wasBot ? COLORS.green : COLORS.danger,
-            }));
+            })), {delay: 900, duration: 300});
         } else {
-            this.platedText(HOST_CENTER_X, 270, 'No verdict!\nThe bots slip away.', textStyle('title', {fontSize: '48px', align: 'center'}));
+            fadeIn(this, this.platedText(HOST_CENTER_X, 270, 'No verdict!\nThe bots slip away.', textStyle('title', {fontSize: '48px', align: 'center'})),
+                {delay: 300, duration: 300});
         }
 
-        this.platedText(HOST_CENTER_X, 514, narrationEntry(ending).transcript, textStyle('instruction', {
+        const endingLine = this.platedText(HOST_CENTER_X, 514, narrationEntry(ending).transcript, textStyle('instruction', {
             fontSize: '28px', color: COLORS.gold, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
         }));
 
@@ -53,5 +57,7 @@ export class TuringTownHostReveal extends HostStage {
         }));
         // Under the ending line, however many lines that took.
         votes.setOrigin(0.5, 0).setY(590);
+        fadeIn(this, endingLine, {delay: 1300});
+        fadeIn(this, votes, {delay: 1500});
     }
 }

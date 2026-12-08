@@ -2,6 +2,8 @@ import {HOST_CENTER_X, HOST_HEIGHT} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
+import {fadeIn, popIn} from '../../../../core/ui/motion.js';
+import {staggerDelays} from '../../../../core/ui/motionMath.js';
 
 // The roster stands along the bottom; everything else stays above it.
 const ROSTER_Y = HOST_HEIGHT - 130;
@@ -16,6 +18,8 @@ export class GameNightHostPlanning extends HostStage {
     build() {
         this.setTitle('Game Night');
         this.items = [];
+        // The chosen order comes in once; a later redraw of the same screen shows it as it is.
+        this.revealed = false;
         this.thinking = this.platedText(HOST_CENTER_X, 280, '', textStyle('instruction', {fontSize: '34px'}), {padX: 28, padY: 12});
         this.dots = 0;
         this.time.addEvent({delay: 400, loop: true, callback: () => this.tick()});
@@ -48,14 +52,24 @@ export class GameNightHostPlanning extends HostStage {
         const top = this.headerBottom + 18;
         const step = Math.min(84, (ROSTER_TOP - top - 110) / order.length);
         const rowH = Math.min(72, step - 10);
+        const animate = !this.revealed;
+        this.revealed = true;
+        const delays = staggerDelays(order.length, {step: 220, duration: 300});
         order.forEach((game, i) => {
             const y = top + rowH / 2 + i * step;
-            this.items.push(
+            const row = [
                 drawPlate(this.add.graphics(), HOST_CENTER_X - 300, y - rowH / 2, 600, rowH, {edgeAlpha: 0.9, radius: 18}),
                 this.add.text(HOST_CENTER_X - 260, y, `${i + 1}`, textStyle('title', {fontSize: '34px', color: COLORS.gold})).setOrigin(0.5),
                 this.add.text(HOST_CENTER_X - 220, y, game.title, textStyle('title', {fontSize: '32px'})).setOrigin(0, 0.5),
-            );
+            ];
+            this.items.push(...row);
+            if (animate) {
+                // The plate and title fade in; the number pops (one animation per object).
+                fadeIn(this, [row[0], row[2]], {delay: delays[i], duration: 300});
+                popIn(this, row[1], {delay: delays[i], duration: 300});
+            }
         });
+        const lineDelay = (delays.at(-1) ?? 0) + 400;
 
         if (line) {
             const quoteTop = top + order.length * step + 14;
@@ -66,6 +80,7 @@ export class GameNightHostPlanning extends HostStage {
             // A long line shrinks rather than run into the roster.
             for (let size = 26; quote.y + quote.height + 12 > ROSTER_TOP && size > 18; ) quote.setFontSize(size -= 2);
             this.items.push(quote);
+            if (animate) fadeIn(this, quote, {delay: lineDelay, duration: 300});
         }
     }
 }

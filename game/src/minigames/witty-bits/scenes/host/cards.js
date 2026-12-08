@@ -63,5 +63,5 @@ export function drawAnswerCard(scene, {x, y, w, h}, answer, {edge = HEX.cyan, hi
 
 /** The dark strip under a card that holds its author and points after the vote. */
 export function drawCardFooter(scene, {x, w}, top, h) {
-    drawPlate(scene.add.graphics(), x - w / 2, top, w, h, {edge: null, alpha: 0.88, radius: 14});
+    return drawPlate(scene.add.graphics(), x - w / 2, top, w, h, {edge: null, alpha: 0.88, radius: 14});
 }

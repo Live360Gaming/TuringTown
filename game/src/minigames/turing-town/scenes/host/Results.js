@@ -8,6 +8,8 @@ import {getNarration} from '../../../../core/narration/index.js';
 import {truthKey} from '../../narration.js';
 import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {narrationEntry} from '../../../../narration/registry.js';
+import {fadeIn, popIn} from '../../../../core/ui/motion.js';
+import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 
 // The end of the game: who won, and who was a bot all along.
 export class TuringTownHostResults extends HostStage {
@@ -31,25 +33,29 @@ export class TuringTownHostResults extends HostStage {
         const rowW = Math.max(shown.length * gap, 360) + 20;
         drawPlate(this.add.graphics(), HOST_CENTER_X - rowW / 2, 222, rowW, 222);
 
+        // Seat by seat, left to right, each one the same way whatever it was: who, then what they were.
+        const delays = staggerDelays(shown.length, {start: 200, step: 160, duration: 300, budget: REVEAL_MS - 200});
         shown.forEach((role, i) => {
             const player = byId.get(role.playerId);
             const x = startX + i * gap;
-            createAvatar(this, x, 296, 100, player);
+            popIn(this, createAvatar(this, x, 296, 100, player), {delay: delays[i], duration: 300});
             const name = this.add.text(x, 378, role.alias, textStyle('name', {
                 fontSize: '20px', color: readableOn(player.color, COLORS.bgDeep),
             })).setOrigin(0.5);
             if (name.width > gap - 12) name.setScale((gap - 12) / name.width);
-            this.add.text(x, 414, role.wasBot ? 'BOT' : role.imposter ? 'IMPOSTER' : 'HUMAN', textStyle('name', {
+            const chip = this.add.text(x, 414, role.wasBot ? 'BOT' : role.imposter ? 'IMPOSTER' : 'HUMAN', textStyle('name', {
                 fontSize: '26px', color: role.wasBot ? COLORS.green : role.imposter ? COLORS.gold : COLORS.text,
             })).setOrigin(0.5);
+            fadeIn(this, name, {delay: delays[i]});
+            fadeIn(this, chip, {delay: delays[i] + 200});
         });
 
         // Queued behind the ending line, if that is still being said.
         const truth = truthKey(hotSeatWasTheirs);
         if (truth) {
-            this.platedText(HOST_CENTER_X, 500, narrationEntry(truth).transcript, textStyle('instruction', {
+            fadeIn(this, this.platedText(HOST_CENTER_X, 500, narrationEntry(truth).transcript, textStyle('instruction', {
                 fontSize: '30px', color: COLORS.gold, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
-            }));
+            })), {delay: (delays.at(-1) ?? 0) + 400});
             getNarration(this.game).enqueue([truth], {occurrence: 'truth'});
         }
 
