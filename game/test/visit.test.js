@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import EventEmitter from 'eventemitter3';
-import {beginVisit, guard, STALE} from '../src/core/stage/visit.js';
+import {beginVisit} from '../src/core/stage/visit.js';
 
 // A scene that Phaser reuses: the same object and the same `events` on every visit.
 const fakeScene = () => {
@@ -26,11 +26,12 @@ async function staleOperation(settle) {
     const op = (async () => {
         const visit = scene.visit;
         try {
-            const value = await guard(visit, reply.promise);
-            if (value === STALE) return 'stale';
+            await reply.promise;
+            if (!visit.live) return 'stale';
             touched.push('value');
         } catch {
-            if (visit.live) touched.push('error');
+            if (!visit.live) return 'stale';
+            touched.push('error');
         } finally {
             if (visit.live) touched.push('finally');
         }
@@ -55,13 +56,6 @@ test('a reply that fails after the screen left and came back reports nothing', a
     const {touched, outcome} = await staleOperation(reply => reply.reject(new Error('boom')));
     assert.equal(outcome, 'stale');
     assert.deepEqual(touched, []);
-});
-
-test('a live visit gets the value, or the error', async () => {
-    const scene = fakeScene();
-    scene.start();
-    assert.equal(await guard(scene.visit, Promise.resolve(4)), 4);
-    await assert.rejects(guard(scene.visit, Promise.reject(new Error('no'))), /no/);
 });
 
 test('every visit has its own token, so the old one stays dead after a restart', () => {

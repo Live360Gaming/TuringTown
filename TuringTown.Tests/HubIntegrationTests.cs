@@ -196,7 +196,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
     private record Joined(string RoomCode, Guid PlayerId, string PlayerToken, string CharacterId, string Alias, string Color);
 
     [Fact]
-    public async Task The_room_closes_when_the_leader_quits()
+    public async Task Only_the_TV_can_close_the_room()
     {
         HttpClient http = _factory.CreateClient();
         JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
@@ -215,16 +215,17 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await using Client leader = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[0].PlayerId, joined[0].PlayerToken));
         await using Client other = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[1].PlayerId, joined[1].PlayerToken));
 
-        // Only the host or the leader can close the room.
+        // A player, even the leader, cannot close the room: quitting only leaves it.
         await Assert.ThrowsAnyAsync<HubException>(() => other.Connection.InvokeAsync("CloseRoom"));
+        await Assert.ThrowsAnyAsync<HubException>(() => leader.Connection.InvokeAsync("CloseRoom"));
         Assert.Equal(System.Net.HttpStatusCode.OK, (await http.GetAsync($"/api/room/{code}")).StatusCode);
 
-        await leader.Connection.InvokeAsync("CloseRoom");
+        await host.Connection.InvokeAsync("CloseRoom");
 
-        await WaitUntilAsync(() => !host.Closed.IsEmpty && !other.Closed.IsEmpty);
-        Assert.Equal("leader", Assert.Single(host.Closed));
-        Assert.Equal("leader", Assert.Single(other.Closed));
-        Assert.Empty(leader.Closed); // the one who quit is not told
+        await WaitUntilAsync(() => !leader.Closed.IsEmpty && !other.Closed.IsEmpty);
+        Assert.Equal("host", Assert.Single(leader.Closed));
+        Assert.Equal("host", Assert.Single(other.Closed));
+        Assert.Empty(host.Closed); // the one who quit is not told
         Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync($"/api/room/{code}")).StatusCode);
     }
 

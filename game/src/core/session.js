@@ -20,6 +20,7 @@ export const MENU_NOTICE_KEY = 'menuNotice';
 /** How often a player's saved seat is marked as still in use while joined (see core/credentials.js). */
 const TOUCH_MS = 30000;
 const RECONNECTING = 'Reconnecting...';
+const CONNECTING = 'Connecting...';
 
 /**
  * One player's or the host's live connection to a room, and everything the server has told them about it.
@@ -27,7 +28,8 @@ const RECONNECTING = 'Reconnecting...';
  *
  * Events: 'state' (state), 'roster' (roster), 'room' (the lobby's settings and limits), 'chat' (message), 'transcript'
  * (the whole chat again, after a reconnect), 'typing' (Set of player ids), 'progress' ({stageSeq, done, total}),
- * 'link' ('connecting' | 'online' | 'reconnecting'), and
+ * 'link' ('connecting' | 'online' | 'reconnecting'), 'secret' (what only this player was told), 'gameError' (message:
+ * the night could not start its game, shown in the lobby), and
  * 'presence' ({player, status}) with status 'disconnected' | 'reconnected' | 'removed' when someone drops, comes
  * back, or is cleared from the lobby.
  *
@@ -68,10 +70,13 @@ export class GameSession extends Phaser.Events.EventEmitter {
         // What this player already did in the current stage, from the last join result (see yours()).
         this.joinYours = null;
         this.progress = {stageSeq: 0, done: 0, total: 0};
+        // Why the last game could not start, until the room leaves the lobby again.
         this.gameError = null;
         this.clockOffsetMs = 0;
         // Ids of players who have been revealed as bots. Empty until a bot is found.
         this.unmasked = new Set();
+        // The order seats were first seen in, so everyone keeps their place (see seatedRoster).
+        this.seatOrder = null;
 
         this.connection = null;
         this.director = null;
@@ -81,6 +86,14 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.link = 'connecting';
         this.reconnector = null;
         this.unwatch = null;
+        // {promise, resolve, reject} of the first join, from connect() on.
+        this.firstJoin = null;
+        // The leave in flight (core/leave.js), so a second Quit waits for the same one.
+        this.leaving = null;
+        // The TV's followers (attachDirector), each a function that stops it.
+        this.stopNarration = null;
+        this.stopMusic = null;
+        this.stopBackground = null;
     }
 
     /** The seat this session holds, as saved on this device (players only). */
@@ -113,6 +126,8 @@ export class GameSession extends Phaser.Events.EventEmitter {
             onStatus: status => {
                 if (status === 'connected') this.setLink('online');
                 else if (this.link !== 'connecting') this.setLink('reconnecting');
+                // The first join keeps failing (the server is not up yet): say so, instead of showing nothing.
+                else if (status === 'retrying' && !this.closed) showLinkBanner(CONNECTING);
             },
             onGiveUp: err => this.giveUp(err),
         });
@@ -240,7 +255,7 @@ export class GameSession extends Phaser.Events.EventEmitter {
     }
 
     /**
-     * The host or the leader (the first player) quit, or nobody was left, so the room is gone. Everyone else is told goodbye on the menu;
+     * The TV quit, or nobody was left, so the room is gone. Everyone else is told goodbye on the menu;
      * whoever quit already left on their own.
      */
     onRoomClosed(reason) {
@@ -249,12 +264,30 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.forgetSaved();
         closeSession(game, this);
         // `abandoned`: nobody was connected for a long while (the server's RoomSweeper), so the room was closed.
-        const who = reason === 'leader' ? 'The first player has left' : reason === 'abandoned' ? 'Everyone had left' : 'The host has left';
+        const who = reason === 'abandoned' ? 'Everyone had left' : 'The host has left';
         backToMenu(game, `${who}, so the game is over.
 Thanks for playing. Goodbye!`);
     }
 
-    /** Starts moving the screen along with the game. Call once, after connect(). */
+    /**
+     * Connects and starts following the game, once per session: the screens that open a session (Host, PlayerLobby)
+     * call it on every visit. Resolves false when the session closed or the seat is gone for good (the session has then
+     * gone back to the menu by itself), true otherwise. A later call does not wait for the first join: check `joined`.
+     */
+    async open() {
+        if (this.firstJoin) return !this.closed;
+        try {
+            await this.connect();
+        } catch {
+            return false;
+        }
+        // The screen may have been left while connecting; the session still moves with the game.
+        if (this.closed) return false;
+        this.attachDirector();
+        return true;
+    }
+
+    /** Starts moving the screen along with the game. Call once, after connect() (open() does both). */
     attachDirector() {
         this.director?.stop();
         // Before the director: it can create the next screen inside the same event, and that screen's line must survive.
@@ -345,7 +378,8 @@ Thanks for playing. Goodbye!`);
         // Never step back: a state the screen is already past (or already showing) is dropped.
         if (this.state && state.seq <= this.state.seq) return;
         if (this.state?.stage !== state.stage) this.clearTyping();
-        if (state.stage === 'Tutorial') this.gameError = null;
+        // A game is on again (a new try after a failed start), so the old failure no longer applies.
+        if (state.stage !== 'Lobby') this.gameError = null;
         const newStage = this.state?.stageSeq !== state.stageSeq;
         this.state = state;
         // A count that arrived for this stage before the state did is kept.
@@ -447,13 +481,14 @@ Thanks for playing. Goodbye!`);
 
     /**
      * Sends a game action (the hub's Act) for the game and stage entry this client shows. Resolves when the server took
-     * it; rejects with the server's words when it refused (as an Error, so hubErrorMessage reads it like invoke's), and
-     * at once while the connection is down. A game's own api.js names its actions.
+     * it; rejects with the server's words when it refused (as an Error, so hubErrorMessage reads it like invoke's, with
+     * the refusal's `code`, such as 'Stale' or 'SeatTaken', on it), and at once while the connection is down. A game's
+     * own api.js names its actions.
      */
     async act(action, payload = {}) {
         const state = this.state;
         const result = await this.invoke('Act', {gameId: state?.gameId ?? '', stageSeq: state?.stageSeq ?? 0, action, payload});
-        if (!result?.ok) throw new Error(result?.message ?? 'That did not work.');
+        if (!result?.ok) throw Object.assign(new Error(result?.message ?? 'That did not work.'), {code: result?.code ?? null});
     }
 
     /**
@@ -489,6 +524,8 @@ Thanks for playing. Goodbye!`);
         this.unwatch?.();
         hideLinkBanner();
         this.firstJoin?.reject(new Error('Closed.'));
+        this.typing.forEach(timer => clearTimeout(timer));
+        this.typing.clear();
         this.director?.stop();
         if (this.role === 'host') {
             this.game.scene.stop('PresenceToast');

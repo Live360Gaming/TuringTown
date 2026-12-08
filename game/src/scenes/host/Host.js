@@ -57,6 +57,8 @@ export class Host extends Scene {
 
         // This visit's token: a reply that arrives after the host left (or after a later visit began) touches nothing.
         this.visit = beginVisit(this);
+        // Who was ready when this visit last looked (a reused scene must not compare against an old visit's list).
+        this.readyIds = null;
         const visit = this.visit;
         this.savingGames = false;
         this.startPulse = null;
@@ -144,17 +146,8 @@ export class Host extends Scene {
         listen(this, session, 'gameError', this.showGameError);
 
         // Real-time connection: lets the host start the game and moves every screen along with it.
-        if (!session.firstJoin) {
-            try {
-                await session.connect();
-            } catch {
-                // Closed, or the room is gone: the session has already gone back to the menu.
-                return;
-            }
-            if (session.closed) return;
-            session.attachDirector();
-            if (!visit.live) return;
-        }
+        // Closed, or the room is gone: the session has already gone back to the menu.
+        if (!await session.open() || !visit.live) return;
         this.readyIds = new Set(session.roster.filter(p => p.ready).map(p => p.id));
         this.drawRoster(session.roster);
     }

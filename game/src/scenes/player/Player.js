@@ -86,6 +86,7 @@ export class Player extends Scene {
         this.events.once('shutdown', () => {
             this.scale.off('resize', this.layout, this);
             unwatch();
+            this.network.destroy();
         });
     }
 

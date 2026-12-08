@@ -155,8 +155,7 @@ served under a sub-path).
 - Two layouts share one canvas. Boot, menu and **Player** use `Scale.RESIZE` and lay themselves out from the real
   window size. **Host** switches to a fixed 1280x720 (`HOST_*` in `constants.js`) with `FIT`. Switch with
   `enterFullWindow` / `enterFixedSize` in `core/scaling.js`.
-- `core/network.js` `NetworkManager` is an event emitter wrapper over `fetch`. Calls return promises **and** emit events,
-  and `startPolling(name, path, ms)` emits `poll` events (nothing uses it now: the lobby follows `RoomChanged`).
+- `core/network.js` `NetworkManager` is an event emitter wrapper over `fetch`. Calls return promises **and** emit events.
 - Boot loads only the preloader image. Preloader loads all other assets (hard-coded in `Preloader.js`), shows
   `core/ui/LoadingIndicator`, and offers retry when a file fails.
 - Look and feel: `core/theme.js` holds the colors, font stacks and text styles (`textStyle`, `readableOn`); the same values are

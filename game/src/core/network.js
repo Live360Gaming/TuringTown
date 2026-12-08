@@ -4,7 +4,6 @@ export const NetworkEvents = {
     REQUEST: 'request',   // (req)
     RESPONSE: 'response', // (res)  res = {method, path, status, data}
     ERROR: 'error',       // (err)  NetworkError
-    POLL: 'poll',         // (name, data)
 };
 
 export class NetworkError extends Error {
@@ -23,8 +22,6 @@ export class NetworkError extends Error {
  *
  * Every call both returns a promise AND emits events, so scenes can either
  * `await net.post(...)` or subscribe with `net.on('response', ...)`.
- * Since HTTP has no server push, `startPolling` emits `poll` events (plus
- * `poll:<name>`) on an interval.
  */
 export class NetworkManager extends Phaser.Events.EventEmitter {
     constructor({baseUrl = '', timeout = 10000, headers = {}} = {}) {
@@ -32,7 +29,6 @@ export class NetworkManager extends Phaser.Events.EventEmitter {
         this.baseUrl = baseUrl.replace(/\/+$/, '');
         this.timeout = timeout;
         this.headers = {'Content-Type': 'application/json', ...headers};
-        this.polls = new Map();
     }
 
     setHeader(name, value) {
@@ -94,39 +90,7 @@ export class NetworkManager extends Phaser.Events.EventEmitter {
     put(path, body, opts) { return this.request('PUT', path, {...opts, body}); }
     delete(path, opts) { return this.request('DELETE', path, opts); }
 
-    /**
-     * Repeatedly GET `path` and emit `poll` / `poll:<name>` with the result.
-     * Waits for each request to finish before scheduling the next, so slow
-     * responses never pile up. Errors are emitted via `error` and polling continues.
-     */
-    startPolling(name, path, interval = 1000) {
-        this.stopPolling(name);
-        const state = {stopped: false, timer: null, controller: new AbortController()};
-        this.polls.set(name, state);
-
-        const tick = async () => {
-            try {
-                const data = await this.get(path, {signal: state.controller.signal});
-                if (state.stopped) return;
-                this.emit(NetworkEvents.POLL, name, data);
-                this.emit(`${NetworkEvents.POLL}:${name}`, data);
-            } catch { /* already emitted as 'error' */ }
-            if (!state.stopped) state.timer = setTimeout(tick, interval);
-        };
-        tick();
-    }
-
-    stopPolling(name) {
-        const state = this.polls.get(name);
-        if (!state) return;
-        state.stopped = true;
-        clearTimeout(state.timer);
-        state.controller.abort();
-        this.polls.delete(name);
-    }
-
     destroy() {
-        for (const name of [...this.polls.keys()]) this.stopPolling(name);
         this.removeAllListeners();
     }
 }

@@ -34,7 +34,7 @@ function withDocument(run) {
     const previous = globalThis.document;
     globalThis.document = {
         getElementById: id => added.find(el => el.id === id) ?? null,
-        createElement: () => ({style: {}}),
+        createElement: () => ({style: {}, setAttribute() {}}),
         body: {append: el => added.push(el)},
     };
     try {

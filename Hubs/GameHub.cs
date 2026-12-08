@@ -142,14 +142,10 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
     }
 
     /// <summary>
-    /// The host or the leader quits: everyone else is told the room is closed, the game stops and the code stops working.
+    /// The TV quits: everyone else is told the room is closed, the game stops and the code stops working. A player who
+    /// quits only leaves (<see cref="LeaveRoom"/>), even the leader.
     /// </summary>
-    public Task CloseRoom()
-    {
-        Room room = RequireHostOrLeader();
-        string reason = Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host" ? "host" : "leader";
-        return closer.CloseAsync(room, reason, Context.ConnectionId);
-    }
+    public Task CloseRoom() => closer.CloseAsync(RequireHost(), "host", Context.ConnectionId);
 
     /// <summary>
     /// A player leaves the lobby on purpose: their seat is freed at once (no grace period) and, if they led, the next

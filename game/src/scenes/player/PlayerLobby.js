@@ -95,19 +95,10 @@ export class PlayerLobby extends Scene {
         listen(this, session, 'room', this.applyRoom);
         listen(this, session, 'gameError', this.showGameError);
         listen(this, session, 'link', this.showLink);
-        if (!session.firstJoin) {
-            try {
-                // Retries until it works; it fails only when the seat is gone for good, and the session then takes
-                // the player back to the menu with a note (and forgets the seat) by itself.
-                await session.connect();
-            } catch {
-                return;
-            }
-            // The scene may have been left while we were connecting; the session still moves with the game.
-            if (session.closed) return;
-            session.attachDirector();
-            if (!visit.live) return;
-        } else if (!session.joined) {
+        // Retries until it works; it fails only when the seat is gone for good, and the session then takes the player
+        // back to the menu with a note (and forgets the seat) by itself.
+        if (!await session.open() || !visit.live) return;
+        if (!session.joined) {
             this.showLink(session.link);
             return;
         }
@@ -169,13 +160,14 @@ export class PlayerLobby extends Scene {
         if (!enough) text = `Waiting for more players (${roster.length}/${this.minPlayers})...`;
         else if (all) text = you.leader ? 'Everyone is ready. Start when you like!' : 'Everyone is ready. Waiting for the host to start...';
         else text = `Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'} to get ready...`;
-        this.setStatus(this.session.gameError || (this.lineup ? `${text}\n${this.lineup}` : text));
+        // Why the last start failed goes above the waiting line, which still says what the lobby waits for.
+        this.setStatus([this.session.gameError, text, this.lineup].filter(Boolean).join('\n'));
         // The leader's Start button adds a row to the footer.
         if (leaderChanged) this.layout();
     }
 
-    showGameError(message) {
-        this.setStatus(message);
+    showGameError() {
+        this.show();
     }
 
     /** The status line can wrap to more lines, which moves what is under it, so lay out again. */
@@ -185,23 +177,32 @@ export class PlayerLobby extends Scene {
         this.layout();
     }
 
+    /** One press at a time: a second tap while the first is on its way does nothing (the flag lives on the visit). */
     async toggleReady() {
         const visit = this.visit;
+        if (visit.readying) return;
+        visit.readying = true;
         const ready = !this.session.you.ready;
         if (ready) this.sound.play('ready_sfx');
         try {
             await this.session.invoke('SetReady', ready);
         } catch (err) {
             if (visit.live) this.setStatus(hubErrorMessage(err));
+        } finally {
+            visit.readying = false;
         }
     }
 
     async startGame() {
         const visit = this.visit;
+        if (visit.starting) return;
+        visit.starting = true;
         try {
             await this.session.invoke('StartGame');
         } catch (err) {
             if (visit.live) this.setStatus(hubErrorMessage(err));
+        } finally {
+            visit.starting = false;
         }
     }
 

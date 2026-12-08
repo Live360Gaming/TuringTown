@@ -318,3 +318,8 @@ html, body {
     text-align: center;
     pointer-events: none;
 }
+
+/* "This screen is out of date" (core/director.js) wears the same look, one line lower so both can show. */
+#tt-out-of-date {
+    top: calc(env(safe-area-inset-top, 0px) + 60px);
+}

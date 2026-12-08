@@ -161,7 +161,7 @@ Client to server (a refused call throws a `HubException` with a readable message
 |---|---|---|
 | `JoinAsHost(roomCode, hostToken)` / `JoinAsPlayer(roomCode, playerId, playerToken)` | host / player | any time. Returns `{state, roster, you, youKey, transcript, serverTimeUtcMs, unmasked, progress, yours, room, secret}`, read in one step (`Room.Snapshot`). `yours` is what this player already did in the current stage (`{stageSeq, submitted, choice, answers}`), for this player only, so a rejoined phone shows its answer or vote instead of an empty form |
 | `StartGame()` | host, or the leader player (first human to join) | Lobby. Starts the game night. Refused until `MinPlayers` have joined and all are ready |
-| `LeaveRoom()` | player | Any time (the Quit button). In the lobby the seat is freed at once and the next player leads; in a game the player is just away, like a dropped phone. `CloseRoom()` (host) ends the room for everyone |
+| `LeaveRoom()` | player | Any time (the Quit button). In the lobby the seat is freed at once and the next player leads; in a game the player is just away, like a dropped phone. `CloseRoom()` (the TV only; a player who quits, even the leader, only leaves) ends the room for everyone |
 | `SetReady(bool ready)` | player | Lobby. Shown on the TV as a green ring and badge |
 | `TutorialStep(step)` | host | Tutorial |
 | `TutorialDone()` | host, or the leader player (to skip the intro) | Tutorial |

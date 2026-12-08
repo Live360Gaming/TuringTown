@@ -11,11 +11,9 @@ function showOutOfDate() {
     if (document.getElementById('tt-out-of-date')) return;
     const banner = document.createElement('div');
     banner.id = 'tt-out-of-date';
+    banner.className = 'tt-link-banner';
+    banner.setAttribute('role', 'alert');
     banner.textContent = 'This screen is out of date. Please reload the page.';
-    Object.assign(banner.style, {
-        position: 'fixed', top: '0', left: '0', right: '0', zIndex: '1000', padding: '12px',
-        background: '#FF65BD', color: '#0B0D1A', font: '700 18px sans-serif', textAlign: 'center',
-    });
     document.body.append(banner);
 }
 
