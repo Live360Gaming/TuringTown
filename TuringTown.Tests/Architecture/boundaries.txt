@@ -22,7 +22,6 @@
 #
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
 @S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
-@S16 Found by this test: the transcript archive (Services/Storage) records Turing Town's questions and rounds. It is Turing Town's own archive and moves with it once core stops naming it (D5).
 @C1 Client core imports each game by name (main.js, minigames/stageMusic.js). Removed by manifest discovery (F).
 @C4 Narration scopes name Turing Town's stages (Transition, final Reveal, Results). Removed by a manifest narrationScope hook (F).
 @C5 Turing Town's narration lines are in the shared manifest. Per-game narration json (F).
@@ -36,9 +35,6 @@ S1 ref GameHub OnboardingAnswer
 S1 ref GameHub ShoutOutEngine
 S1 ref GameHub TuringTownEngine
 S1 ref GameHub WittyBitsEngine
-
-S16 ref ArchivedQuestion QuestionKind
-S16 ref GameArchive RoundOutcome
 
 C1 id minigames/stageMusic.js shout-out
 C1 id minigames/stageMusic.js turing-town

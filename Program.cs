@@ -70,21 +70,6 @@ builder.Services.AddSingleton<ILlmClient>(sp => new GuardedLlmClient(
     new FoundryLlmClient(sp.GetRequiredService<IOptions<FoundryOptions>>(), sp.GetRequiredService<IOptions<AiOptions>>()),
     sp.GetRequiredService<AiBudget>(), sp.GetRequiredService<ILogger<GuardedLlmClient>>()));
 
-// The opt-in transcript archive (off by default).
-builder.Services.AddSingleton<IGameArchive>(sp =>
-{
-    StorageOptions storage = sp.GetRequiredService<IOptions<StorageOptions>>().Value;
-    if (!storage.ArchiveTranscripts) return new NullGameArchive();
-    return storage.Provider switch
-    {
-        StorageProvider.AzureBlob => BlobGameArchive.Create(storage.Blob),
-        StorageProvider.LocalFile => new FileGameArchive(
-            Path.Combine(sp.GetRequiredService<IHostEnvironment>().ContentRootPath, "transcripts"),
-            sp.GetRequiredService<ILogger<FileGameArchive>>()),
-        _ => new InMemoryGameArchive()
-    };
-});
-
 // Content safety for every chat line, answer and generated question (Azure AI Content Safety when configured).
 builder.Services.AddSingleton<IContentFilter>(sp =>
 {

@@ -47,6 +47,21 @@ public sealed class TuringTownModule(
     public static void AddServices(IServiceCollection services)
     {
         services.AddAiCalls(TuringTownAiCalls.All);
+
+        // The opt-in transcript archive (Storage:ArchiveTranscripts, off by default).
+        services.AddSingleton<IGameArchive>(sp =>
+        {
+            StorageOptions storage = sp.GetRequiredService<IOptions<StorageOptions>>().Value;
+            if (!storage.ArchiveTranscripts) return new NullGameArchive();
+            return storage.Provider switch
+            {
+                StorageProvider.AzureBlob => BlobGameArchive.Create(storage.Blob),
+                StorageProvider.LocalFile => new FileGameArchive(
+                    Path.Combine(sp.GetRequiredService<IHostEnvironment>().ContentRootPath, "transcripts"),
+                    sp.GetRequiredService<ILogger<FileGameArchive>>()),
+                _ => new InMemoryGameArchive()
+            };
+        });
         services.AddSingleton<ScriptedBotAgent>();
         services.AddSingleton<IBotAgent>(sp => sp.GetRequiredService<ScriptedBotAgent>());
         services.AddSingleton<BuiltInQuestionGenerator>();

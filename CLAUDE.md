@@ -93,7 +93,8 @@ served under a sub-path).
 - Non-GET requests get `no-store` cache headers via middleware in `Program.cs`.
 - Room create/join are rate limited per client address (`RateLimits:RoomRequestsPerMinute`, the `rooms` policy).
 - `Services/Storage/`: `IBotMemoryStore` is per-bot memory keyed by `BotKey` (one game only, no way to list keys, never
-  holds roles). `IGameArchive` saves transcripts only when `Storage:ArchiveTranscripts` is on (in memory, or Azure Blob).
+  holds roles) and the `Storage` settings. Turing Town's `IGameArchive` (`Services/Games/TuringTown/GameArchive.cs`) saves
+  transcripts only when `Storage:ArchiveTranscripts` is on (in memory, or Azure Blob).
 - Seasonal art: `SeasonProvider` (`Season:Mode`, Auto = Christmas in December) is served by `GET /api/config`.
   `core/season.js` loads it before the art, and a season's `assets/seasons/<season>/manifest.json` lists only the
   texture keys it replaces; everything else keeps the normal art.
