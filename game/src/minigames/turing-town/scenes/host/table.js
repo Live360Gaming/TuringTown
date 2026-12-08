@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import {HOST_CENTER_X, HOST_WIDTH} from '../../../../constants.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {textStyle} from '../../../../core/theme.js';
+import {animate} from '../../../../core/ui/motion.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 
 // The TV's game screen: everyone sits in a random order along a long table, and what they say pops up in a
@@ -44,15 +45,16 @@ export function createTable(scene, {drift = false, ceiling = () => 140} = {}) {
     const startDrift = (avatar, seatX, range) => {
         const step = () => {
             if (!avatar.active) return;
-            const tween = scene.tweens.add({
+            // A wander that never ends (each step starts the next); none at all under reduced motion.
+            const {tween} = animate(scene, {
                 targets: avatar,
                 x: seatX + Phaser.Math.Between(-range, range),
                 duration: Phaser.Math.Between(1200, 3200),
                 delay: Phaser.Math.Between(0, 600),
                 ease: 'Sine.easeInOut',
                 onComplete: step,
-            });
-            driftTweens.push(tween);
+            }, {loop: true});
+            if (tween) driftTweens.push(tween);
         };
         step();
     };
@@ -140,9 +142,8 @@ export function createTable(scene, {drift = false, ceiling = () => 140} = {}) {
 
         scene.time.delayedCall(BUBBLE_SECONDS * 1000, () => {
             if (bubbles.get(message.playerId) !== bubble) return;
-            scene.tweens.add({
-                targets: bubble, alpha: 0, duration: 400,
-                onComplete: () => {
+            animate(scene, {targets: bubble, alpha: 0, duration: 400}, {
+                final: () => {
                     bubble.destroy();
                     if (bubbles.get(message.playerId) === bubble) bubbles.delete(message.playerId);
                 },
@@ -170,7 +171,7 @@ export function createTable(scene, {drift = false, ceiling = () => 140} = {}) {
         background.fillTriangle(-10, -10, 10, -10, 0, 4);
         const dots = [-22, 0, 22].map((dx, i) => {
             const dot = scene.add.circle(dx, -33, 7, 0x6b7280);
-            scene.tweens.add({targets: dot, y: -41, duration: 350, yoyo: true, repeat: -1, delay: i * 140, ease: 'Sine.easeInOut'});
+            animate(scene, {targets: dot, y: -41, duration: 350, yoyo: true, repeat: -1, delay: i * 140, ease: 'Sine.easeInOut'}, {loop: true});
             return dot;
         });
         const x = Math.min(HOST_WIDTH - 54, Math.max(54, seat.avatar.x));

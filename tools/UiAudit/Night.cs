@@ -35,6 +35,10 @@ public sealed class Night(Audit audit, bool capture)
 
     private readonly ConcurrentBag<Capture> _captures = [];
     private readonly ConcurrentBag<string> _misses = [];
+    // Animations (core/ui/motion.js) that broke the rules: any at all under reduced motion, or one still running past
+    // the reveal budget with motion on.
+    private readonly ConcurrentBag<string> _motion = [];
+    private const int MotionBudgetMs = 2000;
     private readonly ConcurrentDictionary<long, bool> _captured = new();
     private readonly SemaphoreSlim _shootLock = new(1, 1);
     private readonly List<(string Key, long StageSeq, bool BuzzSent)> _buzzes = [];
@@ -53,6 +57,7 @@ public sealed class Night(Audit audit, bool capture)
     {
         await using IBrowser browser = await audit.LaunchAsync();
         Audit.Log($"browser {browser.BrowserType.Name} {browser.Version}");
+        audit.ReduceMotion = capture;
 
         // ---------------------------------------------------------------- the TV: menu, then a room
         _tv = await audit.NewPageAsync(browser, "tv", 1920, 1080, touch: false);
@@ -141,6 +146,7 @@ public sealed class Night(Audit audit, bool capture)
                 pending.Add(Task.Run(async () =>
                 {
                     await Task.Delay(settle);
+                    await CheckMotionAsync(key);
                     await CaptureStageAsync(s, key, occurrence, typing);
                 }));
             }
@@ -150,11 +156,16 @@ public sealed class Night(Audit audit, bool capture)
                 {
                     await Task.Delay(1500);
                     await ShootUnpausedAsync(s, key, occurrence);
+                    await Task.Delay(1000);
+                    await CheckMotionAsync(key);
                 }));
             }
         }
         Require(started, "the night started");
         await Task.WhenAll(pending);
+        audit.Check(_motion.IsEmpty, capture
+            ? $"under reduced motion no animation runs ({string.Join("; ", _motion.Take(5))})"
+            : $"with motion on every animation ends within {MotionBudgetMs} ms ({string.Join("; ", _motion.Take(5))})");
         await Task.Delay(3000);
         Require(_watch.Latest.GetProperty("stage").GetString() == "Lobby", "the night ended back in the lobby");
         // Back in the lobby the phones keep the session they had (no second connection), with nothing of the night left.
@@ -184,7 +195,10 @@ public sealed class Night(Audit audit, bool capture)
     private void Require(bool ok, string what)
     {
         audit.Check(ok, what);
-        if (!ok) throw new InvalidOperationException("cannot go on: " + what);
+        if (ok) return;
+        // The run stops before the console report is written, so say here what the browsers complained about.
+        foreach (string line in audit.ConsoleErrors.Distinct()) Audit.Log("console: " + line);
+        throw new InvalidOperationException("cannot go on: " + what);
     }
 
     private static async Task Try(Func<Task> act, string what)
@@ -353,6 +367,8 @@ public sealed class Night(Audit audit, bool capture)
                 all.Add(new Capture("", "", null, 0, 0, 0, t.Client.Replace("-leader", ""), name, Path.GetRelativePath(audit.Out, file), problems));
             }
             await t.Page.SetViewportSizeAsync(t.Home.W, t.Home.H);
+            // Let the page lay out at its own size again before the run taps anything on it.
+            await Task.Delay(450);
         }));
         return [.. all];
     }
@@ -445,6 +461,36 @@ public sealed class Night(Audit audit, bool capture)
     }
 
     /// <summary>The plain night: one TV shot shortly after each stage starts, kept only if the stage is still on.</summary>
+    // Every animation made through core/ui/motion.js on a page, as JSON: its scene, whether it loops, and its age.
+    private const string MotionProbe = @"() => {
+        if (!window.__ttAudit) return '[]';
+        const now = performance.now();
+        return JSON.stringify(window.__ttAudit.game.scene.getScenes(true).flatMap(s => s.tweens.getTweens()
+            .filter(t => t.ttMotion)
+            .map(t => ({scene: s.scene.key, loop: !!t.ttLoop || t.isInfinite, age: Math.round(now - t.ttBorn)}))));
+    }";
+
+    /// <summary>
+    /// Under reduced motion there must be no animation at all; with motion on, none that ends on its own may still run
+    /// past the budget (loops, such as the drifting characters, do not count).
+    /// </summary>
+    private async Task CheckMotionAsync(string key)
+    {
+        foreach ((string who, IPage page) in new[] { ("tv", _tv) }.Concat(_players.Select((p, i) => ($"p{i}", p))))
+        {
+            string json;
+            try { json = await page.EvaluateAsync<string>(MotionProbe); }
+            catch (PlaywrightException) { continue; } // the page is between loads
+            foreach (JsonElement t in JsonDocument.Parse(json).RootElement.EnumerateArray())
+            {
+                string scene = t.GetProperty("scene").GetString()!;
+                int age = t.GetProperty("age").GetInt32();
+                if (capture) _motion.Add($"{key} {who} {scene}");
+                else if (!t.GetProperty("loop").GetBoolean() && age > MotionBudgetMs) _motion.Add($"{key} {who} {scene} {age} ms");
+            }
+        }
+    }
+
     private async Task ShootUnpausedAsync(JsonElement s, string key, int occurrence)
     {
         long stageSeq = s.GetProperty("stageSeq").GetInt64();

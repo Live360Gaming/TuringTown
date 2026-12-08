@@ -1,6 +1,8 @@
 import {HOST_CENTER_X} from '../../../../constants.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {HEX, textStyle} from '../../../../core/theme.js';
+import {animate} from '../../../../core/ui/motion.js';
+import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 
 const BAR_W = 520;
 const NAME_W = 260;
@@ -16,6 +18,7 @@ export function addMeter(scene, meter, {y, rowHeight = 44} = {}) {
     const plateLeft = left - NAME_W - 40;
     const plateW = BAR_W + NAME_W + 40 + 120;
     drawPlate(scene.add.graphics(), plateLeft, y - rowHeight / 2 - 12, plateW, meter.length * rowHeight + 24);
+    const delays = staggerDelays(meter.length, {step: 120, duration: 900, budget: REVEAL_MS});
     meter.forEach((level, i) => {
         const rowY = y + i * rowHeight;
         const name = scene.add.text(left - 16, rowY, level.alias, textStyle('name', {fontSize: `${fontSize}px`})).setOrigin(1, 0.5);
@@ -24,7 +27,7 @@ export function addMeter(scene, meter, {y, rowHeight = 44} = {}) {
         scene.add.rectangle(left, rowY, BAR_W, 24, HEX.surfaceRaised).setOrigin(0, 0.5);
         const fill = scene.add.rectangle(left, rowY, BAR_W * level.percent / 100, 24, i === 0 && level.votes > 0 ? HEX.pink : HEX.cyan)
             .setOrigin(0, 0.5).setScale(0, 1);
-        scene.tweens.add({targets: fill, scaleX: 1, duration: 900, delay: i * 120, ease: 'Cubic.easeOut'});
+        animate(scene, {targets: fill, scaleX: 1, duration: 900, delay: delays[i], ease: 'Cubic.easeOut'}, {final: () => fill.setScale(1, 1)});
         scene.add.text(left + BAR_W + 16, rowY, `${level.percent}%`, textStyle('name', {fontSize: `${fontSize}px`})).setOrigin(0, 0.5);
     });
 }

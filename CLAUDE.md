@@ -140,6 +140,11 @@ served under a sub-path).
   `core/ui/Button.js`. Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
   (`this.add.dom`) are placed by their top-left corner (`setOrigin(0, 0)`): Phaser's cached size, used to centre them,
   lags behind CSS size changes.
+- **Animation** goes through `core/ui/motion.js` (`animate`, `popIn`, `staggerIn`, `pulse`, `shake`, `countUp`, `burst`):
+  under reduced motion or in a scene that is not running it draws the final state and makes no tween, every helper
+  writes its final state itself, only scale and alpha move, and no game logic waits for an animation. Entrances settle
+  within 1.2 s and reveals within 2 s (`core/ui/motionMath.js`); UiAudit `capture` runs under reduced motion and checks
+  for no animation, `plain` checks the 2 s budget. Bots and humans always get the same animation.
 - **TV text** goes on a plate when it sits on the art: `HostStage.platedText` or `drawPlate` (`core/ui/Plate.js`). Screens
   lay content out between `headerBottom` and `narrationTop` (the top of the narration caption while it shows), so
   nothing hides under the header or the caption.

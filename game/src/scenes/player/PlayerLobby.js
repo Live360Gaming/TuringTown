@@ -12,6 +12,7 @@ import {lineupLine} from "../../core/lineup.js";
 import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
+import * as motion from "../../core/ui/motion.js";
 
 // Waiting screen: the player has joined and sees the alias and character the server gave them until the host
 // starts the game. It also keeps the GameSession for the whole visit; after a game ends the director brings the
@@ -281,8 +282,9 @@ export class PlayerLobby extends Scene {
         this.picker.scroll = scroll;
         const x = this.picker.view ? -scroll : 0;
         this.tweens.killTweensOf(this.pickerStrip);
-        if (animate) this.tweens.add({targets: this.pickerStrip, x, duration: 220, ease: 'Cubic.easeOut'});
-        else this.pickerStrip.x = x;
+        const place = () => { this.pickerStrip.x = x; };
+        if (animate) motion.animate(this, {targets: this.pickerStrip, x, duration: 220, ease: 'Cubic.easeOut'}, {final: place});
+        else place();
         this.updatePickerArrows();
     }
 

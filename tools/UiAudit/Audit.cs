@@ -161,10 +161,18 @@ public sealed class Audit(IPlaywright playwright, Options options, string outDir
         return playwright.Chromium.LaunchAsync(launch);
     }
 
+    /// <summary>Pages made from now on ask for reduced motion (capture: still screens, so the shots are stable).</summary>
+    public bool ReduceMotion { get; set; }
+
     /// <summary>A page in its own context (its own storage, like its own device), with errors collected.</summary>
     public async Task<IPage> NewPageAsync(IBrowser browser, string who, int w, int h, bool touch)
     {
-        IBrowserContext context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = w, Height = h }, HasTouch = touch });
+        IBrowserContext context = await browser.NewContextAsync(new()
+        {
+            ViewportSize = new() { Width = w, Height = h },
+            HasTouch = touch,
+            ReducedMotion = ReduceMotion ? ReducedMotion.Reduce : null,
+        });
         return await WatchAsync(await context.NewPageAsync(), who);
     }
 
