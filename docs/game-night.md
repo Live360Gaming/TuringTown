@@ -156,4 +156,11 @@ The optional `GameNight` section (`GameNightOptions`):
    - `data/game.json`, and `data/narration.json` for recorded lines (the same entries as `narration/manifest.json`;
      keys must be unique across games). `game/test/games.test.js` checks the folder.
 5. Run the tests: `GameModuleContractTests` plays every registered game on the app's own settings (to the end with
-   nobody acting and a player dropping, paused, cancelled) and checks no role field is ever broadcast.
+   nobody acting and a player dropping, paused, cancelled) and checks no role field is ever broadcast, and
+   `NightOrderTests` plays every order of the games. Regenerate the golden files with `TURINGTOWN_UPDATE_BASELINES=1`:
+   `Baselines/stages.txt`, `wire-schemas.txt` and `settings.txt` gain the game's stages, data and settings.
+
+Close Call (`Services/Games/CloseCall/`, `minigames/close-call/`) is the smallest example: no tutorial, no Results
+screen, no chat, no AI, and `"enabled": false`, so players never see it. Adding it touched only those two folders, one
+line in `Program.cs`, and the documented exceptions: its own tests in `TuringTown.Tests/Games/CloseCall/`, the
+regenerated golden files, and (for a game with art) binary assets under `game/public/assets/<game>/`.

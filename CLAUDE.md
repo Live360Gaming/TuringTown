@@ -84,7 +84,8 @@ served under a sub-path).
   decides) and broadcasts a full `GameState` on every
   change. Witty Bits (prompts, funny answers, head-to-head votes) is `Services/Games/WittyBits/WittyBitsEngine`, see
   [docs/witty-bits.md](docs/witty-bits.md). Shout Out (buzz-in trivia written for the room's decades) is
-  `Services/Games/ShoutOut/ShoutOutEngine`, see [docs/shout-out.md](docs/shout-out.md). All share `GameClock` and `GameStages`. **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`, and
+  `Services/Games/ShoutOut/ShoutOutEngine`, see [docs/shout-out.md](docs/shout-out.md). Close Call (estimation, no AI) is an
+  experimental game shipped disabled (`"enabled": false`), the smallest example of a game. All share `GameClock` and `GameStages`. **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`, and
   `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster is
   anonymous (`PlayerSeat.ToLobbyInfo`: bots join at the start, so a lobby name would mark the bots), bots and humans get
   the same defaults (ready, faces picked the same way), and unmasking is published together with the stage that
