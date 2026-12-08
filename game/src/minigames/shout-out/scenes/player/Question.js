@@ -4,6 +4,7 @@ import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.j
 import {COLORS, textStyle} from '../../../../core/theme.js';
 import {answer, buzz} from '../../api.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
+import {animate, pulse} from '../../../../core/ui/motion.js';
 
 const BUZZ_READY = 0xff2d6f;
 const BUZZ_WAIT = 0x55597d;
@@ -24,6 +25,11 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
         this.questionText = this.addText(data.text ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
 
+        // A ring that keeps swelling out of the buzzer while it is open: "now!". It sits in a box the layout moves and
+        // sizes, so the ring's own scale is free for the swell. None under reduced motion.
+        const ring = this.add.circle(0, 0, 150).setStrokeStyle(10, BUZZ_READY);
+        this.ringBox = this.add.container(0, 0, [ring]).setVisible(false);
+        this.ringSwell = animate(this, {targets: ring, scale: 1.3, alpha: 0, duration: 900, repeat: -1, ease: 'Sine.easeOut'}, {loop: true}).tween;
         this.button = this.add.circle(0, 0, 150, BUZZ_WAIT).setStrokeStyle(8, 0xffffff).setInteractive({useHandCursor: true});
         this.buttonLabel = this.add.text(0, 0, 'BUZZ', textStyle('button', {fontSize: '64px', color: COLORS.text})).setOrigin(0.5).setResolution(window.devicePixelRatio);
         this.button.on('pointerdown', () => this.buzz());
@@ -40,8 +46,10 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
     }
 
     tick() {
-        if (this.out || this.sent) return;
+        const live = !this.out && !this.sent;
         const open = this.session.serverNow() >= (this.session.state.data?.buzzOpensAtUtcMs ?? 0);
+        this.ringBox.setVisible(live && open && !!this.ringSwell);
+        if (!live) return;
         this.button.setFillStyle(open ? BUZZ_READY : BUZZ_WAIT);
         if (!this.locked) this.statusText.setText(open ? 'Know it? BUZZ!' : 'Read the question...');
     }
@@ -50,6 +58,10 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
         if (this.out || this.sent) return;
         this.sent = true;
         vibrate(60);
+        // Pressed in: a quick squash of the buzzer and its word (the buzz itself goes at once).
+        pulse(this, this.button, {scale: 0.9, duration: 90});
+        pulse(this, this.buttonLabel, {scale: 0.9, duration: 90});
+        this.ringBox.setVisible(false);
         const visit = this.visit;
         buzz(this.session)
             .then(() => { if (this.isCurrent(visit)) this.statusText.setText('You buzzed first!'); })
@@ -83,7 +95,9 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
         const radius = Math.max(48, Math.min(area.w * 0.42, (area.h - statusH) / 2 - m.space.sm, 170));
         const y = area.y + (area.h - statusH) / 2;
         // Scaled rather than resized, so the tap area grows with it.
+        this.button.ttMotionHandle?.snap();
         this.button.setPosition(area.x + area.w / 2, y).setScale(radius / 150);
+        this.ringBox.setPosition(area.x + area.w / 2, y).setScale(radius / 150);
         this.buttonLabel.setPosition(area.x + area.w / 2, y).setFontSize(Math.max(24, Math.round(radius * 0.4)));
         this.statusText.setPosition(area.x + area.w / 2, y + radius + m.space.md + this.statusText.height / 2);
     }

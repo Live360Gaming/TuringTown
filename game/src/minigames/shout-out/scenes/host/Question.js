@@ -4,6 +4,7 @@ import {createAvatar} from '../../../../core/characters.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
 import {drawOptions, drawQuestion, showQuestionHeader} from './board.js';
+import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 
 // A question on the TV: the question, then the four answers. "Get ready..." until buzzing opens, then "BUZZ IN!".
 export class ShoutOutHostQuestion extends HostStage {
@@ -36,7 +37,11 @@ export class ShoutOutHostQuestion extends HostStage {
         const open = this.session.serverNow() >= opensAt;
         const label = open ? 'BUZZ IN!' : 'Get ready...';
         // Ticks ten times a second; only a change of words redraws the text and its plate.
-        if (this.status.text !== label) this.status.setColor(open ? COLORS.green : COLORS.gold).setText(label);
+        if (this.status.text === label) return;
+        const opening = open && this.status.text !== '';
+        this.status.setColor(open ? COLORS.green : COLORS.gold).setText(label);
+        // The moment buzzing opens is the moment to look up, so it flashes in.
+        if (opening) fadeIn(this, this.status, {duration: 180});
     }
 }
 
@@ -54,8 +59,9 @@ export class ShoutOutHostBuzzed extends HostStage {
 
         const player = this.session.roster.find(p => p.id === data.buzzerId);
         const y = HOST_HEIGHT - 70;
+        // Whoever buzzed pops up, the same for everyone.
         if (player) {
-            createAvatar(this, HOST_CENTER_X - 230, y, 100, player);
+            popIn(this, createAvatar(this, HOST_CENTER_X - 230, y, 100, player), {duration: 280});
             addNameplate(this, HOST_CENTER_X - 230, y + 56, player, {maxWidth: 200, fontSize: 18});
         }
         const buzzed = this.platedText(HOST_CENTER_X + 60, y, `${data.buzzerAlias ?? 'Someone'} buzzed in!`,
