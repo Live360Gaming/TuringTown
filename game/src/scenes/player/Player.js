@@ -138,6 +138,16 @@ export class Player extends Scene {
         this.layout();
     }
 
+    /** The code box shakes once and its edge turns pink (style.css, .tt-refused) until the code is edited. */
+    showRefused() {
+        const input = this.codeInput.node;
+        input.classList.remove('tt-refused');
+        // Read the layout so the browser restarts the animation when the class comes back.
+        void input.offsetWidth;
+        input.classList.add('tt-refused');
+        input.addEventListener('input', () => input.classList.remove('tt-refused'), {once: true});
+    }
+
     /** Leave the join screen and go back to the main menu. */
     quit() {
         this.scene.start('MainMenu');
@@ -180,6 +190,7 @@ export class Player extends Scene {
                 return;
             }
             this.setStatus(err.message);
+            this.showRefused();
         } finally {
             if (visit.live) this.joining = false;
         }

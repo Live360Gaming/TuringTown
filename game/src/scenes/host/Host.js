@@ -15,6 +15,7 @@ import {getMusic, LOBBY_TRACK, loadStageMusic, playTrack} from "../../core/music
 import {lineupLine} from "../../core/lineup.js";
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
+import {popIn, pulse} from "../../core/ui/motion.js";
 
 // Overlay scenes launched on top of the lobby (see scenes/host/overlays).
 const OVERLAYS = ['HostSettings', 'QuitConfirm'];
@@ -59,6 +60,9 @@ export class Host extends Scene {
         this.visit = beginVisit(this);
         // Who was ready when this visit last looked (a reused scene must not compare against an old visit's list).
         this.readyIds = null;
+        // The seats, and the ready seats, the lineup last drew this visit: only a change animates (null: draw still).
+        this.shownIds = null;
+        this.shownReady = null;
         const visit = this.visit;
         this.savingGames = false;
         this.startPulse = null;
@@ -270,6 +274,12 @@ export class Host extends Scene {
         const feet = 640;
         const y = feet - size / 2;
 
+        // The first drawing of a visit stays still; after that a new seat pops in and a newly ready badge pulses.
+        const shown = this.shownIds;
+        const shownReady = this.shownReady;
+        this.shownIds = ids;
+        this.shownReady = new Set(roster.filter(p => p.ready).map(p => p.id));
+
         for (let i = 0; i < slots; i++) {
             const x = startX + i * gap;
             const player = roster[i];
@@ -278,7 +288,10 @@ export class Host extends Scene {
                 this.rosterItems.push(avatar);
                 // Ready players are covered in green and cut to the ring drawn around them.
                 if (player.ready) this.rosterItems.push(...this.drawReadyOverlay(avatar, x, y, size));
-                this.rosterItems.push(this.drawReadyBadge(x, feet + 28, player.ready));
+                const badge = this.drawReadyBadge(x, feet + 28, player.ready);
+                this.rosterItems.push(badge);
+                if (shown && !shown.has(player.id)) popIn(this, avatar);
+                else if (shownReady && player.ready && !shownReady.has(player.id)) pulse(this, badge, {scale: 1.15, duration: 180});
                 if (!player.connected) {
                     this.rosterItems.push(this.add.text(x, feet + 56, 'Reconnecting…',
                         textStyle('bodyOnArt', {fontSize: '16px', color: COLORS.pink})).setOrigin(0.5));

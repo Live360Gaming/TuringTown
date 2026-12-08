@@ -5,6 +5,8 @@ import {createPlatedText} from '../../../../core/ui/Plate.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {TRANSITIONS} from '../../data/transitions.js';
 import {transitionDone} from '../../api.js';
+import {buzz as vibrate} from '../../../../core/haptics.js';
+import {popIn} from '../../../../core/ui/motion.js';
 
 // The same words as the TV while the announcer explains the next part. The first player can skip.
 export class TuringTownPlayerTransition extends PlayerStage {
@@ -14,6 +16,7 @@ export class TuringTownPlayerTransition extends PlayerStage {
 
     build() {
         this.timerText.setVisible(false);
+        this.youBeat = null;
         this.title = this.addText('', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.captionText = this.addText('', {align: 'center'});
         // Who is on the hot seat (a heading), then their question and the answer under their name (a quote card).
@@ -37,8 +40,16 @@ export class TuringTownPlayerTransition extends PlayerStage {
 
         const hot = data.hotSeat;
         this.detailText.setText(hot ? '' : data.hostLine ?? '');
-        this.nameText.setText(!hot ? '' : hot.id === this.session.you?.id ? 'It is YOU!' : hot.alias)
+        const you = !!hot && hot.id === this.session.you?.id;
+        this.nameText.setText(!hot ? '' : you ? 'It is YOU!' : hot.alias)
             .setColor(hot ? readableOn(hot.color) : COLORS.text);
+        // Only on this phone, and once per beat: the hot seat is yours.
+        const beat = `${this.session.state.stageSeq}:${data.beat}`;
+        if (you && this.youBeat !== beat) {
+            this.youBeat = beat;
+            popIn(this, this.nameText, {duration: 320});
+            vibrate([30, 40, 30]);
+        }
         const quote = hot && data.beat === 'answer' ? `${data.topic}\n"${data.answer ?? 'said nothing'}"` : '';
         this.quoteCard.setText(quote).setVisible(!!quote);
         if (this.metrics) this.relayout();

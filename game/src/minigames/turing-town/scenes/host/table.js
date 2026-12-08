@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import {HOST_CENTER_X, HOST_WIDTH} from '../../../../constants.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {textStyle} from '../../../../core/theme.js';
-import {animate} from '../../../../core/ui/motion.js';
+import {animate, popIn, pulse} from '../../../../core/ui/motion.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 
 // The TV's game screen: everyone sits in a random order along a long table, and what they say pops up in a
@@ -139,6 +139,9 @@ export function createTable(scene, {drift = false, ceiling = () => 140} = {}) {
         const x = Math.min(HOST_WIDTH - width / 2 - 10, Math.max(width / 2 + 10, seat.avatar.x));
         const bubble = scene.add.container(x, bottom, [background, text]).setDepth(3);
         bubbles.set(message.playerId, bubble);
+        // The bubble grows out of its tail and the speaker gives a small nod: the same for every seat, bot or human.
+        popIn(scene, bubble, {from: 0.7, duration: 200});
+        pulse(scene, seat.avatar, {scale: 1.06, duration: 140});
 
         scene.time.delayedCall(BUBBLE_SECONDS * 1000, () => {
             if (bubbles.get(message.playerId) !== bubble) return;

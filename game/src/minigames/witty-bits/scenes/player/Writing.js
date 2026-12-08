@@ -1,6 +1,7 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {submitAnswer} from '../../api.js';
+import {buzz as vibrate} from '../../../../core/haptics.js';
 
 const MAX_LENGTH = 80;
 
@@ -121,6 +122,7 @@ export class WittyBitsPlayerWriting extends PlayerStage {
                 myAnswers(this.session).add(text);
                 field.box.remove();
             }
+            vibrate(30);
 
             if (this.sent.size === this.fields.length) {
                 this.form.destroy();

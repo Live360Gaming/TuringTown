@@ -2,6 +2,7 @@ import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {guess} from '../../api.js';
 import {formatNumber, parseGuess, withUnit} from '../../format.js';
+import {buzz as vibrate} from '../../../../core/haptics.js';
 
 // Type a number for the question on the TV. The guess can be changed until time runs out.
 export class CloseCallPlayerGuess extends PlayerStage {
@@ -84,6 +85,7 @@ export class CloseCallPlayerGuess extends PlayerStage {
         try {
             await guess(this.session, value);
             if (!this.isCurrent(visit)) return;
+            vibrate(30);
             this.sent = value;
             this.showSent();
         } catch (err) {

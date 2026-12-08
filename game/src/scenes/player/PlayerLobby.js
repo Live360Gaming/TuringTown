@@ -13,6 +13,7 @@ import {GameSession, getSession, leaveToMenu, setSession} from "../../core/sessi
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
 import * as motion from "../../core/ui/motion.js";
+import {buzz as vibrate} from "../../core/haptics.js";
 
 // Waiting screen: the player has joined and sees the alias and character the server gave them until the host
 // starts the game. It also keeps the GameSession for the whole visit; after a game ends the director brings the
@@ -40,6 +41,10 @@ export class PlayerLobby extends Scene {
         this.background = this.add.image(0, 0, 'background');
         this.panel = this.add.graphics();
         this.avatar = null;
+        // The face and the ready state this visit last showed: a new pick pops in and getting ready pulses (every
+        // roster push redraws the avatar, so the change is found here); the first drawing does neither.
+        this.shownCharacter = null;
+        this.shownReady = null;
         this.pickerTiles = [];
         this.picker = {mode: 'grid', scroll: 0, maxScroll: 0, cell: 0, view: null, drag: null, centred: false};
         // The tiles live in one container so the strip can scroll and be clipped; a single zone over the picker
@@ -130,6 +135,10 @@ export class PlayerLobby extends Scene {
         this.refreshPicker();
         this.updateReady();
         this.layout();
+        if (this.shownCharacter && this.shownCharacter !== you.characterId) motion.popIn(this, this.avatar);
+        else if (this.shownReady === false && you.ready) motion.pulse(this, this.avatar, {scale: 1.08, duration: 180});
+        this.shownCharacter = you.characterId;
+        this.shownReady = !!you.ready;
     }
 
     /** The room's limits, pushed by the server: the leader's Start button needs the minimum number of players. */
@@ -187,6 +196,7 @@ export class PlayerLobby extends Scene {
         if (ready) this.sound.play('ready_sfx');
         try {
             await this.session.invoke('SetReady', ready);
+            if (ready && visit.live) vibrate(30);
         } catch (err) {
             if (visit.live) this.setStatus(hubErrorMessage(err));
         } finally {
