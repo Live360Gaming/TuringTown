@@ -159,13 +159,17 @@ public partial class WireBaselineTests
 
     // ---------------------------------------------------------------- settings
 
-    /// <summary>The settings sections the app binds (Foundry is left out: it only holds secrets).</summary>
-    private static readonly (string Section, Type Options)[] Sections =
+    /// <summary>
+    /// The core settings sections the app binds (Foundry is left out: it only holds secrets). Each game's own section
+    /// comes between the night's and the AI's, in registration order (<see cref="GameOptionsSection"/>).
+    /// </summary>
+    private static readonly (string Section, Type Options)[] SectionsBeforeGames =
+        [("Game", typeof(GameOptions)), ("GameNight", typeof(GameNightOptions))];
+
+    private static readonly (string Section, Type Options)[] SectionsAfterGames =
     [
-        ("Game", typeof(GameOptions)), ("GameNight", typeof(GameNightOptions)), ("TuringTown", typeof(TuringTownOptions)),
-        ("WittyBits", typeof(WittyBitsOptions)), ("ShoutOut", typeof(ShoutOutOptions)), ("Ai", typeof(AiOptions)),
-        ("Storage", typeof(StorageOptions)), ("ContentSafety", typeof(ContentSafetyOptions)), ("RateLimits", typeof(RateLimitOptions)),
-        ("Season", typeof(SeasonOptions))
+        ("Ai", typeof(AiOptions)), ("Storage", typeof(StorageOptions)), ("ContentSafety", typeof(ContentSafetyOptions)),
+        ("RateLimits", typeof(RateLimitOptions)), ("Season", typeof(SeasonOptions))
     ];
 
     /// <summary>
@@ -181,7 +185,8 @@ public partial class WireBaselineTests
         using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(b => b.UseEnvironment("Baseline"));
         List<string> lines = [];
-        foreach ((string section, Type type) in Sections)
+        IEnumerable<(string, Type)> games = factory.Services.GetServices<GameOptionsSection>().Select(s => (s.Section, s.Options));
+        foreach ((string section, Type type) in SectionsBeforeGames.Concat(games).Concat(SectionsAfterGames))
         {
             Type options = typeof(IOptions<>).MakeGenericType(type);
             object value = options.GetProperty("Value")!.GetValue(factory.Services.GetRequiredService(options))!;

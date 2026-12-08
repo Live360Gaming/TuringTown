@@ -146,7 +146,9 @@ public sealed class BoundaryTests
     {
         (_, Boundaries scan) = Scan(Read());
 
-        Assert.Equal(["shout-out", "turing-town", "witty-bits"], scan.Games);
+        // Other games may have a folder too (a new game adds its own), so only the built-in ones are named here.
+        Assert.Subset(scan.Games.ToHashSet(), new HashSet<string> { "shout-out", "turing-town", "witty-bits" });
+        Assert.Equal(scan.Games.Order(StringComparer.Ordinal), scan.Games);
         Assert.Equal("ShoutOut", Boundaries.Pascal("shout-out"));
     }
 

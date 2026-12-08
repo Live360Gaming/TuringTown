@@ -39,6 +39,10 @@ public sealed class GameDefinitions
     /// <summary>The embedded definitions with every game enabled, whatever the data says (for tests).</summary>
     public static GameDefinitions AllEnabled() => new(ReadEmbedded(), forceEnabled: true);
 
+    /// <summary>The embedded definitions with exactly <paramref name="gameIds"/> enabled (for tests that play known games).</summary>
+    public static GameDefinitions Only(params string[] gameIds) =>
+        new(ReadEmbedded().Select(d => d with { Enabled = gameIds.Contains(d.Id) }));
+
     public GameDefinition? Find(string gameId) => _byId.GetValueOrDefault(gameId);
 
     public bool IsEnabled(string gameId) => _forceEnabled || (Find(gameId)?.Enabled ?? true);

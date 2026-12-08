@@ -24,18 +24,27 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         public Task<bool> IsAllowedAsync(string text, ContentPolicy policy, CancellationToken ct) => Task.FromResult(false);
     }
 
-    /// <summary>Plays Turing Town first, then Witty Bits, then Shout Out, so a test knows which game comes when.</summary>
+    /// <summary>
+    /// Plays Turing Town first, then Witty Bits, then Shout Out, so a test knows which game comes when; any other game on
+    /// offer comes after them (a plan must play every game once).
+    /// </summary>
     private sealed class TuringTownFirst : IGameNightPlanner
     {
-        public Task<GameNightPlan> PlanAsync(GameNightPlanRequest request, CancellationToken ct) =>
-            Task.FromResult(new GameNightPlan([TuringTownModule.Id, WittyBitsModule.Id, ShoutOutModule.Id], "Bring it on."));
+        private static readonly string[] First = [TuringTownModule.Id, WittyBitsModule.Id, ShoutOutModule.Id];
+
+        public Task<GameNightPlan> PlanAsync(GameNightPlanRequest request, CancellationToken ct)
+        {
+            string[] offered = request.Games.Select(g => g.GameId).ToArray();
+            return Task.FromResult(new GameNightPlan([.. First.Where(offered.Contains), .. offered.Except(First)], "Bring it on."));
+        }
     }
 
     private readonly WebApplicationFactory<Program> _factory;
 
     public HubIntegrationTests(WebApplicationFactory<Program> factory)
     {
-        _factory = factory.WithWebHostBuilder(builder => builder.ConfigureServices(s => s.AddSingleton<IGameNightPlanner>(new TuringTownFirst()).AddSingleton(GameDefinitions.AllEnabled())).ConfigureAppConfiguration((_, config) =>
+        _factory = factory.WithWebHostBuilder(builder => builder.ConfigureServices(s => s.AddSingleton<IGameNightPlanner>(new TuringTownFirst())
+            .AddSingleton(GameDefinitions.Only(TuringTownModule.Id, WittyBitsModule.Id, ShoutOutModule.Id))).ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["TuringTown:TutorialMaxSeconds"] = "30",

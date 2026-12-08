@@ -62,7 +62,7 @@ public class NightOrderTests
         Assert.DoesNotContain(states, s => s.Stage == NightStages.Planning);
         Assert.Equal(games.Length - 1, states.Where(s => s.Stage == NightStages.Scoreboard).Select(s => s.StageSeq).Distinct().Count());
         Assert.Contains(states, s => s.Stage == NightStages.Finale);
-        Assert.All(games, id => Assert.Contains(states, s => s.GameId == id && s.Stage == CommonStages.Results));
+        // Not every game ends on a Results screen (a game without IAwaitsContinue just ends), so that is not checked here.
     }
 
     [Theory]

@@ -174,7 +174,7 @@ public class GameModuleContractTests
         Assert.Equal(gameId, run.Engine.GameKey);
 
         Player dropped = run.Humans[0];
-        bool hasDropped = false;
+        bool hasDropped = false, continued = false;
         await run.UntilAsync(() => run.Outcome.IsCompleted, "the end of the game", async () =>
         {
             // Past its first stage, a phone goes away: the game must not wait for it.
@@ -185,18 +185,19 @@ public class GameModuleContractTests
                 if (run.Engine is IWatchesPresence watcher) await watcher.NotifyPresenceChangedAsync();
             }
             // The host leaves the Results screen as soon as it shows.
-            if (run.Engine is IAwaitsContinue { AwaitingContinue: not null } awaiting) awaiting.Continue();
+            if (run.Engine is IAwaitsContinue { AwaitingContinue: not null } awaiting && awaiting.Continue() is null) continued = true;
         });
 
         GameResult outcome = await run.Outcome;
         Assert.True(outcome.Completed, $"{gameId} did not complete");
         Assert.True(hasDropped);
 
-        // Every state it sent is its own, and it reached its Results.
+        // Every state it sent is its own, and a game that holds a screen for the host to continue from got there. A game
+        // without one (no IAwaitsContinue) just ends.
         GameState[] states;
         lock (run.Broadcasts.States) states = run.Broadcasts.States.ToArray();
         Assert.All(states, s => Assert.Equal(gameId, s.GameId));
-        Assert.Contains(states, s => s.Stage == CommonStages.Results);
+        Assert.Equal(run.Engine is IAwaitsContinue, continued);
 
         // Points only for seated players; only bots unmasked.
         HashSet<Guid> seats = run.Seats.Select(s => s.Id).ToHashSet();

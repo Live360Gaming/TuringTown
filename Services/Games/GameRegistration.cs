@@ -30,8 +30,15 @@ public sealed class GameRegistrationBuilder(IServiceCollection services, IConfig
         where TOptions : class
     {
         services.Configure<TOptions>(configuration.GetSection(optionsSection));
+        services.AddSingleton(new GameOptionsSection(optionsSection, typeof(TOptions)));
         services.AddSingleton<IGameModule, TModule>();
         TModule.AddServices(services);
         return this;
     }
 }
+
+/// <summary>
+/// A registered game's settings section and the options type bound from it, one per <see cref="GameRegistrationBuilder.Add{TModule, TOptions}"/>
+/// call, so code that lists every setting (the settings golden test) finds a new game's without naming it.
+/// </summary>
+public sealed record GameOptionsSection(string Section, Type Options);
