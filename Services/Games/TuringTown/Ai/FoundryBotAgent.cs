@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
@@ -21,7 +20,6 @@ public sealed class FoundryBotAgent(
     IOptions<AiOptions> options,
     ILogger<FoundryBotAgent> logger) : IBotAgent
 {
-    private static readonly byte[] ProcessKey = RandomNumberGenerator.GetBytes(32);
 
     private AiCalls Calls => options.Value.Calls;
 
@@ -51,7 +49,7 @@ public sealed class FoundryBotAgent(
             new LlmCall("Chat", system, user, null, call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, Scope(ctx)), ct);
 
         GuardResult guarded = BotOutputGuard.CheckChat(result.Text, new GuardInput(
-            Canary(ctx.Key.GameId), system, ctx.BotAlias, ctx.AlivePlayers, ctx.ChatMaxLength, ctx.OwnLines, request.Recent));
+            PromptCanary.For(ctx.Key.GameId), system, ctx.BotAlias, ctx.AlivePlayers, ctx.ChatMaxLength, ctx.OwnLines, request.Recent));
 
         if (guarded.Rejected is not null) logger.LogDebug("A bot's chat line was thrown away: {Reason}", guarded.Rejected);
         return guarded.Text;
@@ -148,7 +146,7 @@ public sealed class FoundryBotAgent(
             new LlmCall("Onboarding", system, user, Schema("onboarding", schema, "answers"), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, Scope(ctx)), ct);
 
         List<OnboardingAnswer> answers = [];
-        string canary = Canary(ctx.Key.GameId);
+        string canary = PromptCanary.For(ctx.Key.GameId);
         foreach (JsonElement a in ParseJson(result.Text).GetProperty("answers").EnumerateArray())
         {
             string text = PromptText.NormalizeDashes(PromptText.Sanitize(a.GetProperty("text").GetString(), 300));
@@ -194,7 +192,7 @@ public sealed class FoundryBotAgent(
             new LlmCall("RoundNotes", system, user, Schema("round_notes", schema, "summary", "suspicions", "claims"), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, Scope(ctx)), ct);
 
         JsonElement json = ParseJson(result.Text);
-        string canary = Canary(ctx.Key.GameId);
+        string canary = PromptCanary.For(ctx.Key.GameId);
 
         // These notes are built from what players typed, so they are cleaned, bounded and checked like any other model output.
         string summary = PromptText.Sanitize(json.GetProperty("summary").GetString(), 600);
@@ -227,7 +225,7 @@ public sealed class FoundryBotAgent(
     private string SystemPrompt(BotContext ctx, ContentPolicy policy) =>
         prompts.Render("bot-system", new Dictionary<string, string>
         {
-            ["canary"] = Canary(ctx.Key.GameId),
+            ["canary"] = PromptCanary.For(ctx.Key.GameId),
             ["tone"] = prompts.Tone(policy)
         });
 
@@ -254,7 +252,7 @@ public sealed class FoundryBotAgent(
             votes = h.Tally.Select(t => new { player = t.Alias, votes = t.Votes })
         })),
         // The game night as the room has seen it (its highlights quote players, so it is JSON like the rest).
-        ["night"] = FoundryWittyBotAgent.Night(ctx.Night),
+        ["night"] = PromptJson.Night(ctx.Night),
         ["notes"] = notes is null ? "null" : PromptJson.Serialize(new { notes.Summary, notes.Suspicions, notes.Claims }),
         ["own_lines"] = PromptJson.Serialize(ctx.OwnLines.Select(l => l.Text))
     };
@@ -298,12 +296,6 @@ public sealed class FoundryBotAgent(
             : "";
 
     private static string Scope(BotContext ctx) => ctx.Key.GameId.ToString("N");
-
-    /// <summary>
-    /// A per-game random string the model is told never to write. If it comes back, the prompt is leaking.
-    /// </summary>
-    internal static string Canary(Guid gameId) =>
-        "zq" + Convert.ToHexString(HMACSHA256.HashData(ProcessKey, gameId.ToByteArray()))[..12].ToLowerInvariant();
 
     // ---------------------------------------------------------------- JSON helpers
 

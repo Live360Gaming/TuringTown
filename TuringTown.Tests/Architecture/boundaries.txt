@@ -23,7 +23,6 @@
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
 @S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
 @S8 One AgentSet field, one Program.cs wiring block and one AiCalls setting per game agent. Removed by per-game AiAgent<T> selectors and game-declared call settings (D5).
-@S14 Found by this test, not in the first audit: the Turing Town and Witty Bits AI adapters call each other's helpers (FoundryBotAgent.Canary, FoundryWittyBotAgent.Night). The shared helpers move to core AI code (D5: not a plain file move).
 @S16 Found by this test: the transcript archive (Services/Storage) records Turing Town's questions and rounds. It is Turing Town's own archive and moves with it once core stops naming it (D5).
 @C1 Client core imports each game by name (main.js, minigames/stageMusic.js). Removed by manifest discovery (F).
 @C4 Narration scopes name Turing Town's stages (Transition, final Reveal, Results). Removed by a manifest narrationScope hook (F).
@@ -81,9 +80,6 @@ S8 ref Program IWittyBotAgent
 S8 ref Program IWittyPromptGenerator
 S8 ref Program ScriptedBotAgent
 S8 ref Program ScriptedWittyBotAgent
-
-S14 cross FoundryBotAgent FoundryWittyBotAgent
-S14 cross FoundryWittyBotAgent FoundryBotAgent
 
 S16 ref ArchivedQuestion QuestionKind
 S16 ref GameArchive RoundOutcome

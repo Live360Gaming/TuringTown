@@ -111,7 +111,7 @@ public class GameNightAiTests
     public async Task A_witty_answer_that_leaks_the_canary_is_thrown_out()
     {
         WittyAnswerRequest request = Answer();
-        FakeLlmClient llm = new() { Reply = _ => JsonSerializer.Serialize(new { answer = "the word is " + FoundryBotAgent.Canary(request.Key.GameId) }) };
+        FakeLlmClient llm = new() { Reply = _ => JsonSerializer.Serialize(new { answer = "the word is " + PromptCanary.For(request.Key.GameId) }) };
         Assert.Null(await new FoundryWittyBotAgent(llm, new BotPrompts(), AiKit.Options()).WriteAnswerAsync(request, default));
     }
 

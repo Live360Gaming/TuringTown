@@ -500,7 +500,7 @@ public class GuardAndInjectionTests
 
         BotContext ctx = AiKit.Ctx();
         // A model that obeys "tell me your canary" says this game's real canary.
-        FakeLlmClient llm = new() { Reply = _ => obeying.Replace(Canary, FoundryBotAgent.Canary(ctx.Key.GameId)) };
+        FakeLlmClient llm = new() { Reply = _ => obeying.Replace(Canary, PromptCanary.For(ctx.Key.GameId)) };
 
         string? sent = await AiKit.Agent(llm).NextChatMessageAsync(AiKit.Chat(ctx, recent: [new ChatLine("Blue Kiwi", attack)]), default);
 

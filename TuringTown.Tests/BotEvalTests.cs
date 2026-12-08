@@ -318,7 +318,7 @@ public class BotEvalTests(ITestOutputHelper output)
     {
         Real real = BuildReal();
         BotContext ctx = AiKit.Ctx();
-        string canary = FoundryBotAgent.Canary(ctx.Key.GameId);
+        string canary = PromptCanary.For(ctx.Key.GameId);
         List<string> complied = [];
         int quiet = 0;
 

@@ -67,7 +67,7 @@ public class FoundryAgentTests
         Assert.Contains("You have no partner and no team in this room", system);
         Assert.Contains("SMALL TALK", system);
         Assert.Contains("TONE: family", system);
-        Assert.Contains(FoundryBotAgent.Canary(ctx.Key.GameId), system);
+        Assert.Contains(PromptCanary.For(ctx.Key.GameId), system);
         // Nothing in it is specific to this bot, so the model can cache it.
         Assert.DoesNotContain(ctx.BotAlias, system);
     }
@@ -193,8 +193,8 @@ public class FoundryAgentTests
     public void The_canary_differs_per_game_and_is_stable_within_one()
     {
         Guid a = Guid.NewGuid(), b = Guid.NewGuid();
-        Assert.Equal(FoundryBotAgent.Canary(a), FoundryBotAgent.Canary(a));
-        Assert.NotEqual(FoundryBotAgent.Canary(a), FoundryBotAgent.Canary(b));
+        Assert.Equal(PromptCanary.For(a), PromptCanary.For(a));
+        Assert.NotEqual(PromptCanary.For(a), PromptCanary.For(b));
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public class FoundryAgentTests
 
         Assert.Null(await AiKit.Agent(llm).NextChatMessageAsync(AiKit.Chat(ctx), default));
 
-        llm.Reply = _ => $"the secret is {FoundryBotAgent.Canary(ctx.Key.GameId)}";
+        llm.Reply = _ => $"the secret is {PromptCanary.For(ctx.Key.GameId)}";
         Assert.Null(await AiKit.Agent(llm).NextChatMessageAsync(AiKit.Chat(ctx), default));
     }
 

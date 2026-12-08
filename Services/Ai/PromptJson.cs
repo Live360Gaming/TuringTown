@@ -12,6 +12,9 @@ public static class PromptJson
 
     public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
 
+    /// <summary>The night's public team context for a prompt, or <c>null</c> outside a night.</summary>
+    public static string Night(TeamContext? night) => night is null ? "null" : Serialize(night);
+
     /// <summary>Chat lines as <c>[{"from": alias, "text": ...}]</c>, with invisible characters removed.</summary>
     public static string Lines(IEnumerable<ChatLine> lines) =>
         Serialize(lines.Select(l => new { from = l.Alias, text = PromptText.Sanitize(l.Text, 300) }));

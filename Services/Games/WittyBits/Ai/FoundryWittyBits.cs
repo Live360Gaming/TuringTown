@@ -53,7 +53,7 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
         string user = prompts.Render("witty-answer-task", new Dictionary<string, string>
         {
             ["alias"] = request.Alias,
-            ["night"] = Night(request.Night),
+            ["night"] = PromptJson.Night(request.Night),
             ["taken"] = PromptJson.Serialize(request.Taken.TakeLast(30).Select(t => PromptText.Sanitize(t, 100))),
             ["prompt"] = PromptJson.Serialize(request.Prompt),
             ["max_length"] = request.MaxLength.ToString()
@@ -68,7 +68,7 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
         if (string.IsNullOrWhiteSpace(answer)) return null;
 
         answer = PromptText.NormalizeDashes(answer).Trim().Trim('"', '\'').Trim();
-        return BotOutputGuard.IsBad(answer, FoundryBotAgent.Canary(request.Key.GameId), system) ? null : answer;
+        return BotOutputGuard.IsBad(answer, PromptCanary.For(request.Key.GameId), system) ? null : answer;
     }
 
     public async Task<string?> VoteAsync(WittyVoteRequest request, CancellationToken ct)
@@ -80,7 +80,7 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
         string user = prompts.Render("witty-vote-task", new Dictionary<string, string>
         {
             ["alias"] = request.Alias,
-            ["night"] = Night(request.Night),
+            ["night"] = PromptJson.Night(request.Night),
             ["prompt"] = PromptJson.Serialize(request.Prompt),
             ["answers"] = PromptJson.Serialize(request.Answers.Where(a => !a.Missing).Select(a => new { id = a.Id, text = PromptText.Sanitize(a.Text, 100) }))
         });
@@ -96,10 +96,9 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
 
     private string System(BotKey key, Models.ContentPolicy policy) => prompts.Render("witty-system", new Dictionary<string, string>
     {
-        ["canary"] = FoundryBotAgent.Canary(key.GameId),
+        ["canary"] = PromptCanary.For(key.GameId),
         ["tone"] = prompts.Tone(policy)
     });
 
     /// <summary>The night as quoted JSON (its highlights are player text), or null outside a game night.</summary>
-    internal static string Night(TeamContext? night) => night is null ? "null" : PromptJson.Serialize(night);
 }
