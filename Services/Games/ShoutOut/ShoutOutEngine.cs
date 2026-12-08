@@ -49,8 +49,8 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     private IReadOnlyList<TriviaOption> _options = [];
     private TaskCompletionSource _signal = GameClock.NewSignal();
 
-    private readonly TaskCompletionSource _tutorialDone = GameClock.NewSignal();
-    private readonly TaskCompletionSource _resultsDone = GameClock.NewSignal();
+    private readonly TutorialGate _tutorial;
+    private readonly ContinueGate _results;
 
     internal ShoutOutEngine(
         Room room,
@@ -70,6 +70,8 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
         _stages = new GameStages(room, broadcaster, _clock, ShoutOutModule.Id, _cts.Token);
+        _tutorial = new TutorialGate(room, broadcaster, ShoutOutModule.Id, ShoutOutStages.Tutorial);
+        _results = new ContinueGate(room, ShoutOutStages.Results);
         _bots = new ShoutOutBotPolicy(options, random);
         _logger = logger;
         _night = night;
@@ -145,7 +147,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     {
         TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
         await _stages.EnterAsync(ShoutOutStages.Tutorial, 0, 0, max, null);
-        await _clock.WaitAsync(max, _tutorialDone.Task);
+        await _clock.WaitAsync(max, _tutorial.Done);
     }
 
     /// <summary>Questions from the generator (validated, topped up from the built-in bank), each passing the content filter.</summary>
@@ -353,7 +355,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     {
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
         await _stages.EnterAsync(ShoutOutStages.Results, 0, 0, duration, new ShoutOutResultsData(Standings()));
-        await _clock.WaitAsync(duration, _resultsDone.Task);
+        await _clock.WaitAsync(duration, _results.Done);
     }
 
     private IReadOnlyList<Standing> Standings()
@@ -508,32 +510,14 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
 
     public Task<string?> SetPausedAsync(bool paused) => _stages.SetPausedAsync(paused);
 
-    public async Task<string?> TutorialStepAsync(int step)
-    {
-        if (step is < 0 or > 100) return "That tutorial step does not exist.";
-        if (_room.State.GameId != GameKey || !_room.TryUpdateState(ShoutOutStages.Tutorial, s => s with { Step = step }, out GameState state))
-            return "The tutorial is not running.";
+    public Task<string?> TutorialStepAsync(int step) => _tutorial.StepAsync(step);
 
-        await _broadcaster.StateChanged(_room, state);
-        return null;
-    }
+    public string? TutorialDone() => _tutorial.Finish();
 
-    public string? TutorialDone()
-    {
-        if (_room.State.Stage != ShoutOutStages.Tutorial) return "The tutorial is not running.";
-        _tutorialDone.TrySetResult();
-        return null;
-    }
-
-    public string? EndResults()
-    {
-        if (_room.State.Stage != ShoutOutStages.Results) return "The game is not over yet.";
-        _resultsDone.TrySetResult();
-        return null;
-    }
+    public string? EndResults() => _results.Continue();
 
     /// <summary>The game holds its Results screen until the host or the leader continues.</summary>
-    public string? AwaitingContinue => _room.State.Stage == ShoutOutStages.Results ? ShoutOutStages.Results : null;
+    public string? AwaitingContinue => _results.Awaiting;
 
     string? IAwaitsContinue.Continue() => EndResults();
 

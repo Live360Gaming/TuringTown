@@ -46,8 +46,8 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     private readonly Dictionary<Guid, string> _votes = [];
     private TaskCompletionSource _stageDone = GameClock.NewSignal();
 
-    private readonly TaskCompletionSource _tutorialDone = GameClock.NewSignal();
-    private readonly TaskCompletionSource _resultsDone = GameClock.NewSignal();
+    private readonly TutorialGate _tutorial;
+    private readonly ContinueGate _results;
 
     public WittyBitsEngine(
         Room room,
@@ -68,6 +68,8 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
         _stages = new GameStages(room, broadcaster, _clock, WittyBitsModule.Id, _cts.Token);
+        _tutorial = new TutorialGate(room, broadcaster, WittyBitsModule.Id, WittyBitsStages.Tutorial);
+        _results = new ContinueGate(room, WittyBitsStages.Results);
         _logger = logger;
         _night = night;
     }
@@ -154,7 +156,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     {
         TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
         await _stages.EnterAsync(WittyBitsStages.Tutorial, 0, 0, max, null);
-        await _clock.WaitAsync(max, _tutorialDone.Task);
+        await _clock.WaitAsync(max, _tutorial.Done);
     }
 
     /// <summary>
@@ -337,7 +339,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
         await _stages.EnterAsync(WittyBitsStages.Results, 0, 0, duration, new WittyResultsData(standings));
-        await _clock.WaitAsync(duration, _resultsDone.Task);
+        await _clock.WaitAsync(duration, _results.Done);
     }
 
     // ---------------------------------------------------------------- the bots
@@ -520,32 +522,14 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
 
     public Task<string?> SetPausedAsync(bool paused) => _stages.SetPausedAsync(paused);
 
-    public async Task<string?> TutorialStepAsync(int step)
-    {
-        if (step is < 0 or > 100) return "That tutorial step does not exist.";
-        if (_room.State.GameId != GameKey || !_room.TryUpdateState(WittyBitsStages.Tutorial, s => s with { Step = step }, out GameState state))
-            return "The tutorial is not running.";
+    public Task<string?> TutorialStepAsync(int step) => _tutorial.StepAsync(step);
 
-        await _broadcaster.StateChanged(_room, state);
-        return null;
-    }
+    public string? TutorialDone() => _tutorial.Finish();
 
-    public string? TutorialDone()
-    {
-        if (_room.State.Stage != WittyBitsStages.Tutorial) return "The tutorial is not running.";
-        _tutorialDone.TrySetResult();
-        return null;
-    }
-
-    public string? EndResults()
-    {
-        if (_room.State.Stage != WittyBitsStages.Results) return "The game is not over yet.";
-        _resultsDone.TrySetResult();
-        return null;
-    }
+    public string? EndResults() => _results.Continue();
 
     /// <summary>The game holds its Results screen until the host or the leader continues.</summary>
-    public string? AwaitingContinue => _room.State.Stage == WittyBitsStages.Results ? WittyBitsStages.Results : null;
+    public string? AwaitingContinue => _results.Awaiting;
 
     string? IAwaitsContinue.Continue() => EndResults();
 
