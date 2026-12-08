@@ -89,20 +89,20 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
     /// <summary>Through the tutorial and the category vote (every human picks the first category) to question 1.</summary>
     public async Task ToFirstQuestionAsync()
     {
-        await ToAsync(Stage.Tutorial);
+        await ToAsync(ShoutOutStages.Tutorial);
         Assert.Null(Engine.TutorialDone());
-        await ToAsync(Stage.Categories);
+        await ToAsync(ShoutOutStages.Categories);
         string first = ((CategoriesData)Room.State.Data!).Categories[0].Id;
         foreach (Player human in Humans)
             Assert.Null(await Engine.VoteCategoriesAsync(human.Id, [first]));
-        await ToAsync(Stage.Question, 1);
+        await ToAsync(ShoutOutStages.Question, 1);
     }
 
     /// <summary>Moves the clock until buzzing is open on the current question.</summary>
     public Task ToBuzzOpenAsync() =>
-        UntilAsync(() => Stage == Stage.Question && Time.GetUtcNow().ToUnixTimeMilliseconds() >= Question.BuzzOpensAtUtcMs, "buzzing open");
+        UntilAsync(() => Stage == ShoutOutStages.Question && Time.GetUtcNow().ToUnixTimeMilliseconds() >= Question.BuzzOpensAtUtcMs, "buzzing open");
 
-    public AnswerRevealData LastReveal() => (AnswerRevealData)States.Last(s => s.Stage == Stage.AnswerReveal).Data!;
+    public AnswerRevealData LastReveal() => (AnswerRevealData)States.Last(s => s.Stage == ShoutOutStages.AnswerReveal).Data!;
 
     public Task StateChanged(Room room, GameState state)
     {
@@ -146,12 +146,12 @@ public class ShoutOutFlowTests
         Player a = h.Humans[0], b = h.Humans[1];
         Assert.Null(h.Engine.Buzz(a.Id));
         Assert.Equal("Someone beat you to it!", h.Engine.Buzz(b.Id));
-        await h.ToAsync(Stage.Buzzed);
+        await h.ToAsync(ShoutOutStages.Buzzed);
         Assert.Equal(a.Id, h.Question.BuzzerId);
         Assert.NotNull(h.Engine.Answer(b.Id, "a")); // not their turn
 
         Assert.Null(h.Engine.Answer(a.Id, "a"));
-        await h.ToAsync(Stage.AnswerReveal);
+        await h.ToAsync(ShoutOutStages.AnswerReveal);
         AnswerRevealData reveal = h.LastReveal();
         Assert.Equal("a", reveal.CorrectId);
         TriviaAttempt attempt = Assert.Single(reveal.Attempts);
@@ -169,17 +169,17 @@ public class ShoutOutFlowTests
 
         Player a = h.Humans[0], b = h.Humans[1];
         Assert.Null(h.Engine.Buzz(a.Id));
-        await h.ToAsync(Stage.Buzzed);
+        await h.ToAsync(ShoutOutStages.Buzzed);
         Assert.Null(h.Engine.Answer(a.Id, "b"));
 
         // Back to the question, open at once, with A out.
-        await h.UntilAsync(() => h.Stage == Stage.Question && h.Question.Out.Contains(a.Id), "the question reopened");
+        await h.UntilAsync(() => h.Stage == ShoutOutStages.Question && h.Question.Out.Contains(a.Id), "the question reopened");
         Assert.Equal("You already had a go at this one.", h.Engine.Buzz(a.Id));
         Assert.Null(h.Engine.Buzz(b.Id));
-        await h.ToAsync(Stage.Buzzed);
+        await h.ToAsync(ShoutOutStages.Buzzed);
         Assert.Null(h.Engine.Answer(b.Id, "a"));
 
-        await h.ToAsync(Stage.AnswerReveal);
+        await h.ToAsync(ShoutOutStages.AnswerReveal);
         TriviaAttempt[] attempts = [.. h.LastReveal().Attempts];
         Assert.Equal([(a.Id, false, -h.Options.WrongPoints), (b.Id, true, h.Options.CorrectPoints)],
             attempts.Select(x => (x.PlayerId, x.Correct, x.Points)));
@@ -204,19 +204,19 @@ public class ShoutOutFlowTests
     {
         ShoutOutHarness h = new(humans: 2, o => o.Questions = 2);
         await h.ToFirstQuestionAsync();
-        await h.ToAsync(Stage.AnswerReveal, 1);
+        await h.ToAsync(ShoutOutStages.AnswerReveal, 1);
         Assert.Empty(h.LastReveal().Attempts);
 
-        await h.ToAsync(Stage.Question, 2);
+        await h.ToAsync(ShoutOutStages.Question, 2);
         Assert.True(h.Question.Double);
         await h.ToBuzzOpenAsync();
         Assert.Null(h.Engine.Buzz(h.Humans[0].Id));
-        await h.ToAsync(Stage.Buzzed);
+        await h.ToAsync(ShoutOutStages.Buzzed);
         Assert.Null(h.Engine.Answer(h.Humans[0].Id, "a"));
-        await h.ToAsync(Stage.AnswerReveal, 2);
+        await h.ToAsync(ShoutOutStages.AnswerReveal, 2);
         Assert.Equal(2 * h.Options.CorrectPoints, Assert.Single(h.LastReveal().Attempts).Points);
 
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(ShoutOutStages.Results);
         Assert.Null(h.Engine.EndResults());
         GameOutcome outcome = await h.Outcome;
         Assert.True(outcome.Completed);
@@ -228,9 +228,9 @@ public class ShoutOutFlowTests
     public async Task The_category_vote_counts_the_bots_too_and_checks_the_picks()
     {
         ShoutOutHarness h = new(humans: 2);
-        await h.ToAsync(Stage.Tutorial);
+        await h.ToAsync(ShoutOutStages.Tutorial);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Categories);
+        await h.ToAsync(ShoutOutStages.Categories);
         CategoriesData data = (CategoriesData)h.Room.State.Data!;
         Assert.Equal(h.Options.CategoryChoices, data.Categories.Count);
 
@@ -251,10 +251,10 @@ public class ShoutOutFlowTests
         // Dice that always come up low: every bot knows every answer and buzzes as soon as it may.
         ShoutOutHarness h = new(humans: 2, o => o.Questions = 2, random: () => 0.0);
         await h.ToFirstQuestionAsync();
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(ShoutOutStages.Results);
 
         Guid[] bots = h.Seats.Where(s => s.IsBot).Select(s => s.Id).ToArray();
-        Assert.Contains(h.States.Where(s => s.Stage == Stage.AnswerReveal).SelectMany(s => ((AnswerRevealData)s.Data!).Attempts),
+        Assert.Contains(h.States.Where(s => s.Stage == ShoutOutStages.AnswerReveal).SelectMany(s => ((AnswerRevealData)s.Data!).Attempts),
             a => bots.Contains(a.PlayerId) && a.Correct);
         Assert.All(h.Messages, m =>
         {

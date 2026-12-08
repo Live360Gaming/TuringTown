@@ -12,8 +12,8 @@ public class GameFlowTests
         Harness h = new(humans: 2);
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
-        await h.ToAsync(Stage.Reveal, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
 
         // Collapse repeats (tutorial steps etc.) and compare the order the clients were told about.
         List<Stage> order = h.States.Select(s => s.Stage).Aggregate(new List<Stage>(), (list, s) =>
@@ -22,7 +22,7 @@ public class GameFlowTests
             return list;
         });
 
-        Assert.Equal([Stage.Tutorial, Stage.Onboarding, Stage.Discussion, Stage.Voting, Stage.Reveal], order);
+        Assert.Equal([TuringTownStages.Tutorial, TuringTownStages.Onboarding, TuringTownStages.Discussion, TuringTownStages.Voting, TuringTownStages.Reveal], order);
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class GameFlowTests
     public async Task The_tutorial_ends_by_itself_if_the_host_never_finishes_it()
     {
         Harness h = new(humans: 2);
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
     }
 
     [Fact]
@@ -49,10 +49,10 @@ public class GameFlowTests
     {
         Harness h = new(humans: 2);
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Equal("Humans", h.Results().Winner);
         Assert.True(h.LastReveal().WasBot);
@@ -66,12 +66,12 @@ public class GameFlowTests
         h.Agent.Vote = _ => a.Id;
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         // The bot and B vote A out: 1 bot vs 1 human left.
         await h.VoteAsync(a, b.Id);
         await h.VoteAsync(b, a.Id);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Equal("Bots", h.Results().Winner);
     }
@@ -89,11 +89,11 @@ public class GameFlowTests
     {
         Harness h = await ShowAsync(o => o.RapidFireSeconds = 30);
         Player a = h.Humans[0], b = h.Humans[1], c = h.Humans[2];
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.VoteAsync(a, c.Id);
         await h.VoteAsync(b, c.Id);
         await h.VoteAsync(c, a.Id);
-        await h.ToAsync(Stage.Reveal, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
 
         RevealData reveal = h.LastReveal();
         Assert.False(reveal.Final);
@@ -102,7 +102,7 @@ public class GameFlowTests
         Assert.Equal((c.Id, 2, 67), (reveal.Meter[0].PlayerId, reveal.Meter[0].Votes, reveal.Meter[0].Percent));
         Assert.All(h.Room.GetRoster(), p => Assert.True(p.Alive));
 
-        await h.ToAsync(Stage.Discussion, 2);
+        await h.ToAsync(TuringTownStages.Discussion, 2);
         Assert.Equal(RoundKind.Final, ((RoundData)h.Room.State.Data!).Kind);
     }
 
@@ -111,16 +111,16 @@ public class GameFlowTests
     {
         Harness h = await ShowAsync(o => o.RapidFireSeconds = 30, humans: 2);
         Player a = h.Humans[0], b = h.Humans[1];
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         Guid bot = h.BotId;
         await h.VoteAsync(a, bot);
         await h.VoteAsync(b, bot);
 
         // One vote each in the final: the bot was the most suspected before, so it goes.
-        await h.ToAsync(Stage.Voting, 2);
+        await h.ToAsync(TuringTownStages.Voting, 2);
         await h.VoteAsync(a, bot);
         await h.VoteAsync(b, a.Id);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Equal(bot, h.LastReveal().Eliminated!.Value.Id);
         Assert.Equal("Humans", h.Results().Winner);
@@ -132,7 +132,7 @@ public class GameFlowTests
     public async Task The_five_answers_are_shown_only_once_everyone_is_done_and_the_bot_answers_too()
     {
         Harness h = await ShowAsync(o => o.RapidFireSeconds = 60, humans: 2);
-        await h.ToAsync(Stage.RapidFire, 1);
+        await h.ToAsync(TuringTownStages.RapidFire, 1);
         RoundData asking = (RoundData)h.Room.State.Data!;
         Assert.Equal(5, asking.Questions!.Count);
         Assert.Null(asking.Answers);
@@ -143,7 +143,7 @@ public class GameFlowTests
             for (int i = 1; i <= 5; i++)
                 Assert.Null(await h.Engine.SubmitRapidAnswerAsync(human.Id, $"q{i}", $"answer {i} from {human.Id.ToString()[..4]}"));
 
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         RoundData tap = (RoundData)h.Room.State.Data!;
         Assert.Equal(3, tap.Answers!.Count);
         Assert.All(tap.Answers.Single(a => a.PlayerId == h.BotId).Answers, Assert.NotNull);
@@ -153,23 +153,23 @@ public class GameFlowTests
     public async Task The_hot_seat_shows_one_answer_under_the_drawn_name_and_the_truth_only_at_the_results()
     {
         Harness h = await ShowAsync(o => { o.HotTopicSeconds = 30; o.HotSeatSeconds = 5; o.HotSeatSwapPercent = 100; }, humans: 2);
-        await h.ToAsync(Stage.HotTopic, 1);
+        await h.ToAsync(TuringTownStages.HotTopic, 1);
         Assert.Null(((RoundData)h.Room.State.Data!).ShownAnswer);
         Assert.Null(await h.Engine.SubmitHotTopicAsync(h.Humans[0].Id, "purple waffles"));
         Assert.Null(await h.Engine.SubmitHotTopicAsync(h.Humans[1].Id, "grumpy toast"));
 
-        await h.ToAsync(Stage.Discussion, 1);
+        await h.ToAsync(TuringTownStages.Discussion, 1);
         RoundData seat = (RoundData)h.Room.State.Data!;
         Assert.Equal(RoundKind.HotSeat, seat.Kind);
         Assert.NotNull(seat.HotSeat);
         Assert.NotNull(seat.ShownAnswer);
 
-        await h.ToAsync(Stage.Voting, 2);
+        await h.ToAsync(TuringTownStages.Voting, 2);
         // Only the drawn answer was ever sent: of the two humans' answers, at most one appears anywhere.
         lock (h.Messages)
             Assert.False(h.Messages.Any(m => m.Json.Contains("purple waffles")) && h.Messages.Any(m => m.Json.Contains("grumpy toast")));
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.False(h.Results().HotSeatWasTheirs);
     }
@@ -179,15 +179,15 @@ public class GameFlowTests
     {
         Harness h = new(humans: 2, o => o.TransitionMaxSeconds = 600);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Transition);
+        await h.ToAsync(TuringTownStages.Transition);
         Assert.Equal("survey", ((TransitionData)h.Room.State.Data!).Beat);
         Assert.NotNull(h.Engine.TransitionDone("final"));
         Assert.Null(h.Engine.TransitionDone("survey"));
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         Harness silent = new(humans: 2, o => o.TransitionMaxSeconds = 3);
         Assert.Null(silent.Engine.TutorialDone());
-        await silent.ToAsync(Stage.Onboarding);
+        await silent.ToAsync(TuringTownStages.Onboarding);
     }
 
     [Fact]
@@ -195,20 +195,20 @@ public class GameFlowTests
     {
         Harness h = new(humans: 2, o => { o.TransitionMaxSeconds = 1; o.RapidFireSeconds = 5; o.HotTopicSeconds = 5; o.HotSeatSeconds = 5; });
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         foreach (Player human in h.Humans) Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers()));
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         string[] beats;
         lock (h.States)
-            beats = h.States.Where(s => s.Stage == Stage.Transition).Select(s => ((TransitionData)s.Data!).Beat).Distinct().ToArray();
+            beats = h.States.Where(s => s.Stage == TuringTownStages.Transition).Select(s => ((TransitionData)s.Data!).Beat).Distinct().ToArray();
         Assert.Equal(["survey", "rapid", "topic", "hotseat", "answer", "verdict"], beats);
 
         // The lines said over a screen still bring the AI host's line with them.
         lock (h.States)
         {
-            Assert.All(h.States.Where(s => s.Stage == Stage.Voting), s => Assert.NotNull(((RoundData)s.Data!).HostLine));
-            Assert.NotNull(((RevealData)h.States.First(s => s.Stage == Stage.Reveal).Data!).HostLine);
+            Assert.All(h.States.Where(s => s.Stage == TuringTownStages.Voting), s => Assert.NotNull(((RoundData)s.Data!).HostLine));
+            Assert.NotNull(((RevealData)h.States.First(s => s.Stage == TuringTownStages.Reveal).Data!).HostLine);
         }
     }
 
@@ -224,9 +224,9 @@ public class GameFlowTests
     public async Task Unusable_content_from_the_host_is_replaced_and_the_game_goes_on()
     {
         Harness h = await ShowAsync(o => { o.RapidFireSeconds = 5; o.HotTopicSeconds = 5; o.HotSeatSeconds = 5; }, host: new BrokenHost());
-        await h.ToAsync(Stage.RapidFire, 1);
+        await h.ToAsync(TuringTownStages.RapidFire, 1);
         Assert.Equal(5, ((RoundData)h.Room.State.Data!).Questions!.Count);
-        await h.ToAsync(Stage.HotTopic, 2);
+        await h.ToAsync(TuringTownStages.HotTopic, 2);
         Assert.False(string.IsNullOrEmpty(((RoundData)h.Room.State.Data!).Topic));
     }
 
@@ -272,13 +272,13 @@ public class GameFlowTests
         Player a = h.Humans[0], b = h.Humans[1], c = h.Humans[2];
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         // A three-way tie with an empty meter: nobody is out, so no bot was caught.
         await h.VoteAsync(a, b.Id);
         await h.VoteAsync(b, c.Id);
         await h.VoteAsync(c, a.Id);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Equal("Bots", h.Results().Winner);
     }
@@ -288,7 +288,7 @@ public class GameFlowTests
     {
         Harness h = new(humans: 3);
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         // C drops out; only A and B are waited for.
         h.Room.SetDisconnected(h.Humans[2].Id, "conn-2");
@@ -297,7 +297,7 @@ public class GameFlowTests
         DateTimeOffset before = h.Time.GetUtcNow();
         await h.VoteAsync(h.Humans[0], h.BotId);
         await h.VoteAsync(h.Humans[1], h.BotId);
-        await h.ToAsync(Stage.Reveal, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
 
         Assert.True((h.Time.GetUtcNow() - before).TotalSeconds < h.Options.VotingSeconds);
     }
@@ -307,14 +307,14 @@ public class GameFlowTests
     {
         Harness h = new(humans: 2);
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Null(h.Engine.EndResults());
         await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(Stage.Lobby, h.Room.State.Stage);
+        Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.Equal(2, h.Room.GetRoster().Count);
         Assert.All(h.Room.GetRoster(), p => Assert.True(p.Alive));
     }

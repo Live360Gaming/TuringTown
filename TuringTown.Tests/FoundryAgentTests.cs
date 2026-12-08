@@ -589,7 +589,7 @@ public class FoundryAgentTests
         Harness h = new(humans: 2, questions: Generator(llm));
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         Assert.Single(llm.Of("Questions"));
         Assert.DoesNotContain(h.Questions, q => q.Text.Contains("name"));
@@ -608,16 +608,16 @@ public class FoundryAgentTests
         Harness h = new(humans: 3, o => { o.BotMessagesPerRound = 2; o.RapidFireSeconds = 10; }, agent: agent, questions: questions);
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         // The first vote eliminates nobody; the bot writes its notes and the big discussion follows.
         foreach (Player human in h.Humans) await h.VoteAsync(human, human.Id == h.Humans[0].Id ? h.Humans[1].Id : h.Humans[0].Id);
-        await h.ToAsync(Stage.Discussion, 2);
+        await h.ToAsync(TuringTownStages.Discussion, 2);
         await h.UntilAsync(() => llm.Of("RoundNotes").Length >= 1, "the bot's round notes");
         await h.UntilAsync(() => h.Engine.GetTranscript().Any(m => m.PlayerId == h.BotId), "a line from the bot");
-        await h.ToAsync(Stage.Voting, 2);
+        await h.ToAsync(TuringTownStages.Voting, 2);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Equal("Humans", h.Results().Winner);
         Assert.Single(llm.Of("Questions"));
@@ -648,10 +648,10 @@ public class FoundryAgentTests
         Harness h = new(humans: 2, o => o.BotMessagesPerRound = 2, agent: agent, questions: questions);
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         Assert.DoesNotContain(h.Engine.GetTranscript(), m => m.PlayerId == h.BotId);
 
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
     }
 }

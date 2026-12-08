@@ -153,7 +153,7 @@ public sealed class WittyBitsEngine : IGameEngine
     private async Task RunTutorialAsync()
     {
         TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
-        await _stages.EnterAsync(Stage.Tutorial, 0, 0, max, null);
+        await _stages.EnterAsync(WittyBitsStages.Tutorial, 0, 0, max, null);
         await _clock.WaitAsync(max, _tutorialDone.Task);
     }
 
@@ -204,7 +204,7 @@ public sealed class WittyBitsEngine : IGameEngine
             _stageDone = GameClock.NewSignal();
         }
 
-        await _stages.EnterAsync(Stage.Writing, round, 0, duration, new WritingData(round, lastBit, assignments));
+        await _stages.EnterAsync(WittyBitsStages.Writing, round, 0, duration, new WritingData(round, lastBit, assignments));
         await UpdateProgressAsync();
 
         using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
@@ -264,7 +264,7 @@ public sealed class WittyBitsEngine : IGameEngine
         if (present >= 2)
         {
             TimeSpan duration = TimeSpan.FromSeconds(_opt.MatchupSeconds);
-            await _stages.EnterAsync(Stage.Matchup, round, index, duration,
+            await _stages.EnterAsync(WittyBitsStages.Matchup, round, index, duration,
                 new MatchupData(round, lastBit, index, count, assignment.Text, entries, assignment.PlayerIds));
             await UpdateProgressAsync();
 
@@ -280,7 +280,7 @@ public sealed class WittyBitsEngine : IGameEngine
         MatchupResultData result = Score(round, lastBit, index, count, assignment.Text, entries, entryAuthors, seats);
 
         TimeSpan show = TimeSpan.FromSeconds(_opt.MatchupResultSeconds);
-        await _stages.EnterAsync(Stage.MatchupResult, round, index, show, result);
+        await _stages.EnterAsync(WittyBitsStages.MatchupResult, round, index, show, result);
         await _clock.WaitAsync(show);
     }
 
@@ -336,7 +336,7 @@ public sealed class WittyBitsEngine : IGameEngine
                 .OrderByDescending(s => s.Points).ThenBy(s => s.Alias, StringComparer.Ordinal).ToArray();
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
-        await _stages.EnterAsync(Stage.Results, 0, 0, duration, new WittyResultsData(standings));
+        await _stages.EnterAsync(WittyBitsStages.Results, 0, 0, duration, new WittyResultsData(standings));
         await _clock.WaitAsync(duration, _resultsDone.Task);
     }
 
@@ -384,7 +384,7 @@ public sealed class WittyBitsEngine : IGameEngine
 
             lock (_gate)
             {
-                if (_room.State.Stage != Stage.Writing || !_writing.Contains(assignment)) return;
+                if (_room.State.Stage != WittyBitsStages.Writing || !_writing.Contains(assignment)) return;
                 _answers[(assignment.PromptId, botId)] = clean;
             }
             await UpdateProgressAsync();
@@ -410,7 +410,7 @@ public sealed class WittyBitsEngine : IGameEngine
 
             lock (_gate)
             {
-                if (_room.State.Stage != Stage.Matchup || !_voters.Contains(bot.Id)) return;
+                if (_room.State.Stage != WittyBitsStages.Matchup || !_voters.Contains(bot.Id)) return;
                 _votes[bot.Id] = choice;
             }
             await UpdateProgressAsync();
@@ -466,12 +466,12 @@ public sealed class WittyBitsEngine : IGameEngine
 
         switch (stage)
         {
-            case Stage.Writing:
+            case WittyBitsStages.Writing:
             {
                 (string PromptId, Guid Id)[] required = _writing.SelectMany(a => a.PlayerIds.Where(Required).Select(id => (a.PromptId, id))).ToArray();
                 return (stage, required.Count(r => _answers.ContainsKey(r)), required.Length);
             }
-            case Stage.Matchup:
+            case WittyBitsStages.Matchup:
             {
                 Guid[] required = _voters.Where(Required).ToArray();
                 return (stage, required.Count(_votes.ContainsKey), required.Length);
@@ -494,7 +494,7 @@ public sealed class WittyBitsEngine : IGameEngine
             signal = _stageDone;
         }
 
-        if (progress.Stage is not (Stage.Writing or Stage.Matchup)) return;
+        if (progress.Stage is not (WittyBitsStages.Writing or WittyBitsStages.Matchup)) return;
 
         await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, progress.Done, progress.Total));
         if (progress.Done >= progress.Total) signal.TrySetResult();
@@ -509,7 +509,7 @@ public sealed class WittyBitsEngine : IGameEngine
     public async Task<string?> TutorialStepAsync(int step)
     {
         if (step is < 0 or > 100) return "That tutorial step does not exist.";
-        if (_room.State.GameId != GameKey || !_room.TryUpdateState(Stage.Tutorial, s => s with { Step = step }, out GameState state))
+        if (_room.State.GameId != GameKey || !_room.TryUpdateState(WittyBitsStages.Tutorial, s => s with { Step = step }, out GameState state))
             return "The tutorial is not running.";
 
         await _broadcaster.StateChanged(_room, state);
@@ -518,14 +518,14 @@ public sealed class WittyBitsEngine : IGameEngine
 
     public string? TutorialDone()
     {
-        if (_room.State.Stage != Stage.Tutorial) return "The tutorial is not running.";
+        if (_room.State.Stage != WittyBitsStages.Tutorial) return "The tutorial is not running.";
         _tutorialDone.TrySetResult();
         return null;
     }
 
     public string? EndResults()
     {
-        if (_room.State.Stage != Stage.Results) return "The game is not over yet.";
+        if (_room.State.Stage != WittyBitsStages.Results) return "The game is not over yet.";
         _resultsDone.TrySetResult();
         return null;
     }
@@ -545,13 +545,13 @@ public sealed class WittyBitsEngine : IGameEngine
         {
             switch (_room.State.Stage)
             {
-                case Stage.Writing:
+                case WittyBitsStages.Writing:
                 {
                     string?[] mine = _writing.Where(a => a.PlayerIds.Contains(playerId))
                         .Select(a => _answers.GetValueOrDefault((a.PromptId, playerId))).ToArray();
                     return new YourTurn(stageSeq, mine.Length > 0 && mine.All(a => a is not null), Answers: mine);
                 }
-                case Stage.Matchup:
+                case WittyBitsStages.Matchup:
                     return _votes.TryGetValue(playerId, out string? vote) ? new YourTurn(stageSeq, true, vote) : new YourTurn(stageSeq, false);
                 default:
                     return null;
@@ -563,7 +563,7 @@ public sealed class WittyBitsEngine : IGameEngine
     public async Task<string?> SubmitAnswerAsync(Guid playerId, string? promptId, string? text)
     {
         if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
-        if (_room.State.Stage != Stage.Writing) return "Writing time is over.";
+        if (_room.State.Stage != WittyBitsStages.Writing) return "Writing time is over.";
         if (_clock.IsPaused) return "The game is paused.";
 
         WittyAssignment? assignment;
@@ -577,7 +577,7 @@ public sealed class WittyBitsEngine : IGameEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Writing || !_writing.Contains(assignment.Value)) return "Writing time is over.";
+            if (_room.State.Stage != WittyBitsStages.Writing || !_writing.Contains(assignment.Value)) return "Writing time is over.";
             _answers[(assignment.Value.PromptId, playerId)] = clean;
         }
 
@@ -593,7 +593,7 @@ public sealed class WittyBitsEngine : IGameEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Matchup) return "Voting is closed.";
+            if (_room.State.Stage != WittyBitsStages.Matchup) return "Voting is closed.";
             if (!_voters.Contains(playerId)) return "You wrote one of these, so you sit this vote out.";
             if (entryId is null || !_votable.Contains(entryId)) return "Pick one of the answers.";
             if (_lastBit && _entryAuthors[entryId] == playerId) return "You cannot vote for your own answer.";

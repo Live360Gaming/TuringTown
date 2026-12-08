@@ -76,7 +76,7 @@ public enum DuplicatePolicy
 /// </summary>
 /// <param name="Name">The action's name in <see cref="ActRequest.Action"/>.</param>
 /// <param name="Payload">The record the payload is read into, or null when the action carries none.</param>
-public sealed record GameActionSpec(string Name, ActionAccess Access, IReadOnlyList<StageId> Stages, DuplicatePolicy Duplicates, Type? Payload);
+public sealed record GameActionSpec(string Name, ActionAccess Access, IReadOnlyList<string> Stages, DuplicatePolicy Duplicates, Type? Payload);
 
 /// <summary>An action as a game's handler gets it: checked, with a trusted actor and the stage entry it is for.</summary>
 public sealed record GameCommand(GameActor Actor, long StageSeq, string Action, JsonElement Payload, string? ClientActionId = null);

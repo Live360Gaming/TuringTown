@@ -178,7 +178,7 @@ public class GameModuleContractTests
                 await run.Engine.NotifyPresenceChangedAsync();
             }
             // The host leaves the Results screen as soon as it shows.
-            if (run.Room.State.Stage == Stage.Results) run.Engine.EndResults();
+            if (run.Room.State.Stage == CommonStages.Results) run.Engine.EndResults();
         });
 
         GameOutcome outcome = await run.Outcome;
@@ -189,7 +189,7 @@ public class GameModuleContractTests
         GameState[] states;
         lock (run.Broadcasts.States) states = run.Broadcasts.States.ToArray();
         Assert.All(states, s => Assert.Equal(gameId, s.GameId));
-        Assert.Contains(states, s => s.Stage == Stage.Results);
+        Assert.Contains(states, s => s.Stage == CommonStages.Results);
 
         // Points only for seated players; only bots unmasked.
         HashSet<Guid> seats = run.Seats.Select(s => s.Id).ToHashSet();

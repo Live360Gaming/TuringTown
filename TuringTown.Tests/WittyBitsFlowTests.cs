@@ -93,10 +93,10 @@ internal sealed class WittyHarness : IRoomBroadcaster
     {
         if (round == 1)
         {
-            await ToAsync(Stage.Tutorial);
+            await ToAsync(WittyBitsStages.Tutorial);
             Assert.Null(Engine.TutorialDone());
         }
-        await ToAsync(Stage.Writing, round);
+        await ToAsync(WittyBitsStages.Writing, round);
     }
 
     /// <summary>Every human answers all their prompts: <paramref name="text"/> gets the player and prompt.</summary>
@@ -108,7 +108,7 @@ internal sealed class WittyHarness : IRoomBroadcaster
                     Assert.Null(await Engine.SubmitAnswerAsync(human.Id, a.PromptId, t));
     }
 
-    public MatchupResultData LastResult() => (MatchupResultData)States.Last(s => s.Stage == Stage.MatchupResult).Data!;
+    public MatchupResultData LastResult() => (MatchupResultData)States.Last(s => s.Stage == WittyBitsStages.MatchupResult).Data!;
 
     public Task StateChanged(Room room, GameState state)
     {
@@ -172,7 +172,7 @@ public class WittyBitsFlowTests
         await h.ToWritingAsync();
         for (int round = 1; round <= 2; round++)
         {
-            if (round > 1) await h.ToAsync(Stage.Writing, round);
+            if (round > 1) await h.ToAsync(WittyBitsStages.Writing, round);
             WritingData writing = h.Writing;
             Assert.Equal(round, writing.Round);
             Assert.False(writing.LastBit);
@@ -184,7 +184,7 @@ public class WittyBitsFlowTests
             // Nobody answers: the matchups are skipped and the game moves on.
         }
 
-        await h.ToAsync(Stage.Writing, 3);
+        await h.ToAsync(WittyBitsStages.Writing, 3);
         WittyAssignment last = Assert.Single(h.Writing.Assignments);
         Assert.True(h.Writing.LastBit);
         Assert.Equal(h.Seats.Select(s => s.Id).Order(), last.PlayerIds.Order());
@@ -199,7 +199,7 @@ public class WittyBitsFlowTests
 
         // Ends well before the 20 s limit: the bot answered at once.
         DateTimeOffset start = h.Time.GetUtcNow();
-        await h.ToAsync(Stage.Matchup, 1, 0);
+        await h.ToAsync(WittyBitsStages.Matchup, 1, 0);
         Assert.True(h.Time.GetUtcNow() - start < TimeSpan.FromSeconds(5));
         // A snapshot under the broadcaster's lock: the engine may still be adding events.
         (int Done, int Total)[] events;
@@ -235,7 +235,7 @@ public class WittyBitsFlowTests
         WittyHarness h = new(3);
         await h.ToWritingAsync();
         await h.AnswerAllAsync((p, a) => $"{p.Alias} on {a.PromptId}");
-        await h.ToAsync(Stage.Matchup, 1, 0);
+        await h.ToAsync(WittyBitsStages.Matchup, 1, 0);
 
         MatchupData m = h.Matchup;
         Assert.Equal(2, m.Answers.Count);
@@ -262,11 +262,11 @@ public class WittyBitsFlowTests
         await h.AnswerAllAsync((p, a) => $"{p.Alias} on {a.PromptId}");
 
         // Round 1, first matchup: every voter picks answer "a".
-        await h.ToAsync(Stage.Matchup, 1, 0);
+        await h.ToAsync(WittyBitsStages.Matchup, 1, 0);
         MatchupData m = h.Matchup;
         foreach (Player voter in h.Humans.Where(p => !m.Authors.Contains(p.Id)))
             Assert.Null(await h.Engine.CastVoteAsync(voter.Id, "a"));
-        await h.ToAsync(Stage.MatchupResult, 1, 0);
+        await h.ToAsync(WittyBitsStages.MatchupResult, 1, 0);
 
         MatchupResultData result = h.LastResult();
         WittyEntryResult a = result.Answers.Single(x => x.Id == "a");
@@ -279,9 +279,9 @@ public class WittyBitsFlowTests
         Assert.Equal(h.Seats.Single(s => s.Id == a.AuthorId).Alias, a.Alias);
 
         // Round 2: a split vote shares the points, doubled.
-        await h.ToAsync(Stage.Writing, 2);
+        await h.ToAsync(WittyBitsStages.Writing, 2);
         await h.AnswerAllAsync((p, x) => $"{p.Alias} again on {x.PromptId}");
-        await h.ToAsync(Stage.Matchup, 2, 0);
+        await h.ToAsync(WittyBitsStages.Matchup, 2, 0);
         m = h.Matchup;
         Player[] voters = h.Humans.Where(p => !m.Authors.Contains(p.Id)).ToArray();
         bool botVotes = h.Seats.Any(s => s.IsBot && !m.Authors.Contains(s.Id));
@@ -301,7 +301,7 @@ public class WittyBitsFlowTests
                 Assert.Null(await h.Engine.CastVoteAsync(voters[1].Id, "b"));
             }
 
-            await h.ToAsync(Stage.MatchupResult, 2, 0);
+            await h.ToAsync(WittyBitsStages.MatchupResult, 2, 0);
             Assert.All(h.LastResult().Answers, x => Assert.Equal((1, 1000, false), (x.Votes, x.Points, x.Sweep)));
         }
     }
@@ -313,14 +313,14 @@ public class WittyBitsFlowTests
         await h.ToWritingAsync();
         // Only the bot answers, so every matchup it is in has a lone answer.
         h.Time.Advance(TimeSpan.FromSeconds(21));
-        await h.ToAsync(Stage.MatchupResult, 1);
+        await h.ToAsync(WittyBitsStages.MatchupResult, 1);
 
         MatchupResultData result = h.LastResult();
         WittyEntryResult lone = result.Answers.Single(x => !x.Missing);
         Assert.Equal(h.BotId, lone.AuthorId);
         Assert.Equal(500, lone.Points);
         Assert.Equal("No answer", result.Answers.Single(x => x.Missing).Text);
-        Assert.DoesNotContain(h.States, s => s.Stage == Stage.Matchup && s.Round == 1 && s.Step == result.Index);
+        Assert.DoesNotContain(h.States, s => s.Stage == WittyBitsStages.Matchup && s.Round == 1 && s.Step == result.Index);
     }
 
     [Fact]
@@ -330,10 +330,10 @@ public class WittyBitsFlowTests
         h.Agent.Write = _ => "visit www.example.com";
         await h.ToWritingAsync();
         await h.AnswerAllAsync((p, a) => $"{p.Alias} on {a.PromptId}");
-        await h.ToAsync(Stage.MatchupResult, 1, 0);
-        await h.UntilAsync(() => h.States.Any(s => s.Stage == Stage.MatchupResult && ((MatchupResultData)s.Data!).Answers.Any(x => x.AuthorId == h.BotId)), "the bot's answer");
+        await h.ToAsync(WittyBitsStages.MatchupResult, 1, 0);
+        await h.UntilAsync(() => h.States.Any(s => s.Stage == WittyBitsStages.MatchupResult && ((MatchupResultData)s.Data!).Answers.Any(x => x.AuthorId == h.BotId)), "the bot's answer");
 
-        WittyEntryResult bot = h.States.Where(s => s.Stage == Stage.MatchupResult).SelectMany(s => ((MatchupResultData)s.Data!).Answers).First(x => x.AuthorId == h.BotId);
+        WittyEntryResult bot = h.States.Where(s => s.Stage == WittyBitsStages.MatchupResult).SelectMany(s => ((MatchupResultData)s.Data!).Answers).First(x => x.AuthorId == h.BotId);
         Assert.False(bot.Missing);
         Assert.DoesNotContain("example", bot.Text);
         Assert.Equal(ChatCheck.Ok, ChatFilter.Check(bot.Text, h.Options.AnswerMaxLength, out _));
@@ -346,10 +346,10 @@ public class WittyBitsFlowTests
         await h.ToWritingAsync();
         h.Time.Advance(TimeSpan.FromSeconds(21));
 
-        await h.ToAsync(Stage.Writing, 2);
+        await h.ToAsync(WittyBitsStages.Writing, 2);
         Assert.True(h.Writing.LastBit);
         await h.AnswerAllAsync((p, _) => $"last bit from {p.Alias}");
-        await h.ToAsync(Stage.Matchup, 2, 0);
+        await h.ToAsync(WittyBitsStages.Matchup, 2, 0);
 
         MatchupData m = h.Matchup;
         Assert.True(m.LastBit);
@@ -360,7 +360,7 @@ public class WittyBitsFlowTests
         Assert.NotNull(await h.Engine.CastVoteAsync(me.Id, own));
         Assert.Null(await h.Engine.CastVoteAsync(me.Id, other));
 
-        await h.ToAsync(Stage.MatchupResult, 2, 0);
+        await h.ToAsync(WittyBitsStages.MatchupResult, 2, 0);
         WittyEntryResult got = h.LastResult().Answers.Single(x => x.Id == other);
         Assert.Equal(got.Votes * 400, got.Points);
         Assert.True(got.Votes >= 1);
@@ -373,9 +373,9 @@ public class WittyBitsFlowTests
         h.Agent.Vote = r => r.Answers[0].Id;
         await h.ToWritingAsync();
         await h.AnswerAllAsync((p, a) => $"{p.Alias} on {a.PromptId}");
-        await h.ToAsync(Stage.Writing, 2);
+        await h.ToAsync(WittyBitsStages.Writing, 2);
         await h.AnswerAllAsync((p, _) => $"last from {p.Alias}");
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(WittyBitsStages.Results);
 
         WittyResultsData results = (WittyResultsData)h.Room.State.Data!;
         Assert.Equal(4, results.Standings.Count);
@@ -405,7 +405,7 @@ public class WittyBitsFlowTests
         await h.AnswerAllAsync((p, a) => p == gone ? null : $"{p.Alias} on {a.PromptId}");
 
         DateTimeOffset start = h.Time.GetUtcNow();
-        await h.UntilAsync(() => h.Stage is Stage.Matchup or Stage.MatchupResult, "the matchups");
+        await h.UntilAsync(() => h.Stage is WittyBitsStages.Matchup or WittyBitsStages.MatchupResult, "the matchups");
         Assert.True(h.Time.GetUtcNow() - start < TimeSpan.FromSeconds(5));
     }
 
@@ -422,7 +422,7 @@ public class WittyBitsFlowTests
 
         h.Time.Advance(TimeSpan.FromSeconds(60));
         await Task.Delay(20);
-        Assert.Equal(Stage.Writing, h.Stage);
+        Assert.Equal(WittyBitsStages.Writing, h.Stage);
 
         Assert.Null(await h.Engine.SetPausedAsync(false));
         Assert.Null(h.Room.State.PausedAtUtcMs);
@@ -440,7 +440,7 @@ public class WittyBitsFlowTests
     public async Task When_no_prompt_passes_the_content_filter_the_game_reports_an_error()
     {
         WittyHarness h = new(3, contentFilter: new RejectContent());
-        await h.ToAsync(Stage.Tutorial);
+        await h.ToAsync(WittyBitsStages.Tutorial);
         Assert.Null(h.Engine.TutorialDone());
         GameOutcome outcome = await h.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(outcome.Completed);

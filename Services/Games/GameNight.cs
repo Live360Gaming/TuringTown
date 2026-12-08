@@ -165,7 +165,7 @@ public sealed class GameNight : IDisposable
     private async Task<IReadOnlyList<NightGameEntry>> PlanAsync()
     {
         TimeSpan max = TimeSpan.FromSeconds(_opt.PlanningMaxSeconds);
-        await EnterStageAsync(Stage.Planning, TimeSpan.FromSeconds(_opt.PlanningMaxSeconds + _opt.PlanRevealSeconds), new PlanningData([], null));
+        await EnterStageAsync(NightStages.Planning, TimeSpan.FromSeconds(_opt.PlanningMaxSeconds + _opt.PlanRevealSeconds), new PlanningData([], null));
 
         IReadOnlyList<PlannableGame> games = _catalog.Select(c => c.Info).ToArray();
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
@@ -195,7 +195,7 @@ public sealed class GameNight : IDisposable
         _context.SetScore(Standings(), null);
 
         TimeSpan reveal = TimeSpan.FromSeconds(_opt.PlanRevealSeconds);
-        await EnterStageAsync(Stage.Planning, reveal, new PlanningData(order.Select(ToNightGame).ToArray(), line));
+        await EnterStageAsync(NightStages.Planning, reveal, new PlanningData(order.Select(ToNightGame).ToArray(), line));
         await _clock.WaitAsync(reveal);
         return order;
     }
@@ -325,7 +325,7 @@ public sealed class GameNight : IDisposable
         await _broadcaster.RosterChanged(_room);
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ScoreboardSeconds);
         Task signal = NewContinueSignal();
-        await EnterStageAsync(Stage.Scoreboard, duration, new ScoreboardData(played.ToArray(), next, Standings(), PublicTotals()));
+        await EnterStageAsync(NightStages.Scoreboard, duration, new ScoreboardData(played.ToArray(), next, Standings(), PublicTotals()));
         await _clock.WaitAsync(duration, signal);
     }
 
@@ -347,7 +347,7 @@ public sealed class GameNight : IDisposable
         string goodbye = NarrationManifest.PickGoodbye(_room.LastGoodbye);
         _room.LastGoodbye = goodbye;
         // Every bot becomes public with the Finale state itself (see Room.SetState).
-        await EnterStageAsync(Stage.Finale, duration, new FinaleData(winner, totals, Standings(), roles) { Goodbye = goodbye }, bots);
+        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, Standings(), roles) { Goodbye = goodbye }, bots);
         lock (_gate)
             _unmasked.UnionWith(bots);
         await _clock.WaitAsync(duration, signal);
@@ -410,7 +410,7 @@ public sealed class GameNight : IDisposable
                 return error;
             }
 
-            if (state.Stage is not (Stage.Scoreboard or Stage.Finale)) return "There is nothing to continue right now.";
+            if (state.Stage is not (NightStages.Scoreboard or NightStages.Finale)) return "There is nothing to continue right now.";
 
             _continuedSeq = stageSeq;
             _continue.TrySetResult();

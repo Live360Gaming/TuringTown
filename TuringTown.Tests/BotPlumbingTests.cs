@@ -52,9 +52,9 @@ public class BotPlumbingTests
         await h.Memory.SaveAsync(key, new BotMemory("notes", [], []), default);
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Lobby);
+        await h.ToAsync(NightStages.Lobby);
 
         Assert.Null(await h.Memory.LoadAsync(key, default));
     }
@@ -68,9 +68,9 @@ public class BotPlumbingTests
         h.Agent.Chat = _ => null;
         await h.ThroughOnboardingAsync();
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "I think it is not me"));
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.Humans[1].Id == human.Id ? h.Humans[0].Id : h.Humans[1].Id);
-        await h.ToAsync(Stage.Reveal);
+        await h.ToAsync(TuringTownStages.Reveal);
         await h.UntilAsync(() => { lock (h.Agent.RoundEndRequests) return h.Agent.RoundEndRequests.Count >= 1; }, "the end of round call");
 
         RoundEndRequest request;
@@ -89,10 +89,10 @@ public class BotPlumbingTests
         h.Agent.RoundEnd = (_, ct) => Task.Delay(Timeout.Infinite, ct);
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
 
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
         Assert.Equal("Humans", h.Results().Winner);
     }
 
@@ -103,10 +103,10 @@ public class BotPlumbingTests
         h.Agent.RoundEnd = (_, _) => throw new InvalidOperationException("down");
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
 
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
     }
 
     // ---------------------------------------------------------------- fallbacks per call kind
@@ -250,7 +250,7 @@ public class BotPlumbingTests
         h.Agent.Chat = _ => "a perfectly human line";
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.UntilAsync(() => { lock (h.TypingEvents) return h.TypingEvents.Count >= 2; }, "the typing to start and stop");
 
         lock (h.Agent.ChatRequests) Assert.Empty(h.Agent.ChatRequests);
@@ -317,9 +317,9 @@ public class BotPlumbingTests
             ? new OnboardingAnswer(q.Id, "bot \u2014 answer", [])
             : ScriptedBotAgent.ScriptedAnswer(q, r.HumanAnswers)).ToArray();
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         foreach (Player human in h.Humans) Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("human \u2014 answer")));
-        await h.ToAsync(Stage.Discussion);
+        await h.ToAsync(TuringTownStages.Discussion);
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "human \u2014 chat"));
         await h.UntilAsync(() => h.Engine.GetTranscript().Any(m => m.PlayerId == h.BotId), "bot chat");
 
@@ -378,7 +378,7 @@ public class BotPlumbingTests
         h.Agent.Chat = _ => $"line {Interlocked.Increment(ref n)}";
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         Assert.Equal(1, BotLines(h));
     }
@@ -397,7 +397,7 @@ public class BotPlumbingTests
         h.Agent.Chat = _ => $"line {Interlocked.Increment(ref n)}";
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         Assert.Equal(5, BotLines(h));
     }

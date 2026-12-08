@@ -25,7 +25,7 @@ public class GameNightTests
         public async Task<GameOutcome> PlayAsync()
         {
             EveryoneAliveAtStart = room.GetSeats().All(s => s.Alive);
-            GameState state = room.SetState(new GameState(key, Stage.Results, 0, 0, null, null));
+            GameState state = room.SetState(new GameState(key, CommonStages.Results, 0, 0, null, null));
             await broadcaster.StateChanged(room, state);
             try
             {
@@ -118,13 +118,13 @@ public class GameNightTests
 
         public async Task PlayThroughAsync(string first, string second)
         {
-            await AtAsync(first, Stage.Results);
+            await AtAsync(first, CommonStages.Results);
             Continue();
-            await AtAsync(GameIds.Night, Stage.Scoreboard);
+            await AtAsync(GameIds.Night, NightStages.Scoreboard);
             Continue();
-            await AtAsync(second, Stage.Results);
+            await AtAsync(second, CommonStages.Results);
             Continue();
-            await AtAsync(GameIds.Night, Stage.Finale);
+            await AtAsync(GameIds.Night, NightStages.Finale);
         }
 
         public T Last<T>(Stage stage)
@@ -187,8 +187,8 @@ public class GameNightTests
     {
         NightHarness h = new(2, Plan("b", "a"), NoPoints, NoPoints);
 
-        await h.UntilAsync(() => h.States.Any(s => s.Stage == Stage.Planning && ((PlanningData)s.Data!).Order.Count == 2), "the plan");
-        PlanningData plan = h.Last<PlanningData>(Stage.Planning);
+        await h.UntilAsync(() => h.States.Any(s => s.Stage == NightStages.Planning && ((PlanningData)s.Data!).Order.Count == 2), "the plan");
+        PlanningData plan = h.Last<PlanningData>(NightStages.Planning);
         Assert.Equal(["b", "a"], plan.Order.Select(g => g.GameId));
         Assert.Equal("We have a plan.", plan.Line);
         Assert.Equal(4, h.Seats.Count);
@@ -197,11 +197,11 @@ public class GameNightTests
         Assert.NotNull(h.Night.Continue(h.Room.State.StageSeq));
 
         await h.PlayThroughAsync("b", "a");
-        Assert.Equal(["a"], h.Last<ScoreboardData>(Stage.Scoreboard).Next is { } next ? [next.GameId] : Array.Empty<string>());
+        Assert.Equal(["a"], h.Last<ScoreboardData>(NightStages.Scoreboard).Next is { } next ? [next.GameId] : Array.Empty<string>());
 
         h.Continue();
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(Stage.Lobby, h.Room.State.Stage);
+        Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.Equal(GameIds.Night, h.Room.State.GameId);
         Assert.Equal(2, h.Seats.Count);
         Assert.DoesNotContain(h.Seats, s => s.IsBot);
@@ -215,8 +215,8 @@ public class GameNightTests
     {
         NightHarness h = new(3, Plan(order), NoPoints, NoPoints);
 
-        await h.UntilAsync(() => h.States.Any(s => s.Stage == Stage.Planning && ((PlanningData)s.Data!).Order.Count > 0), "the plan");
-        string[] played = h.Last<PlanningData>(Stage.Planning).Order.Select(g => g.GameId).ToArray();
+        await h.UntilAsync(() => h.States.Any(s => s.Stage == NightStages.Planning && ((PlanningData)s.Data!).Order.Count > 0), "the plan");
+        string[] played = h.Last<PlanningData>(NightStages.Planning).Order.Select(g => g.GameId).ToArray();
         Assert.Equal(["a", "b"], played.Order());
 
         await h.PlayThroughAsync(played[0], played[1]);
@@ -226,14 +226,14 @@ public class GameNightTests
     public async Task A_planner_that_fails_still_gets_a_night()
     {
         NightHarness h = new(3, new FixedPlanner(() => throw new InvalidOperationException("down")), NoPoints, NoPoints);
-        await h.UntilAsync(() => h.States.Any(s => s.Stage == Stage.Planning && ((PlanningData)s.Data!).Order.Count == 2), "the fallback plan");
+        await h.UntilAsync(() => h.States.Any(s => s.Stage == NightStages.Planning && ((PlanningData)s.Data!).Order.Count == 2), "the fallback plan");
     }
 
     [Fact]
     public async Task Continue_moves_the_night_on_once_per_screen_and_never_for_a_screen_that_is_over()
     {
         NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints);
-        await h.AtAsync("a", Stage.Results);
+        await h.AtAsync("a", CommonStages.Results);
         long results = h.Room.State.StageSeq;
 
         // The host and the leader press at the same moment (and a phone double-taps): the night moves on once.
@@ -241,19 +241,19 @@ public class GameNightTests
         // A press that lands once the night has already moved on is refused: that screen is over.
         Assert.All(answers, a => Assert.True(a is null or "That part is already over.", a));
         Assert.Contains(answers, a => a is null);
-        await h.AtAsync(GameIds.Night, Stage.Scoreboard);
+        await h.AtAsync(GameIds.Night, NightStages.Scoreboard);
         long board = h.Room.State.StageSeq;
 
         // A press from the Results screen that arrives late, on the Scoreboard, is refused: the Scoreboard stays.
         Assert.NotNull(h.Night.Continue(results));
         await Task.Delay(50);
-        Assert.Equal(Stage.Scoreboard, h.Room.State.Stage);
+        Assert.Equal(NightStages.Scoreboard, h.Room.State.Stage);
         Assert.Equal(board, h.Room.State.StageSeq);
 
         // Two presses on the Scoreboard: on to game b, which is not skipped.
         Assert.Null(h.Night.Continue(board));
         Assert.Null(h.Night.Continue(board));
-        await h.AtAsync("b", Stage.Results);
+        await h.AtAsync("b", CommonStages.Results);
         Assert.True(h.Engines.ContainsKey("b"));
 
         // The same stage again, later in the night (game b's Results): a press for game a's Results is refused, and so
@@ -261,10 +261,10 @@ public class GameNightTests
         Assert.NotNull(h.Night.Continue(results));
         Assert.NotNull(h.Night.Continue(board));
         await Task.Delay(50);
-        Assert.Equal(("b", Stage.Results), (h.Room.State.GameId, h.Room.State.Stage));
+        Assert.Equal(("b", CommonStages.Results), (h.Room.State.GameId, h.Room.State.Stage));
 
         h.Continue();
-        await h.AtAsync(GameIds.Night, Stage.Finale);
+        await h.AtAsync(GameIds.Night, NightStages.Finale);
     }
 
     [Fact]
@@ -276,13 +276,13 @@ public class GameNightTests
             return NoPoints(room);
         }, NoPoints);
 
-        await h.AtAsync("a", Stage.Results);
+        await h.AtAsync("a", CommonStages.Results);
         h.Continue();
-        await h.AtAsync(GameIds.Night, Stage.Scoreboard);
+        await h.AtAsync(GameIds.Night, NightStages.Scoreboard);
         Assert.Contains(h.Seats, s => !s.Alive);
 
         h.Continue();
-        await h.AtAsync("b", Stage.Results);
+        await h.AtAsync("b", CommonStages.Results);
         Assert.True(h.Engines["b"].EveryoneAliveAtStart);
     }
 
@@ -304,7 +304,7 @@ public class GameNightTests
 
         await h.PlayThroughAsync("a", "b");
 
-        FinaleData finale = h.Last<FinaleData>(Stage.Finale);
+        FinaleData finale = h.Last<FinaleData>(NightStages.Finale);
         Assert.Equal(new TeamTotals(200, 1250), finale.Teams);
         Assert.Equal("AI", finale.Winner);
         Assert.Equal(4, finale.Roles.Count);
@@ -318,20 +318,20 @@ public class GameNightTests
         // A points game first: nobody has been unmasked, so a team total could point at the bot.
         NightHarness hidden = new(3, Plan("a", "b"),
             room => new GameOutcome(true, null, room.GetSeats().ToDictionary(s => s.Id, s => s.IsBot ? 700 : 100), []), NoPoints);
-        await hidden.AtAsync("a", Stage.Results);
+        await hidden.AtAsync("a", CommonStages.Results);
         hidden.Continue();
-        await hidden.AtAsync(GameIds.Night, Stage.Scoreboard);
-        ScoreboardData board = hidden.Last<ScoreboardData>(Stage.Scoreboard);
+        await hidden.AtAsync(GameIds.Night, NightStages.Scoreboard);
+        ScoreboardData board = hidden.Last<ScoreboardData>(NightStages.Scoreboard);
         Assert.Null(board.Teams);
         Assert.All(board.Standings, s => Assert.NotEqual(Guid.Empty, s.PlayerId));
 
         // A game that unmasked every bot first: the totals can be shown.
         NightHarness shown = new(3, Plan("a", "b"),
             room => new GameOutcome(true, "Humans", new Dictionary<Guid, int>(), room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray()), NoPoints);
-        await shown.AtAsync("a", Stage.Results);
+        await shown.AtAsync("a", CommonStages.Results);
         shown.Continue();
-        await shown.AtAsync(GameIds.Night, Stage.Scoreboard);
-        Assert.Equal(new TeamTotals(1000, 0), shown.Last<ScoreboardData>(Stage.Scoreboard).Teams);
+        await shown.AtAsync(GameIds.Night, NightStages.Scoreboard);
+        Assert.Equal(new TeamTotals(1000, 0), shown.Last<ScoreboardData>(NightStages.Scoreboard).Teams);
     }
 
     [Fact]
@@ -349,7 +349,7 @@ public class GameNightTests
         }, NoPoints);
         await h.PlayThroughAsync("a", "b");
 
-        FinaleData finale = h.Last<FinaleData>(Stage.Finale);
+        FinaleData finale = h.Last<FinaleData>(NightStages.Finale);
         Assert.Equal(new TeamTotals(0, 1000), finale.Teams); // only the win bonus
         Assert.Equal((imposter, 1300), (finale.Standings[0].PlayerId, finale.Standings[0].Points));
         Assert.Equal(imposter, Assert.Single(finale.Roles, r => r.Imposter).PlayerId);
@@ -360,24 +360,24 @@ public class GameNightTests
     {
         NightHarness h = new(3, Plan("a", "b"), _ => GameOutcome.Failed, NoPoints);
 
-        await h.AtAsync("a", Stage.Results);
+        await h.AtAsync("a", CommonStages.Results);
         h.Continue();
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(Stage.Lobby, h.Room.State.Stage);
+        Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.False(h.Engines.ContainsKey("b"));
-        Assert.DoesNotContain(h.States, s => s.Stage is Stage.Scoreboard or Stage.Finale);
+        Assert.DoesNotContain(h.States, s => s.Stage is NightStages.Scoreboard or NightStages.Finale);
     }
 
     [Fact]
     public async Task Closing_the_room_stops_the_game_being_played()
     {
         NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints);
-        await h.AtAsync("a", Stage.Results);
+        await h.AtAsync("a", CommonStages.Results);
 
         h.Night.Cancel();
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(Stage.Lobby, h.Room.State.Stage);
+        Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.False(h.Engines.ContainsKey("b"));
     }
 
@@ -390,8 +390,8 @@ public class GameNightTests
 
         await h.PlayThroughAsync("b", "a");
         Assert.False(asked);
-        Assert.DoesNotContain(h.States, s => s.Stage == Stage.Planning);
-        Assert.Equal("a", h.Last<ScoreboardData>(Stage.Scoreboard).Next?.GameId);
+        Assert.DoesNotContain(h.States, s => s.Stage == NightStages.Planning);
+        Assert.Equal("a", h.Last<ScoreboardData>(NightStages.Scoreboard).Next?.GameId);
         Assert.Equal(["B", "A"], h.Night.Context.Snapshot().Games);
     }
 
@@ -402,18 +402,18 @@ public class GameNightTests
     {
         NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints, lineup: ["b"], finalReveal: finalReveal);
 
-        await h.AtAsync("b", Stage.Results);
+        await h.AtAsync("b", CommonStages.Results);
         h.Continue();
         if (finalReveal)
         {
-            await h.AtAsync(GameIds.Night, Stage.Finale);
+            await h.AtAsync(GameIds.Night, NightStages.Finale);
             h.Continue();
         }
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(Stage.Lobby, h.Room.State.Stage);
+        Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.False(h.Engines.ContainsKey("a"));
-        Assert.DoesNotContain(h.States, s => s.Stage is Stage.Planning or Stage.Scoreboard);
-        Assert.Equal(finalReveal, h.States.Any(s => s.Stage == Stage.Finale));
+        Assert.DoesNotContain(h.States, s => s.Stage is NightStages.Planning or NightStages.Scoreboard);
+        Assert.Equal(finalReveal, h.States.Any(s => s.Stage == NightStages.Finale));
     }
 }

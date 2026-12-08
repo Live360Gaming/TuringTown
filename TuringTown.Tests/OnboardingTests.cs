@@ -181,7 +181,7 @@ public class OnboardingTests
         OnboardingQuestion[] generated = [Text("g1"), Single("g2"), Multi("g3")];
         Harness h = new(2, questions: new TestQuestionGenerator(generated), familyFriendly: false);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         Assert.True(QuestionValidator.IsValid(h.Questions, Mature, Mix));
         Assert.Contains(h.Questions, q => q.Mature);
@@ -194,7 +194,7 @@ public class OnboardingTests
         Harness h = new(2, questions: new TestQuestionGenerator([Text("bad")]),
             contentFilter: new TestFilter(text => !text.Contains("food", StringComparison.OrdinalIgnoreCase)));
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         Assert.All(h.Questions, q => Assert.DoesNotContain("food", q.Text, StringComparison.OrdinalIgnoreCase));
         Assert.All(h.Questions.SelectMany(q => q.Options), o => Assert.DoesNotContain("food", o.Text, StringComparison.OrdinalIgnoreCase));
@@ -207,9 +207,9 @@ public class OnboardingTests
         Assert.Null(h.Engine.TutorialDone());
         await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(10));
 
-        Assert.Equal(Stage.Lobby, h.Stage);
+        Assert.Equal(NightStages.Lobby, h.Stage);
         Assert.Contains(h.Messages, m => m.Kind == "error" && m.Json.Contains("Could not prepare game content"));
-        Assert.DoesNotContain(h.Messages, m => m.StageAtSend == Stage.Onboarding);
+        Assert.DoesNotContain(h.Messages, m => m.StageAtSend == TuringTownStages.Onboarding);
     }
 
     [Fact]
@@ -223,11 +223,11 @@ public class OnboardingTests
             : ScriptedBotAgent.ScriptedAnswer(q, r.HumanAnswers)).ToArray();
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         foreach (Player human in h.Humans) Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("ok")));
         await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(Stage.Lobby, h.Stage);
-        Assert.DoesNotContain(h.States, s => s.Stage == Stage.Discussion);
+        Assert.Equal(NightStages.Lobby, h.Stage);
+        Assert.DoesNotContain(h.States, s => s.Stage == TuringTownStages.Discussion);
         Assert.Contains(h.Messages, m => m.Kind == "error");
     }
     [Fact]
@@ -240,7 +240,7 @@ public class OnboardingTests
             : ScriptedBotAgent.ScriptedAnswer(q, r.HumanAnswers)).ToArray();
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         foreach (Player human in h.Humans) Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("ok")));
         string botAnswer = await h.BotTextAnswerAsync();
         Assert.NotEqual(rejected, botAnswer);
@@ -328,7 +328,7 @@ public class OnboardingTests
     {
         Harness h = new(humans: 2);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         Guid a = h.Humans[0].Id;
 
         OnboardingAnswer[] good = h.Answers("I like pasta");
@@ -433,7 +433,7 @@ public class OnboardingTests
         Harness h = new(humans: 2, questions: new TestQuestionGenerator([Text("q1"), Text("q2"), Text("q3")]));
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         Assert.True(QuestionValidator.IsValid(h.Questions.ToArray(), Family, h.Options.Mix));
         Assert.Contains(h.Questions, q => q.Kind == QuestionKind.SingleChoice);
@@ -446,7 +446,7 @@ public class OnboardingTests
         Harness h = new(humans: 2, questions: new TestQuestionGenerator(generated));
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         Assert.Equal(["g1", "g2", "g3"], h.Questions.Select(q => q.Id));
     }

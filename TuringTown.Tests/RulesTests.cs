@@ -20,7 +20,7 @@ public class RulesTests
         await h.ThroughOnboardingAsync();
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
 
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         Assert.NotNull(await h.Engine.SendChatAsync(h.Humans[0].Id, "too late"));
     }
 
@@ -100,7 +100,7 @@ public class RulesTests
         Assert.NotNull(await h.Engine.CastVoteAsync(a, b));
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         Assert.NotNull(await h.Engine.CastVoteAsync(a, a));
         Assert.NotNull(await h.Engine.CastVoteAsync(a, Guid.NewGuid()));
@@ -117,11 +117,11 @@ public class RulesTests
         h.Agent.Vote = _ => a.Id;
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.VoteAsync(a, b.Id);
         await h.VoteAsync(b, a.Id);
         await h.VoteAsync(c, a.Id);
-        await h.ToAsync(Stage.Reveal, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
 
         // Clients must be told who is out: a roster saying so is sent before the reveal.
         var sent = h.Messages.ToList();
@@ -137,7 +137,7 @@ public class RulesTests
     {
         Harness h = new(humans: 2);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         Guid a = h.Humans[0].Id;
 
         Assert.NotNull(await h.Engine.SubmitOnboardingAsync(a, [new OnboardingAnswer(h.Questions[0].Id, "only one", [])]));
@@ -152,12 +152,12 @@ public class RulesTests
     {
         Harness h = new(humans: 2);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         DateTimeOffset before = h.Time.GetUtcNow();
         foreach (Player human in h.Humans)
             Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("x")));
-        await h.ToAsync(Stage.Discussion, 1);
+        await h.ToAsync(TuringTownStages.Discussion, 1);
 
         Assert.True((h.Time.GetUtcNow() - before).TotalSeconds < h.Options.OnboardingSeconds);
     }
@@ -334,7 +334,7 @@ public class RulesTests
             [new OnboardingQuestion("q1", "What is your name?", false), new("q2", "x", false), new("q3", "y", false)]));
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         OnboardingData data = (OnboardingData)h.Room.State.Data!;
         Assert.DoesNotContain(data.Questions, q => q.Text.Contains("name"));

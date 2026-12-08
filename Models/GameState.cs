@@ -80,7 +80,7 @@ public enum Stage
 /// </param>
 public sealed record GameState(string GameId, Stage Stage, int Round, int Step, long? EndsAtUtcMs, object? Data, long? PausedAtUtcMs = null)
 {
-    public static GameState InLobby(string gameId) => new(gameId, Stage.Lobby, 0, 0, null, null);
+    public static GameState InLobby(string gameId) => new(gameId, NightStages.Lobby, 0, 0, null, null);
 
     /// <summary>
     /// Goes up by one every time the room publishes a state (set by <see cref="Room"/>). A client keeps the highest it

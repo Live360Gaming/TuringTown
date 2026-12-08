@@ -282,7 +282,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     private async Task RunTutorialAsync()
     {
         TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
-        await EnterStageAsync(Stage.Tutorial, 0, 0, max, null);
+        await EnterStageAsync(TuringTownStages.Tutorial, 0, 0, max, null);
         await _clock.WaitAsync(max, _tutorialDone.Task);
     }
 
@@ -296,7 +296,7 @@ public sealed partial class TuringTownEngine : IGameEngine
             _stageDone = GameClock.NewSignal();
         }
 
-        await EnterStageAsync(Stage.Onboarding, 0, 0, duration, new OnboardingData(questions));
+        await EnterStageAsync(TuringTownStages.Onboarding, 0, 0, duration, new OnboardingData(questions));
         await UpdateProgressAsync();
         await _clock.WaitAsync(duration, CurrentSignal());
 
@@ -319,7 +319,7 @@ public sealed partial class TuringTownEngine : IGameEngine
             _roundStartedMs = _clock.ToUnixMs(_clock.UtcNow);
         }
 
-        await EnterStageAsync(Stage.Discussion, round, 0, duration, CurrentRoundData(_roundKind == RoundKind.Final ? ShowBeats.Discussion : null));
+        await EnterStageAsync(TuringTownStages.Discussion, round, 0, duration, CurrentRoundData(_roundKind == RoundKind.Final ? ShowBeats.Discussion : null));
 
         using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         Task[] bots = BotSeats().Select(b => BotChatLoopAsync(b, round, stage.Token)).ToArray();
@@ -339,7 +339,7 @@ public sealed partial class TuringTownEngine : IGameEngine
             _stageDone = GameClock.NewSignal();
         }
 
-        await EnterStageAsync(Stage.Voting, round, 0, duration, VotingData());
+        await EnterStageAsync(TuringTownStages.Voting, round, 0, duration, VotingData());
 
         using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         Task[] bots = BotSeats().Select(b => BotVoteAsync(b, round, stage.Token)).ToArray();
@@ -384,7 +384,7 @@ public sealed partial class TuringTownEngine : IGameEngine
         // that state, in one step (a join while the reveal waits on a pause must not see it early).
         Guid[] unmask = reveal is { WasBot: true, Eliminated: { } found } ? [found.Id] : [];
         TimeSpan revealTime = TimeSpan.FromSeconds(_opt.RevealSeconds);
-        await EnterStageAsync(Stage.Reveal, round, 0, revealTime, reveal, unmask);
+        await EnterStageAsync(TuringTownStages.Reveal, round, 0, revealTime, reveal, unmask);
         lock (_gate)
             _unmasked.UnionWith(unmask);
         await _clock.WaitAsync(revealTime);
@@ -556,7 +556,7 @@ public sealed partial class TuringTownEngine : IGameEngine
         ArchiveInBackground(winner, roles);
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
-        await EnterStageAsync(Stage.Results, 0, 0, duration, new ResultsData(winner, roles) { HotSeatWasTheirs = _shownWasTheirs }, bots);
+        await EnterStageAsync(TuringTownStages.Results, 0, 0, duration, new ResultsData(winner, roles) { HotSeatWasTheirs = _shownWasTheirs }, bots);
         lock (_gate)
             _unmasked.UnionWith(bots);
         await _clock.WaitAsync(duration, _resultsDone.Task);
@@ -582,17 +582,17 @@ public sealed partial class TuringTownEngine : IGameEngine
 
         switch (stage)
         {
-            case Stage.RapidFire:
+            case TuringTownStages.RapidFire:
             {
                 PlayerSeat[] required = seats.Where(x => x.Alive && (x.IsBot || x.Connected)).ToArray();
                 return (stage, required.Count(x => _rapid.TryGetValue(x.Id, out string?[]? a) && a.All(v => v is not null)), required.Length);
             }
-            case Stage.HotTopic:
+            case TuringTownStages.HotTopic:
             {
                 PlayerSeat[] required = seats.Where(x => x.Alive && (x.IsBot || x.Connected)).ToArray();
                 return (stage, required.Count(x => _topicAnswers.ContainsKey(x.Id)), required.Length);
             }
-            case Stage.Onboarding:
+            case TuringTownStages.Onboarding:
             {
                 // Bots fill in their form after the stage, so they count as done from the start: the total is every
                 // seat, like every other stage. A total of only the humans would tell everyone how many bots there are
@@ -601,7 +601,7 @@ public sealed partial class TuringTownEngine : IGameEngine
                 int bots = seats.Count(s => s.IsBot);
                 return (stage, humans.Count(s => _answers.ContainsKey(s.Id)) + bots, humans.Length + bots);
             }
-            case Stage.Voting:
+            case TuringTownStages.Voting:
             {
                 // Bots count too, otherwise the vote could end before they have voted.
                 PlayerSeat[] required = seats.Where(s => s.Alive && (s.IsBot || s.Connected)).ToArray();
@@ -628,7 +628,7 @@ public sealed partial class TuringTownEngine : IGameEngine
             signal = _stageDone;
         }
 
-        if (progress.Stage is not (Stage.Onboarding or Stage.RapidFire or Stage.HotTopic or Stage.Voting)) return;
+        if (progress.Stage is not (TuringTownStages.Onboarding or TuringTownStages.RapidFire or TuringTownStages.HotTopic or TuringTownStages.Voting)) return;
 
         await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, progress.Done, progress.Total));
         if (progress.Done >= progress.Total) signal.TrySetResult();
@@ -662,14 +662,14 @@ public sealed partial class TuringTownEngine : IGameEngine
         {
             return _room.State.Stage switch
             {
-                Stage.Onboarding => new YourTurn(stageSeq, _answers.ContainsKey(playerId)),
-                Stage.RapidFire => _rapid.TryGetValue(playerId, out string?[]? mine)
+                TuringTownStages.Onboarding => new YourTurn(stageSeq, _answers.ContainsKey(playerId)),
+                TuringTownStages.RapidFire => _rapid.TryGetValue(playerId, out string?[]? mine)
                     ? new YourTurn(stageSeq, mine.All(a => a is not null), Answers: mine.ToArray())
                     : new YourTurn(stageSeq, false),
-                Stage.HotTopic => _topicAnswers.TryGetValue(playerId, out string? topic)
+                TuringTownStages.HotTopic => _topicAnswers.TryGetValue(playerId, out string? topic)
                     ? new YourTurn(stageSeq, true, Answers: [topic])
                     : new YourTurn(stageSeq, false),
-                Stage.Voting => _votes.TryGetValue(playerId, out Guid? vote)
+                TuringTownStages.Voting => _votes.TryGetValue(playerId, out Guid? vote)
                     ? new YourTurn(stageSeq, true, vote?.ToString())
                     : new YourTurn(stageSeq, false),
                 _ => null
@@ -690,7 +690,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     {
         if (step is < 0 or > 100) return "That tutorial step does not exist.";
 
-        if (!_room.TryUpdateState(Stage.Tutorial, s => s with { Step = step }, out GameState state))
+        if (!_room.TryUpdateState(TuringTownStages.Tutorial, s => s with { Step = step }, out GameState state))
             return "The tutorial is not running.";
 
         await _broadcaster.StateChanged(_room, state);
@@ -699,14 +699,14 @@ public sealed partial class TuringTownEngine : IGameEngine
 
     public string? TutorialDone()
     {
-        if (_room.State.Stage != Stage.Tutorial) return "The tutorial is not running.";
+        if (_room.State.Stage != TuringTownStages.Tutorial) return "The tutorial is not running.";
         _tutorialDone.TrySetResult();
         return null;
     }
 
     public string? EndResults()
     {
-        if (_room.State.Stage != Stage.Results) return "The game is not over yet.";
+        if (_room.State.Stage != TuringTownStages.Results) return "The game is not over yet.";
         _resultsDone.TrySetResult();
         return null;
     }
@@ -714,7 +714,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     public async Task<string?> SubmitOnboardingAsync(Guid playerId, IReadOnlyList<OnboardingAnswer?>? answers)
     {
         if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
-        if (_room.State.Stage != Stage.Onboarding) return "The form is closed.";
+        if (_room.State.Stage != TuringTownStages.Onboarding) return "The form is closed.";
 
         IReadOnlyList<OnboardingQuestion> questions;
         lock (_gate)
@@ -734,7 +734,7 @@ public sealed partial class TuringTownEngine : IGameEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Onboarding) return "The form is closed.";
+            if (_room.State.Stage != TuringTownStages.Onboarding) return "The form is closed.";
             _answers[playerId] = cleaned;
         }
 
@@ -746,7 +746,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     {
         if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
         if (!seat.Alive) return "You have been voted out. You can only watch now.";
-        if (_room.State.Stage != Stage.Discussion) return "Chat is closed right now.";
+        if (_room.State.Stage != TuringTownStages.Discussion) return "Chat is closed right now.";
         if (_clock.IsPaused) return "The game is paused.";
 
         if (!_chat.TryTakeTurn(playerId, _clock.UtcNow)) return "Slow down a little.";
@@ -758,7 +758,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     public async Task SetTypingAsync(Guid playerId, bool typing)
     {
         if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot || !seat.Alive) return;
-        if (_room.State.Stage != Stage.Discussion || (typing && _clock.IsPaused)) return;
+        if (_room.State.Stage != TuringTownStages.Discussion || (typing && _clock.IsPaused)) return;
         await _broadcaster.Typing(_room, playerId, typing);
     }
 
@@ -770,7 +770,7 @@ public sealed partial class TuringTownEngine : IGameEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Voting) return "Voting is closed.";
+            if (_room.State.Stage != TuringTownStages.Voting) return "Voting is closed.";
             if (targetId == playerId || !_room.TryGetSeat(targetId, out PlayerSeat target) || !target.Alive)
                 return "Pick another player who is still in.";
             _votes[playerId] = targetId;
@@ -797,7 +797,7 @@ public sealed partial class TuringTownEngine : IGameEngine
         ChatMessage message;
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Discussion) return "Chat is closed right now.";
+            if (_room.State.Stage != TuringTownStages.Discussion) return "Chat is closed right now.";
 
             message = new ChatMessage(Guid.NewGuid(), sender.Id, sender.Alias, sender.Color, sender.CharacterId, cleaned,
                 _clock.ToUnixMs(_clock.UtcNow), mentioned.Select(s => s.Id).ToArray());
@@ -1245,7 +1245,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     private TimeSpan? DiscussionLeft()
     {
         GameState s = _room.State;
-        if (s.Stage != Stage.Discussion || s.EndsAtUtcMs is not { } end) return null;
+        if (s.Stage != TuringTownStages.Discussion || s.EndsAtUtcMs is not { } end) return null;
         long now = s.PausedAtUtcMs ?? _clock.ToUnixMs(_clock.UtcNow);
         return TimeSpan.FromMilliseconds(Math.Max(0, end - now));
     }
@@ -1383,7 +1383,7 @@ public sealed partial class TuringTownEngine : IGameEngine
 
             lock (_gate)
             {
-                if (_room.State.Stage != Stage.Voting) return;
+                if (_room.State.Stage != TuringTownStages.Voting) return;
                 _votes[bot.Id] = choice;
             }
 
@@ -1400,7 +1400,7 @@ public sealed partial class TuringTownEngine : IGameEngine
 
             lock (_gate)
             {
-                if (_room.State.Stage == Stage.Voting) _votes[bot.Id] = null;
+                if (_room.State.Stage == TuringTownStages.Voting) _votes[bot.Id] = null;
             }
 
             await UpdateProgressAsync();

@@ -30,7 +30,7 @@ public interface IHasTutorial
 public interface IAwaitsContinue
 {
     /// <summary>The stage the game is holding now, or null when it is not waiting.</summary>
-    StageId? AwaitingContinue { get; }
+    string? AwaitingContinue { get; }
 
     /// <summary>Leaves that stage. Returns an error message, or null.</summary>
     string? Continue();

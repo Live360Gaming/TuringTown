@@ -20,7 +20,7 @@ public class AnswerPrivacyTests
     {
         Harness h = new(humans: 2);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
 
         Assert.Null(await h.Engine.SubmitOnboardingAsync(h.Humans[0].Id, h.Answers("I love pasta")));
         Assert.Null(await h.Engine.SubmitOnboardingAsync(h.Humans[1].Id, h.Answers("tacos forever")));
@@ -29,8 +29,8 @@ public class AnswerPrivacyTests
         // Through the Discussion and into the vote: no state, roster or chat carries anyone's answer.
         lock (h.States)
         {
-            Assert.Contains(h.States, s => s.Stage == Stage.Discussion);
-            Assert.All(h.States.Where(s => s.Stage == Stage.Discussion), s => Assert.IsType<RoundData>(s.Data));
+            Assert.Contains(h.States, s => s.Stage == TuringTownStages.Discussion);
+            Assert.All(h.States.Where(s => s.Stage == TuringTownStages.Discussion), s => Assert.IsType<RoundData>(s.Data));
         }
         lock (h.Messages)
         {
@@ -45,7 +45,7 @@ public class AnswerPrivacyTests
     {
         Harness h = new(humans: 2);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         Assert.Null(await h.Engine.SubmitOnboardingAsync(h.Humans[0].Id, h.Answers("I love pasta")));
         Assert.Null(await h.Engine.SubmitOnboardingAsync(h.Humans[1].Id, h.Answers("tacos forever")));
         await h.BotTextAnswerAsync();
@@ -70,7 +70,7 @@ public class AnswerPrivacyTests
             .ToArray();
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         Assert.Null(await h.Engine.SubmitOnboardingAsync(h.Humans[0].Id, h.Answers("Cold pizza is the best breakfast")));
         Assert.Null(await h.Engine.SubmitOnboardingAsync(h.Humans[1].Id, h.Answers("sleeping in")));
         string botAnswer = await h.BotTextAnswerAsync();

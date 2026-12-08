@@ -118,8 +118,8 @@ public class IntegrityTests
         Assert.True(planning.Seq > lobby.Seq);
         Assert.True(planning.StageSeq > lobby.StageSeq);
 
-        GameState tutorial = room.SetState(new GameState(GameIds.TuringTown, Stage.Tutorial, 0, 0, null, null));
-        Assert.True(room.TryUpdateState(Stage.Tutorial, s => s with { Step = 2 }, out GameState step));
+        GameState tutorial = room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Tutorial, 0, 0, null, null));
+        Assert.True(room.TryUpdateState(TuringTownStages.Tutorial, s => s with { Step = 2 }, out GameState step));
         Assert.Equal(tutorial.Seq + 1, step.Seq);
         Assert.Equal(tutorial.StageSeq, step.StageSeq);
 
@@ -127,7 +127,7 @@ public class IntegrityTests
         Assert.False(room.RecordProgress(new ProgressInfo(planning.StageSeq, 1, 2)));
         Assert.True(room.RecordProgress(new ProgressInfo(step.StageSeq, 1, 3)));
         Assert.Equal(new ProgressInfo(step.StageSeq, 1, 3), room.Snapshot().Progress);
-        room.SetState(new GameState(GameIds.TuringTown, Stage.Onboarding, 0, 0, null, null));
+        room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Onboarding, 0, 0, null, null));
         Assert.Null(room.Snapshot().Progress);
     }
 
@@ -137,7 +137,7 @@ public class IntegrityTests
         Room room = LobbyWith(2);
         Assert.Equal(RoomStartError.None, room.TryStart(_ => 1));
         Guid bot = room.GetSeats().Single(s => s.IsBot).Id;
-        room.SetState(new GameState(GameIds.TuringTown, Stage.Transition, 3, 0, null, null));
+        room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Transition, 3, 0, null, null));
 
         GameClock clock = new(new FakeTimeProvider(), CancellationToken.None);
         GameStages stages = new(room, new Quiet(), clock, GameIds.TuringTown, CancellationToken.None);
@@ -146,19 +146,19 @@ public class IntegrityTests
 
         // The engine wants to enter the Reveal, but the host has paused: nothing about the bot may be public yet,
         // because a phone that (re)joins now would draw it as a robot before the reveal.
-        Task entering = stages.EnterAsync(Stage.Reveal, 3, 0, TimeSpan.FromSeconds(5), null, [bot]);
+        Task entering = stages.EnterAsync(TuringTownStages.Reveal, 3, 0, TimeSpan.FromSeconds(5), null, [bot]);
         await Task.Delay(50);
         Assert.False(entering.IsCompleted);
         RoomPublication during = room.Snapshot();
         Assert.Empty(during.Unmasked);
-        Assert.Equal(Stage.Transition, during.State.Stage);
+        Assert.Equal(TuringTownStages.Transition, during.State.Stage);
         Assert.Equal(before, during.State.Seq);
 
         // Resumed: the state and the unmasking become public in the same step.
         Assert.True(clock.Resume());
         await entering.WaitAsync(TimeSpan.FromSeconds(5));
         RoomPublication after = room.Snapshot();
-        Assert.Equal(Stage.Reveal, after.State.Stage);
+        Assert.Equal(TuringTownStages.Reveal, after.State.Stage);
         Assert.Equal([bot], after.Unmasked);
         Assert.True(after.State.Seq > before);
 
@@ -185,7 +185,7 @@ public class IntegrityTests
         Guid found = bots[0], hidden = bots[1];
 
         await h.ThroughOnboardingAsync();
-        await h.UntilAsync(() => h.Stage == Stage.Voting && h.Room.State.Data is RoundData { Kind: RoundKind.Final }, "the deciding vote");
+        await h.UntilAsync(() => h.Stage == TuringTownStages.Voting && h.Room.State.Data is RoundData { Kind: RoundKind.Final }, "the deciding vote");
 
         // Before the reveal a joining client gets nobody unmasked.
         Assert.Empty(h.Room.Snapshot().Unmasked);
@@ -194,29 +194,29 @@ public class IntegrityTests
         foreach (Player human in h.Humans) await h.VoteAsync(human, found);
 
         // At the reveal: exactly the bot that was voted out, never the other one.
-        await h.ToAsync(Stage.Reveal);
+        await h.ToAsync(TuringTownStages.Reveal);
         RoomPublication atReveal = h.Room.Snapshot();
-        Assert.Equal(Stage.Reveal, atReveal.State.Stage);
+        Assert.Equal(TuringTownStages.Reveal, atReveal.State.Stage);
         Assert.Equal(found, h.LastReveal().Eliminated!.Value.Id);
         Assert.Equal([found], atReveal.Unmasked);
 
         // At the results every bot is public.
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
         Assert.Equal(bots.Order(), h.Room.Snapshot().Unmasked.Order());
 
         Harness.Sent[] all;
         lock (h.Messages) all = h.Messages.ToArray();
         // Up to the deciding vote's Reveal (the first vote has a Reveal of its own, with nobody voted out).
-        int revealAt = all.Select((m, i) => (m, i)).First(x => x.i >= finalVote && x.m.StageAtSend == Stage.Reveal).i;
+        int revealAt = all.Select((m, i) => (m, i)).First(x => x.i >= finalVote && x.m.StageAtSend == TuringTownStages.Reveal).i;
         Harness.Sent[] beforeReveal = all.Take(revealAt).ToArray();
-        Harness.Sent[] beforeResults = all.TakeWhile(m => m.StageAtSend != Stage.Results).ToArray();
+        Harness.Sent[] beforeResults = all.TakeWhile(m => m.StageAtSend != TuringTownStages.Results).ToArray();
 
         // Every part of the show was checked, not just the discussion and the votes.
-        foreach (Stage stage in new[] { Stage.Onboarding, Stage.RapidFire, Stage.HotTopic, Stage.Transition, Stage.Discussion, Stage.Voting })
+        foreach (Stage stage in new[] { TuringTownStages.Onboarding, TuringTownStages.RapidFire, TuringTownStages.HotTopic, TuringTownStages.Transition, TuringTownStages.Discussion, TuringTownStages.Voting })
             Assert.True(beforeReveal.Any(m => m.StageAtSend == stage), $"nothing sent during {stage}: {string.Join(",", beforeReveal.Select(m => m.StageAtSend).Distinct())}");
 
         // (The first vote's Reveal names the "wasBot" field, empty; it is checked per bot below.)
-        foreach (Harness.Sent message in beforeReveal.Where(m => m.StageAtSend != Stage.Reveal))
+        foreach (Harness.Sent message in beforeReveal.Where(m => m.StageAtSend != TuringTownStages.Reveal))
         {
             Assert.DoesNotMatch(@"(?i)\b(?:is|was)?bots?\b", message.Json);
             Assert.DoesNotMatch(@"(?i)\broles?\b", message.Json);
@@ -245,7 +245,7 @@ public class IntegrityTests
 
         // Every Onboarding progress counts every seat, so the total says nothing about who fills in the form.
         int seats = h.Room.GetSeats().Count;
-        List<JsonElement> onboarding = all.Where(m => m.Kind == "progress" && m.StageAtSend == Stage.Onboarding)
+        List<JsonElement> onboarding = all.Where(m => m.Kind == "progress" && m.StageAtSend == TuringTownStages.Onboarding)
             .Select(m => JsonDocument.Parse(m.Json).RootElement).ToList();
         Assert.NotEmpty(onboarding);
         Assert.All(onboarding, p => Assert.Equal(seats, p.GetProperty("total").GetInt32()));
@@ -269,8 +269,8 @@ public class IntegrityTests
             o.HotSeatSeconds = 5;
             o.TransitionMaxSeconds = 2;
         });
-        await h.ToAsync(Stage.Results);
-        Assert.Contains(h.States, s => s.Stage == Stage.Transition);
+        await h.ToAsync(TuringTownStages.Results);
+        Assert.Contains(h.States, s => s.Stage == TuringTownStages.Transition);
     }
 
     // ---------------------------------------------------------------- abandoned requests

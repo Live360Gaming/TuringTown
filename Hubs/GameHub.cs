@@ -100,7 +100,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
             await NotifyPresence(room);
 
             // In the lobby the seat is only held for a short while (a refresh comes straight back).
-            if (room.State.Stage == Stage.Lobby)
+            if (room.State.Stage == NightStages.Lobby)
                 _ = ClearFromLobbyAfterGraceAsync(room, playerId, room.GetDisconnectCount(playerId));
         }
         else if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host"

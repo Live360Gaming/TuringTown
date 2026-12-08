@@ -8,8 +8,8 @@ namespace TuringTown.Tests.Architecture;
 
 /// <summary>
 /// The contract types the game-independence plan builds on (phase B). Nothing uses them yet; these pin what later
-/// phases rely on: a <see cref="StageId"/> is the same JSON as the <see cref="Stage"/> enum, an actor cannot be made up,
-/// and night facts are well formed.
+/// phases rely on: each game declares exactly the stages it sends, an actor cannot be made up, and night facts are
+/// well formed.
 /// </summary>
 public sealed class ContractTypeTests
 {
@@ -17,41 +17,33 @@ public sealed class ContractTypeTests
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
     [Fact]
-    public void A_stage_id_is_the_same_json_as_the_stage_enum()
+    public void Each_stage_is_declared_once_by_its_game_and_matches_the_wire()
     {
-        foreach (Stage stage in Enum.GetValues<Stage>())
-        {
-            StageId id = new(stage.ToString());
-            Assert.Equal(JsonSerializer.Serialize(stage, Wire), JsonSerializer.Serialize(id, Wire));
-            Assert.Equal(id, JsonSerializer.Deserialize<StageId>(JsonSerializer.Serialize(stage, Wire), Wire));
-        }
+        // The stages each game sends (the wire baseline), and the night's own.
+        Dictionary<string, string[]> wire = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Baselines", "stages.txt"))
+            .Where(l => l.Length > 0 && !l.StartsWith('#'))
+            .Select(l => l.Split(' '))
+            .GroupBy(p => p[0], p => p[1])
+            .ToDictionary(g => g.Key, g => g.Distinct().Order().ToArray());
+
+        Assert.Equal(wire["game-night"], Declared(typeof(NightStages)));
+        Assert.Equal(wire["turing-town"], Declared(typeof(TuringTownStages)));
+        Assert.Equal(wire["witty-bits"], Declared(typeof(WittyBitsStages)));
+        Assert.Equal(wire["shout-out"], Declared(typeof(ShoutOutStages)));
     }
 
-    [Fact]
-    public void The_night_stages_are_the_night_members_of_the_stage_enum()
-    {
-        Assert.Equal(["Lobby", "Planning", "Scoreboard", "Finale"], NightStages.All.Select(s => s.Value));
-        Assert.All(NightStages.All, s => Assert.True(Enum.IsDefined(Enum.Parse<Stage>(s.Value))));
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("results")]
-    [InlineData("Hot Topic")]
-    [InlineData("Hot-Topic")]
-    [InlineData("1Up")]
-    public void A_stage_id_is_one_pascal_case_word(string value)
-    {
-        Assert.Throws<ArgumentException>(() => new StageId(value));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<StageId>(JsonSerializer.Serialize(value), Wire));
-    }
-
-    [Fact]
-    public void A_default_stage_id_is_never_sent()
-    {
-        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(default(StageId), Wire));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<StageId>("null", Wire));
-    }
+    /// <summary>The stage names a stages class declares; each constant's value is its own name.</summary>
+    private static string[] Declared(Type stages) =>
+        stages.GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral)
+            .Select(f =>
+            {
+                string value = f.GetRawConstantValue() is { } raw && f.FieldType.IsEnum ? Enum.GetName(f.FieldType, raw)! : (string)f.GetValue(null)!;
+                Assert.Equal(f.Name, value);
+                return value;
+            })
+            .Order()
+            .ToArray();
 
     [Fact]
     public void An_act_request_reads_from_the_wire_and_never_names_an_actor()

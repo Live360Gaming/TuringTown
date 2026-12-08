@@ -103,7 +103,7 @@ public sealed partial class TuringTownEngine
                 beat == ShowBeats.Answer ? _shownAnswer : null);
         }
 
-        await EnterStageAsync(Stage.Transition, round, 0, max, data);
+        await EnterStageAsync(TuringTownStages.Transition, round, 0, max, data);
         await _clock.WaitAsync(max, done);
     }
 
@@ -117,7 +117,7 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             // Naming the beat means a late call for the last transition cannot skip the next one.
-            if (_room.State.Stage != Stage.Transition || beat != _transitionBeat) return "That part is already over.";
+            if (_room.State.Stage != TuringTownStages.Transition || beat != _transitionBeat) return "That part is already over.";
             _transitionDone.TrySetResult();
             return null;
         }
@@ -138,14 +138,14 @@ public sealed partial class TuringTownEngine
             _roundStartedMs = _clock.ToUnixMs(_clock.UtcNow);
         }
 
-        await EnterStageAsync(Stage.RapidFire, round, 0, duration, CurrentRoundData());
+        await EnterStageAsync(TuringTownStages.RapidFire, round, 0, duration, CurrentRoundData());
         await RunBotsAsync(BotRapidFireAsync, duration);
     }
 
     public async Task<string?> SubmitRapidAnswerAsync(Guid playerId, string? questionId, string? text)
     {
         if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
-        if (_room.State.Stage != Stage.RapidFire) return "The questions are closed.";
+        if (_room.State.Stage != TuringTownStages.RapidFire) return "The questions are closed.";
         if (_clock.IsPaused) return "The game is paused.";
         int index = Array.IndexOf(Enumerable.Range(1, QuestionCount).Select(i => $"q{i}").ToArray(), questionId);
         if (index < 0) return "That question does not exist.";
@@ -155,7 +155,7 @@ public sealed partial class TuringTownEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.RapidFire) return "The questions are closed.";
+            if (_room.State.Stage != TuringTownStages.RapidFire) return "The questions are closed.";
             if (!_rapid.TryGetValue(playerId, out string?[]? mine)) _rapid[playerId] = mine = new string?[QuestionCount];
             mine[index] = cleaned;
         }
@@ -190,7 +190,7 @@ public sealed partial class TuringTownEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.RapidFire) return;
+            if (_room.State.Stage != TuringTownStages.RapidFire) return;
             _rapid[bot.Id] = answers;
         }
 
@@ -272,7 +272,7 @@ public sealed partial class TuringTownEngine
         lock (_gate)
             _stageDone = GameClock.NewSignal();
 
-        await EnterStageAsync(Stage.HotTopic, round, 0, duration, CurrentRoundData());
+        await EnterStageAsync(TuringTownStages.HotTopic, round, 0, duration, CurrentRoundData());
         await RunBotsAsync(BotHotTopicAsync, duration);
 
         // The draw and the swap see ids and text only, never a role.
@@ -292,7 +292,7 @@ public sealed partial class TuringTownEngine
     public async Task<string?> SubmitHotTopicAsync(Guid playerId, string? text)
     {
         if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
-        if (_room.State.Stage != Stage.HotTopic) return "That question is closed.";
+        if (_room.State.Stage != TuringTownStages.HotTopic) return "That question is closed.";
         if (_clock.IsPaused) return "The game is paused.";
 
         (string? error, string cleaned) = await CheckPublicAnswerAsync(text);
@@ -300,7 +300,7 @@ public sealed partial class TuringTownEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.HotTopic) return "That question is closed.";
+            if (_room.State.Stage != TuringTownStages.HotTopic) return "That question is closed.";
             _topicAnswers[playerId] = cleaned;
         }
 
@@ -325,7 +325,7 @@ public sealed partial class TuringTownEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.HotTopic || answer is null) return;
+            if (_room.State.Stage != TuringTownStages.HotTopic || answer is null) return;
             _topicAnswers[bot.Id] = answer;
         }
 

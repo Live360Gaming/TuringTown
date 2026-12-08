@@ -1,4 +1,5 @@
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Tests.Baselines;
 
@@ -19,7 +20,7 @@ public class ConcurrencyBaselineTests
 
         Assert.Single(answers, a => a is null);
         Assert.All(answers.Where(a => a is not null), a => Assert.Equal("Someone beat you to it!", a));
-        await h.ToAsync(Stage.Buzzed);
+        await h.ToAsync(ShoutOutStages.Buzzed);
     }
 
     [Fact]
@@ -27,7 +28,7 @@ public class ConcurrencyBaselineTests
     {
         Harness h = new(3);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         long stageSeq = h.Room.StageSeq;
         Player first = h.Humans[0];
 
@@ -36,7 +37,7 @@ public class ConcurrencyBaselineTests
 
         Assert.All(answers, Assert.Null);
         // Still the form: two other humans have not answered.
-        Assert.Equal(Stage.Onboarding, h.Stage);
+        Assert.Equal(TuringTownStages.Onboarding, h.Stage);
         Assert.Equal(stageSeq, h.Room.StageSeq);
         // Only this one human (and the bots) counted as done.
         int bots = h.BotIds.Count();

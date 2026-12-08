@@ -69,9 +69,9 @@ internal sealed class NightRun : IAsyncDisposable
             GameState state = Room.State;
             if (state.StageSeq != pressed)
             {
-                if (state.Stage == Stage.Tutorial && Coordinator.TryGetEngine(Room, out IGameEngine? engine) && engine!.TutorialDone() is null)
+                if (state.Stage == CommonStages.Tutorial && Coordinator.TryGetEngine(Room, out IGameEngine? engine) && engine!.TutorialDone() is null)
                     pressed = state.StageSeq;
-                else if (state.Stage is Stage.Results or Stage.Scoreboard or Stage.Finale && night.Continue(state.StageSeq) is null)
+                else if (state.Stage is CommonStages.Results or NightStages.Scoreboard or NightStages.Finale && night.Continue(state.StageSeq) is null)
                     pressed = state.StageSeq;
             }
 
@@ -80,7 +80,7 @@ internal sealed class NightRun : IAsyncDisposable
         }
 
         await night!.Completion.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(Stage.Lobby, Room.State.Stage);
+        Assert.Equal(NightStages.Lobby, Room.State.Stage);
     }
 
     public async ValueTask DisposeAsync()

@@ -144,7 +144,7 @@ public sealed class ShoutOutEngine : IGameEngine
     private async Task RunTutorialAsync()
     {
         TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
-        await _stages.EnterAsync(Stage.Tutorial, 0, 0, max, null);
+        await _stages.EnterAsync(ShoutOutStages.Tutorial, 0, 0, max, null);
         await _clock.WaitAsync(max, _tutorialDone.Task);
     }
 
@@ -206,7 +206,7 @@ public sealed class ShoutOutEngine : IGameEngine
         }
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.CategoriesSeconds);
-        await _stages.EnterAsync(Stage.Categories, 0, 0, duration, new CategoriesData(offered, _opt.MaxCategoryPicks));
+        await _stages.EnterAsync(ShoutOutStages.Categories, 0, 0, duration, new CategoriesData(offered, _opt.MaxCategoryPicks));
         await UpdateProgressAsync();
 
         // Bots vote too, so the count of votes says nothing about how many humans there are.
@@ -238,7 +238,7 @@ public sealed class ShoutOutEngine : IGameEngine
             string[] ids = offered.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)).Take(picks).Select(c => c.Id).ToArray();
             lock (_gate)
             {
-                if (_room.State.Stage != Stage.Categories) return;
+                if (_room.State.Stage != ShoutOutStages.Categories) return;
                 _categoryVotes[bot] = ids;
             }
             await UpdateProgressAsync();
@@ -285,7 +285,7 @@ public sealed class ShoutOutEngine : IGameEngine
                 outNow = _out.ToArray();
             }
 
-            await _stages.EnterAsync(Stage.Question, index + 1, attempts.Count, read + open,
+            await _stages.EnterAsync(ShoutOutStages.Question, index + 1, attempts.Count, read + open,
                 new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow));
 
             using (CancellationTokenSource buzzing = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
@@ -308,7 +308,7 @@ public sealed class ShoutOutEngine : IGameEngine
             // ---- the buzzer answers
             PlayerSeat seat = _room.TryGetSeat(who, out PlayerSeat s0) ? s0 : default;
             TimeSpan answerTime = TimeSpan.FromSeconds(_opt.AnswerSeconds);
-            await _stages.EnterAsync(Stage.Buzzed, index + 1, attempts.Count, answerTime,
+            await _stages.EnterAsync(ShoutOutStages.Buzzed, index + 1, attempts.Count, answerTime,
                 new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow, who, seat.Alias));
 
             Task botAnswer = Task.CompletedTask;
@@ -344,7 +344,7 @@ public sealed class ShoutOutEngine : IGameEngine
 
         lock (_gate) _phase = Phase.None;
         TimeSpan show = TimeSpan.FromSeconds(_opt.RevealSeconds);
-        await _stages.EnterAsync(Stage.AnswerReveal, index + 1, 0, show,
+        await _stages.EnterAsync(ShoutOutStages.AnswerReveal, index + 1, 0, show,
             new AnswerRevealData(index, count, category, question.Text, options, correctId, attempts, Standings().Take(3).ToArray()));
         await _clock.WaitAsync(show);
     }
@@ -352,7 +352,7 @@ public sealed class ShoutOutEngine : IGameEngine
     private async Task RunResultsAsync()
     {
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
-        await _stages.EnterAsync(Stage.Results, 0, 0, duration, new ShoutOutResultsData(Standings()));
+        await _stages.EnterAsync(ShoutOutStages.Results, 0, 0, duration, new ShoutOutResultsData(Standings()));
         await _clock.WaitAsync(duration, _resultsDone.Task);
     }
 
@@ -418,7 +418,7 @@ public sealed class ShoutOutEngine : IGameEngine
         {
             error = null;
             if (_buzzer is not null) error = "Someone beat you to it!";
-            else if (_phase != Phase.Open || _room.State.Stage != Stage.Question) error = "Buzzing is closed.";
+            else if (_phase != Phase.Open || _room.State.Stage != ShoutOutStages.Question) error = "Buzzing is closed.";
             else if (_out.Contains(playerId)) error = "You already had a go at this one.";
             else if (_lockedUntil.TryGetValue(playerId, out DateTimeOffset until) && now < until) error = "Too early! Wait a moment.";
             else if (now < _buzzOpensAt)
@@ -446,7 +446,7 @@ public sealed class ShoutOutEngine : IGameEngine
         lock (_gate)
         {
             error = null;
-            if (_phase != Phase.Buzzed || _room.State.Stage != Stage.Buzzed || _answer is not null) error = "It is not your turn to answer.";
+            if (_phase != Phase.Buzzed || _room.State.Stage != ShoutOutStages.Buzzed || _answer is not null) error = "It is not your turn to answer.";
             else if (_buzzer != playerId) error = "Someone else buzzed in first.";
             else if (optionId is null || _options.All(o => o.Id != optionId)) error = "Pick one of the answers.";
             if (error is not null) return false;
@@ -475,7 +475,7 @@ public sealed class ShoutOutEngine : IGameEngine
         TaskCompletionSource signal;
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Categories) return;
+            if (_room.State.Stage != ShoutOutStages.Categories) return;
             stageSeq = _room.StageSeq;
             PlayerSeat[] required = _room.GetSeats().Where(s => s.IsBot || s.Connected).ToArray();
             total = required.Length;
@@ -496,7 +496,7 @@ public sealed class ShoutOutEngine : IGameEngine
     public async Task<string?> TutorialStepAsync(int step)
     {
         if (step is < 0 or > 100) return "That tutorial step does not exist.";
-        if (_room.State.GameId != GameKey || !_room.TryUpdateState(Stage.Tutorial, s => s with { Step = step }, out GameState state))
+        if (_room.State.GameId != GameKey || !_room.TryUpdateState(ShoutOutStages.Tutorial, s => s with { Step = step }, out GameState state))
             return "The tutorial is not running.";
 
         await _broadcaster.StateChanged(_room, state);
@@ -505,14 +505,14 @@ public sealed class ShoutOutEngine : IGameEngine
 
     public string? TutorialDone()
     {
-        if (_room.State.Stage != Stage.Tutorial) return "The tutorial is not running.";
+        if (_room.State.Stage != ShoutOutStages.Tutorial) return "The tutorial is not running.";
         _tutorialDone.TrySetResult();
         return null;
     }
 
     public string? EndResults()
     {
-        if (_room.State.Stage != Stage.Results) return "The game is not over yet.";
+        if (_room.State.Stage != ShoutOutStages.Results) return "The game is not over yet.";
         _resultsDone.TrySetResult();
         return null;
     }
@@ -530,7 +530,7 @@ public sealed class ShoutOutEngine : IGameEngine
     {
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Categories) return null;
+            if (_room.State.Stage != ShoutOutStages.Categories) return null;
             return _categoryVotes.TryGetValue(playerId, out string[]? ids)
                 ? new YourTurn(stageSeq, true, Answers: ids.ToArray())
                 : new YourTurn(stageSeq, false);
@@ -548,7 +548,7 @@ public sealed class ShoutOutEngine : IGameEngine
 
         lock (_gate)
         {
-            if (_room.State.Stage != Stage.Categories) return "The category vote is over.";
+            if (_room.State.Stage != ShoutOutStages.Categories) return "The category vote is over.";
             if (ids.Any(id => _offered.All(c => c.Id != id))) return "Pick from the categories shown.";
             _categoryVotes[playerId] = ids;
         }

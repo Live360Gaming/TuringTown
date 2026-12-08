@@ -26,13 +26,13 @@ public class StorageSafetyAndWiringTests
     {
         Harness h = new(humans: 2, o => o.BotMessagesPerRound = 0);
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         foreach (Player human in h.Humans) Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("my private pasta answer")));
-        await h.ToAsync(Stage.Discussion, 1);
+        await h.ToAsync(TuringTownStages.Discussion, 1);
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "hello archive"));
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
         await h.UntilAsync(() => h.Archive.Archives.Count == 1, "the archive write");
 
         GameArchive archive = h.Archive.Archives.Single();
@@ -65,11 +65,11 @@ public class StorageSafetyAndWiringTests
         Harness h = new(humans: 2, archive: new BrokenArchive());
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
 
-        await h.ToAsync(Stage.Results);
-        await h.ToAsync(Stage.Lobby);
+        await h.ToAsync(TuringTownStages.Results);
+        await h.ToAsync(NightStages.Lobby);
     }
 
     private sealed class BrokenArchive : IGameArchive
@@ -100,9 +100,9 @@ public class StorageSafetyAndWiringTests
             Assert.Single(h.Engine.GetTranscript());
             Assert.Empty(Directory.GetFiles(directory.FullName, "*.json", SearchOption.AllDirectories));
 
-            await h.ToAsync(Stage.Voting, 1);
+            await h.ToAsync(TuringTownStages.Voting, 1);
             foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-            await h.ToAsync(Stage.Lobby);
+            await h.ToAsync(NightStages.Lobby);
             await h.Engine.Completion;
 
             string path = Assert.Single(Directory.GetFiles(directory.FullName, "*.json", SearchOption.AllDirectories));
@@ -160,9 +160,9 @@ public class StorageSafetyAndWiringTests
         try
         {
             await h.ThroughOnboardingAsync();
-            await h.ToAsync(Stage.Voting, 1);
+            await h.ToAsync(TuringTownStages.Voting, 1);
             foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-            await h.ToAsync(Stage.Results);
+            await h.ToAsync(TuringTownStages.Results);
             await store.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             h.Engine.Cancel();
             await h.SettleAsync();

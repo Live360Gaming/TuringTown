@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Games;
 using TuringTown.Services.Storage;
 
 namespace TuringTown.Tests;
@@ -80,7 +81,7 @@ public class BotKnowledgeTests
         Assert.Equal(2, bots.Length);
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.UntilAsync(() => { lock (h.Agent.VoteRequests) return h.Agent.VoteRequests.Count >= 2; }, "both bots' vote requests");
 
         VoteRequest[] requests;
@@ -111,7 +112,7 @@ public class BotKnowledgeTests
         };
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Reveal);
+        await h.ToAsync(TuringTownStages.Reveal);
 
         // The humans did not vote: the two bots voted for each other, so one vote each and a tie.
         RevealData reveal = h.LastReveal();
@@ -129,7 +130,7 @@ public class BotKnowledgeTests
         h.Agent.Chat = _ => null;
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.UntilAsync(() => { lock (h.Agent.VoteRequests) return h.Agent.VoteRequests.Count >= 2; }, "both bots' vote requests");
 
         string[] sent = AllRequests(h);
@@ -158,7 +159,7 @@ public class BotKnowledgeTests
         h.Agent.Chat = _ => null;
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.UntilAsync(() => { lock (h.Agent.VoteRequests) return h.Agent.VoteRequests.Count >= bots; }, "the bots' vote requests");
 
         VoteRequest[] requests;
@@ -187,7 +188,7 @@ public class BotKnowledgeTests
             .ToArray();
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.UntilAsync(() => { lock (h.Agent.VoteRequests) return h.Agent.VoteRequests.Count >= 2; }, "both bots' vote requests");
 
         PlayerSeat[] bots = h.Room.GetSeats().Where(s => s.IsBot).ToArray();
@@ -215,13 +216,13 @@ public class BotKnowledgeTests
         Harness h = new(humans: 3, o => { o.BotMessagesPerRound = 1; o.RapidFireSeconds = 10; });
         h.Agent.Chat = _ => null;
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         // Everyone suspects the first human. An early vote eliminates nobody.
         Player out1 = h.Humans[0];
         foreach (Player human in h.Humans.Skip(1)) await h.VoteAsync(human, out1.Id);
         await h.VoteAsync(h.Humans[0], h.Humans[1].Id);
-        await h.ToAsync(Stage.Discussion, 2);
+        await h.ToAsync(TuringTownStages.Discussion, 2);
         await h.UntilAsync(() => { lock (h.Agent.ChatRequests) return h.Agent.ChatRequests.Any(r => r.Round == 2); }, "a round 2 chat request");
 
         ChatRequest request;

@@ -148,7 +148,7 @@ internal sealed class Harness : IRoomBroadcaster
         Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, familyFriendly));
         Assert.Equal(RoomStartError.None, Room.TryStart(TuringTownEngine.BotCountFor));
         // Outside a game night the engine is the whole game, so the room goes straight to its first stage.
-        Room.SetState(new GameState(GameIds.TuringTown, Stage.Tutorial, 0, 0, null, null));
+        Room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Tutorial, 0, 0, null, null));
         Engine = new TuringTownEngine(Room, agent ?? Agent, questions ?? new TestQuestionGenerator(), Memory, archive ?? Archive, contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, host: host);
         Engine.Start();
     }
@@ -201,10 +201,10 @@ internal sealed class Harness : IRoomBroadcaster
     public async Task ThroughOnboardingAsync()
     {
         Assert.Null(Engine.TutorialDone());
-        await ToAsync(Stage.Onboarding);
+        await ToAsync(TuringTownStages.Onboarding);
         foreach (Player human in Humans)
             Assert.Null(await Engine.SubmitOnboardingAsync(human.Id, Answers()));
-        await UntilAsync(() => Stage is Stage.Discussion or Stage.RapidFire or Stage.HotTopic, "the first beat after the form");
+        await UntilAsync(() => Stage is TuringTownStages.Discussion or TuringTownStages.RapidFire or TuringTownStages.HotTopic, "the first beat after the form");
     }
 
     /// <summary>
@@ -213,7 +213,7 @@ internal sealed class Harness : IRoomBroadcaster
     /// </summary>
     public async Task<string> BotTextAnswerAsync()
     {
-        await ToAsync(Stage.Voting, 1);
+        await ToAsync(TuringTownStages.Voting, 1);
         await UntilAsync(() => { lock (Agent.VoteRequests) return Agent.VoteRequests.Count > 0; }, "a bot vote request");
         VoteRequest request;
         lock (Agent.VoteRequests) request = Agent.VoteRequests.First(r => r.Context.Key.BotId == BotId);
@@ -222,9 +222,9 @@ internal sealed class Harness : IRoomBroadcaster
 
     public async Task VoteAsync(Player voter, Guid target) => Assert.Null(await Engine.CastVoteAsync(voter.Id, target));
 
-    public RevealData LastReveal() => (RevealData)States.Last(s => s.Stage == Stage.Reveal).Data!;
+    public RevealData LastReveal() => (RevealData)States.Last(s => s.Stage == TuringTownStages.Reveal).Data!;
 
-    public ResultsData Results() => (ResultsData)States.Last(s => s.Stage == Stage.Results).Data!;
+    public ResultsData Results() => (ResultsData)States.Last(s => s.Stage == TuringTownStages.Results).Data!;
 
     private void Record(string kind, object payload)
     {

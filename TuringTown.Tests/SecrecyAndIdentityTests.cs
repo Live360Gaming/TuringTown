@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Tests;
 
@@ -23,17 +24,17 @@ public class SecrecyAndIdentityTests
 
         await h.ThroughOnboardingAsync();
         await h.UntilAsync(() => h.Engine.GetTranscript().Count > 0, "bot chat");
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.VoteAsync(a, b.Id);
         await h.VoteAsync(b, c.Id);
         await h.VoteAsync(c, a.Id);
-        await h.ToAsync(Stage.Reveal, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
 
         // Everything broadcast up to and including the tutorial, onboarding, discussion and voting (a snapshot under the
         // harness's lock: the engine may still be broadcasting).
         Harness.Sent[] all;
         lock (h.Messages) all = h.Messages.ToArray();
-        var beforeReveal = all.Where(m => m.StageAtSend is Stage.Lobby or Stage.Planning or Stage.Tutorial or Stage.Onboarding or Stage.Discussion or Stage.Voting).ToList();
+        var beforeReveal = all.Where(m => m.StageAtSend is NightStages.Lobby or NightStages.Planning or TuringTownStages.Tutorial or TuringTownStages.Onboarding or TuringTownStages.Discussion or TuringTownStages.Voting).ToList();
         Assert.NotEmpty(beforeReveal);
         foreach (var message in beforeReveal)
         {
@@ -76,9 +77,9 @@ public class SecrecyAndIdentityTests
     {
         Harness h = new(humans: 2);
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         ResultsData results = h.Results();
         Assert.Equal(3, results.Roles.Count);
@@ -112,13 +113,13 @@ public class SecrecyAndIdentityTests
     {
         Harness h = new(humans: 2);
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         // Nobody has been found yet.
         Assert.Empty(h.Engine.GetUnmasked());
 
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Reveal, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
 
         Assert.Equal([h.BotId], h.Engine.GetUnmasked());
     }
@@ -131,17 +132,17 @@ public class SecrecyAndIdentityTests
         h.Agent.Vote = _ => a.Id;
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         await h.VoteAsync(a, b.Id);
         await h.VoteAsync(b, a.Id);
         await h.VoteAsync(c, a.Id);
-        await h.ToAsync(Stage.Reveal, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
 
         // A is out, but A is human, so nothing is unmasked.
         Assert.Empty(h.Engine.GetUnmasked());
 
         // The round limit ends the game; now every bot is public.
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
         Assert.Equal(h.BotIds.OrderBy(id => id), h.Engine.GetUnmasked().OrderBy(id => id));
     }
 
@@ -219,7 +220,7 @@ public class SecrecyAndIdentityTests
         Room room = new(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
         Assert.True(room.TryAddPlayer(out _, out _));
         Assert.Equal(RoomStartError.NotEnoughPlayers, room.TryStart(_ => 1));
-        Assert.Equal(Stage.Lobby, room.State.Stage);
+        Assert.Equal(NightStages.Lobby, room.State.Stage);
     }
 
     [Fact]
@@ -422,12 +423,12 @@ public class SecrecyAndIdentityTests
         Harness h = new(humans: 2, o => o.BotMessagesPerRound = 2, agent: new BrokenAgent());
 
         await h.ThroughOnboardingAsync();
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
 
         // The bot's failed vote counts as an abstention, so the vote ends as soon as the humans are done.
         DateTimeOffset before = h.Time.GetUtcNow();
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Equal("Humans", h.Results().Winner);
         Assert.True((h.Time.GetUtcNow() - before).TotalSeconds < h.Options.VotingSeconds + h.Options.RevealSeconds + 2);

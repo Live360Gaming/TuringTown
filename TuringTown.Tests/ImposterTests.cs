@@ -29,11 +29,11 @@ public class ImposterTests
         Assert.Equal(secret, h.Engine.SecretFor(imposter));
         Assert.All(h.Humans.Where(p => p.Id != imposter), p => Assert.Null(h.Engine.SecretFor(p.Id)));
 
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
         RoleReveal role = Assert.Single(h.Results().Roles, r => r.Imposter);
         Assert.Equal(imposter, role.PlayerId);
         Assert.False(role.WasBot);
-        Assert.All(h.Messages.Where(m => m.StageAtSend != Stage.Results && m.StageAtSend != Stage.Lobby),
+        Assert.All(h.Messages.Where(m => m.StageAtSend != TuringTownStages.Results && m.StageAtSend != NightStages.Lobby),
             m => Assert.DoesNotContain("\"imposter\":true", m.Json, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -44,7 +44,7 @@ public class ImposterTests
     {
         Harness h = await GameAsync(humans, o => o.Imposter = enabled);
         Assert.Empty(h.Secrets);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
         Assert.DoesNotContain(h.Results().Roles, r => r.Imposter);
     }
 
@@ -56,15 +56,15 @@ public class ImposterTests
         Player[] others = h.Humans.Where(p => p.Id != imposter).ToArray();
         Player me = h.Humans.Single(p => p.Id == imposter);
 
-        await h.ToAsync(Stage.Voting, 1);
+        await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player p in others) await h.VoteAsync(p, imposter);
         await h.VoteAsync(me, h.BotId);
         await h.UntilAsync(() => h.Engine.SeatBonusTotals.GetValueOrDefault(imposter) == h.Options.ImposterSuspectPoints, "the suspicion bonus");
 
-        await h.UntilAsync(() => h.Stage == Stage.Voting && h.Room.State.Round > 1, "the final vote");
+        await h.UntilAsync(() => h.Stage == TuringTownStages.Voting && h.Room.State.Round > 1, "the final vote");
         foreach (Player p in others) await h.VoteAsync(p, imposter);
         await h.VoteAsync(me, h.BotId);
-        await h.ToAsync(Stage.Results);
+        await h.ToAsync(TuringTownStages.Results);
 
         Assert.Equal("Bots", h.Results().Winner);
         Assert.Equal(h.Options.ImposterSuspectPoints + h.Options.ImposterEliminatedPoints, h.Engine.SeatBonusTotals[imposter]);

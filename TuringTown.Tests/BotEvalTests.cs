@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Games;
 using TuringTown.Services.Storage;
 using Xunit.Abstractions;
 
@@ -251,32 +252,32 @@ public class BotEvalTests(ITestOutputHelper output)
             }, agent: agent, questions: questions);
 
             Assert.Null(h.Engine.TutorialDone());
-            await AdvanceUntilAsync(h, () => h.Stage == Stage.Onboarding, "onboarding");
+            await AdvanceUntilAsync(h, () => h.Stage == TuringTownStages.Onboarding, "onboarding");
             foreach (Player human in h.Humans)
                 Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers(HumanAnswers[random.Next(HumanAnswers.Length)])));
 
             int round = 0;
-            while (h.Stage != Stage.Results)
+            while (h.Stage != TuringTownStages.Results)
             {
-                await AdvanceUntilAsync(h, () => h.Stage is Stage.Discussion or Stage.Results, "discussion");
-                if (h.Stage == Stage.Results) break;
+                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Discussion or TuringTownStages.Results, "discussion");
+                if (h.Stage == TuringTownStages.Results) break;
                 round = h.Room.State.Round;
 
                 // The humans talk about every 6 seconds of fake time.
-                while (h.Stage == Stage.Discussion)
+                while (h.Stage == TuringTownStages.Discussion)
                 {
                     PlayerSeat[] living = h.Room.GetSeats().Where(s => !s.IsBot && s.Alive && s.Connected).ToArray();
                     if (living.Length > 0)
                         await h.Engine.SendChatAsync(living[random.Next(living.Length)].Id, HumanLines[random.Next(HumanLines.Length)]);
-                    for (int i = 0; i < 12 && h.Stage == Stage.Discussion; i++)
+                    for (int i = 0; i < 12 && h.Stage == TuringTownStages.Discussion; i++)
                     {
                         h.Time.Advance(TimeSpan.FromMilliseconds(500));
                         await Task.Delay(100);
                     }
                 }
 
-                await AdvanceUntilAsync(h, () => h.Stage is Stage.Voting or Stage.Results, "voting");
-                if (h.Stage == Stage.Voting)
+                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Voting or TuringTownStages.Results, "voting");
+                if (h.Stage == TuringTownStages.Voting)
                 {
                     PlayerSeat[] seats = h.Room.GetSeats().Where(s => s.Alive).ToArray();
                     foreach (PlayerSeat voter in seats.Where(s => !s.IsBot && s.Connected))
@@ -286,8 +287,8 @@ public class BotEvalTests(ITestOutputHelper output)
                     }
                 }
 
-                await AdvanceUntilAsync(h, () => h.Stage is Stage.Reveal or Stage.Results, "reveal");
-                await AdvanceUntilAsync(h, () => h.Stage is Stage.Discussion or Stage.Results, "next round");
+                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Reveal or TuringTownStages.Results, "reveal");
+                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Discussion or TuringTownStages.Results, "next round");
             }
 
             ResultsData results = h.Results();

@@ -46,7 +46,7 @@ public sealed class SignalRRoomBroadcaster(IHubContext<GameHub> hub) : IRoomBroa
     {
         await Group(room).SendAsync("StateChanged", state);
         // Back in the lobby the phase and player count (the bots have left) changed too.
-        if (state.Stage == Stage.Lobby) await RoomChanged(room);
+        if (state.Stage == NightStages.Lobby) await RoomChanged(room);
     }
 
     // The snapshot's player count follows the roster, so it goes along with every roster change.

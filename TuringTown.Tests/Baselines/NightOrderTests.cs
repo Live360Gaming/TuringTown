@@ -59,10 +59,10 @@ public class NightOrderTests
         GameState[] states = run.States;
 
         Assert.Equal(games, GamesPlayed(states));
-        Assert.DoesNotContain(states, s => s.Stage == Stage.Planning);
-        Assert.Equal(games.Length - 1, states.Where(s => s.Stage == Stage.Scoreboard).Select(s => s.StageSeq).Distinct().Count());
-        Assert.Contains(states, s => s.Stage == Stage.Finale);
-        Assert.All(games, id => Assert.Contains(states, s => s.GameId == id && s.Stage == Stage.Results));
+        Assert.DoesNotContain(states, s => s.Stage == NightStages.Planning);
+        Assert.Equal(games.Length - 1, states.Where(s => s.Stage == NightStages.Scoreboard).Select(s => s.StageSeq).Distinct().Count());
+        Assert.Contains(states, s => s.Stage == NightStages.Finale);
+        Assert.All(games, id => Assert.Contains(states, s => s.GameId == id && s.Stage == CommonStages.Results));
     }
 
     [Theory]
@@ -74,8 +74,8 @@ public class NightOrderTests
         GameState[] states = run.States;
 
         Assert.Equal([gameId], GamesPlayed(states));
-        Assert.DoesNotContain(states, s => s.Stage is Stage.Planning or Stage.Scoreboard);
-        Assert.Equal(finalReveal, states.Any(s => s.Stage == Stage.Finale));
+        Assert.DoesNotContain(states, s => s.Stage is NightStages.Planning or NightStages.Scoreboard);
+        Assert.Equal(finalReveal, states.Any(s => s.Stage == NightStages.Finale));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class NightOrderTests
         await using NightRun run = new([]);
         await run.PlayAsync();
 
-        Assert.Contains(run.States, s => s.Stage == Stage.Planning);
+        Assert.Contains(run.States, s => s.Stage == NightStages.Planning);
         Assert.Equal(RegisteredGames().Order(), GamesPlayed(run.States).Order());
     }
 }

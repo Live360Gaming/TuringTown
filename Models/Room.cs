@@ -177,7 +177,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         return (min, max);
     }
 
-    private static RoomPhase PhaseOf(GameState state) => state.Stage == Stage.Lobby ? RoomPhase.Lobby : RoomPhase.InGame;
+    private static RoomPhase PhaseOf(GameState state) => state.Stage == NightStages.Lobby ? RoomPhase.Lobby : RoomPhase.InGame;
 
     /// <summary>
     /// Adds a new player if the room is in the lobby and below its player limit.
@@ -187,7 +187,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         // The check and the add share one lock so the limit can never be exceeded by concurrent joins.
         lock (this)
         {
-            if (_state.Stage != Stage.Lobby)
+            if (_state.Stage != NightStages.Lobby)
             {
                 player = null;
                 error = RoomJoinError.GameStarted;
@@ -253,7 +253,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (this)
         {
-            if (_state.Stage != Stage.Lobby) return CharacterChangeError.NotInLobby;
+            if (_state.Stage != NightStages.Lobby) return CharacterChangeError.NotInLobby;
             if (!Characters.All.Contains(characterId)) return CharacterChangeError.UnknownCharacter;
 
             Player? player = _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot);
@@ -270,7 +270,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (this)
         {
-            if (_state.Stage != Stage.Lobby) return ReadyError.NotInLobby;
+            if (_state.Stage != NightStages.Lobby) return ReadyError.NotInLobby;
 
             Player? player = _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot);
             if (player is null) return ReadyError.UnknownPlayer;
@@ -298,7 +298,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (this)
         {
-            if (_state.Stage != Stage.Lobby) return RoomStartError.NotInLobby;
+            if (_state.Stage != NightStages.Lobby) return RoomStartError.NotInLobby;
 
             int humans = _players.Count;
             if (humans < LimitsFor(options, _games, _settings.Games).Min) return RoomStartError.NotEnoughPlayers;
@@ -308,7 +308,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
             for (int i = 0; i < bots; i++)
                 _players.Add(NewPlayer(isBot: true));
 
-            Publish(new GameState(GameIds.Night, Stage.Planning, 0, 0, null, null), newStage: true);
+            Publish(new GameState(GameIds.Night, NightStages.Planning, 0, 0, null, null), newStage: true);
             return RoomStartError.None;
         }
     }
@@ -364,7 +364,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (this)
         {
-            return _state.Stage == Stage.Lobby
+            return _state.Stage == NightStages.Lobby
                 ? _players.Select(ToSeat).OrderBy(s => s.LobbyKey).Select(s => s.ToLobbyInfo()).ToArray()
                 : _players.OrderBy(p => p.Alias, StringComparer.Ordinal).Select(ToSeat).Select(s => s.ToInfo()).ToArray();
         }
@@ -537,7 +537,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (this)
         {
-            if (_state.Stage != Stage.Lobby) return false;
+            if (_state.Stage != NightStages.Lobby) return false;
 
             Player? player = _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot);
             if (player is null || player.Connected || player.DisconnectCount != disconnectCount) return false;
@@ -563,7 +563,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (this)
         {
-            if (_state.Stage != Stage.Lobby) return false;
+            if (_state.Stage != NightStages.Lobby) return false;
             return _players.RemoveAll(p => p.Id == playerId && !p.IsBot) > 0;
         }
     }
@@ -619,7 +619,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (this)
         {
-            if (_state.Stage != Stage.Lobby)
+            if (_state.Stage != NightStages.Lobby)
                 return RoomSettingsError.NotInLobby;
 
             if (games is not null && (games.Distinct().Count() != games.Count || games.Any(id => _games.All(g => g.Id != id))))

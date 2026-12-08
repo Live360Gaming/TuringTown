@@ -119,7 +119,7 @@ public class EraQuestionTests
         h.Agent.Vote = r => { seen ??= r.Context; return null; };
 
         Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(Stage.Onboarding);
+        await h.ToAsync(TuringTownStages.Onboarding);
         OnboardingQuestion era = Assert.Single(h.Questions, q => q.IsEra);
         OnboardingAnswer[] answers = h.Answers();
         foreach (Player human in h.Humans)
