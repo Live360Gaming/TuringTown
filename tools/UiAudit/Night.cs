@@ -227,44 +227,44 @@ public sealed class Night(Audit audit, bool capture)
                         optionIds = q.GetProperty("options").EnumerateArray().Take(Math.Max(1, q.GetProperty("minSelect").GetInt32()))
                             .Select(o => o.GetProperty("id").GetString()!).ToArray()
                     }).ToArray();
-                await Try(() => Audit.InvokeAsync(page, "SubmitOnboarding", (object)answers), "onboarding");
+                await Try(() => Audit.ActAsync(page, "onboarding", new { answers }), "onboarding");
                 break;
             case ("turing-town", "RapidFire"):
                 if (d.TryGetProperty("questions", out JsonElement qs) && qs.ValueKind == JsonValueKind.Array)
                     for (int q = 0; q < qs.GetArrayLength(); q++)
-                        await Try(() => Audit.InvokeAsync(page, "SubmitRapidAnswer", $"q{q + 1}", q % 2 == 0 ? text : Texts[0]), "rapid");
+                        await Try(() => Audit.ActAsync(page, "rapid-answer", new { questionId = $"q{q + 1}", text = q % 2 == 0 ? text : Texts[0] }), "rapid");
                 break;
             case ("turing-town", "HotTopic"):
                 // The long answer, so the hot seat quote on the transition is a long one whenever a human's is drawn.
-                await Try(() => Audit.InvokeAsync(page, "SubmitHotTopic", Texts[1]), "hot topic");
+                await Try(() => Audit.ActAsync(page, "hot-topic", new { text = Texts[1] }), "hot topic");
                 break;
             case ("turing-town", "Discussion"):
                 string other = await page.EvaluateAsync<string>("(me) => window.__ttAudit.game.registry.get('session').roster.find(p => p.id !== me)?.alias ?? ''", me);
-                await Try(() => Audit.InvokeAsync(page, "SendChat", i == 0 ? $"@{other} what was that answer about?" : text), "chat");
+                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? $"@{other} what was that answer about?" : text }), "chat");
                 await Task.Delay(2500);
-                await Try(() => Audit.InvokeAsync(page, "SendChat", i == 0 ? "ok im suspicious of everyone now" : "lol no"), "chat");
+                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? "ok im suspicious of everyone now" : "lol no" }), "chat");
                 await Task.Delay(1500);
-                await Try(() => Audit.InvokeAsync(page, "SendChat", i == 0 ? "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" : "wait what"), "chat");
+                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" : "wait what" }), "chat");
                 break;
             case ("turing-town", "Voting"):
                 string target = await page.EvaluateAsync<string>("(me) => window.__ttAudit.game.registry.get('session').roster.find(p => p.id !== me && p.alive)?.id ?? ''", me);
-                await Try(() => Audit.InvokeAsync(page, "CastVote", target), "vote");
+                await Try(() => Audit.ActAsync(page, "vote", new { target }), "vote");
                 break;
             case ("witty-bits", "Writing"):
                 foreach (JsonElement a in d.GetProperty("assignments").EnumerateArray())
                     if (a.GetProperty("playerIds").EnumerateArray().Any(x => x.GetString() == me))
-                        await Try(() => Audit.InvokeAsync(page, "SubmitWittyAnswer", a.GetProperty("promptId").GetString(), WittyTexts[(i + 1) % WittyTexts.Length]), "witty answer");
+                        await Try(() => Audit.ActAsync(page, "answer", new { promptId = a.GetProperty("promptId").GetString(), text = WittyTexts[(i + 1) % WittyTexts.Length] }), "witty answer");
                 break;
             case ("witty-bits", "Matchup"):
                 foreach (JsonElement a in d.GetProperty("answers").EnumerateArray().Where(a => !a.GetProperty("missing").GetBoolean()))
                 {
-                    try { await Audit.InvokeAsync(page, "CastWittyVote", a.GetProperty("id").GetString()); break; }
+                    try { await Audit.ActAsync(page, "vote", new { answerId = a.GetProperty("id").GetString() }); break; }
                     catch { /* their own answer, or the authors' matchup */ }
                 }
                 break;
             case ("shout-out", "Categories"):
                 string[] ids = d.GetProperty("categories").EnumerateArray().Take(2).Select(x => x.GetProperty("id").GetString()!).ToArray();
-                await Try(() => Audit.InvokeAsync(page, "ShoutOutCategories", (object)ids), "categories");
+                await Try(() => Audit.ActAsync(page, "categories", new { categoryIds = ids }), "categories");
                 break;
             case ("shout-out", "Question") when i == 0:
                 await BuzzThroughTheScreenAsync(page, s, stageSeq);
@@ -275,7 +275,7 @@ public sealed class Night(Audit audit, bool capture)
                 for (int attempt = 0; attempt < 10 && _watch.StageSeq == stageSeq; attempt++)
                 {
                     if (_watch.Paused) { await Task.Delay(500); continue; }
-                    try { await Audit.InvokeAsync(page, "ShoutOutAnswer", "a"); break; }
+                    try { await Audit.ActAsync(page, "answer", new { optionId = "a" }); break; }
                     catch { await Task.Delay(700); }
                 }
                 break;

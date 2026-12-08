@@ -283,14 +283,14 @@ public sealed class Scenarios(Audit audit)
             ? new { questionId = q.GetProperty("id").GetString(), text = "tacos", optionIds = Array.Empty<string>() }
             : new { questionId = q.GetProperty("id").GetString(), text = "", optionIds = q.GetProperty("options").EnumerateArray().Take(Math.Max(1, q.GetProperty("minSelect").GetInt32())).Select(o => o.GetProperty("id").GetString()!).ToArray() })).ToArray();
         string refusal = "";
-        try { await Audit.InvokeAsync(p0, "SubmitOnboarding", (object)answers); }
+        try { await Audit.ActAsync(p0, "onboarding", new { answers }); }
         catch (PlaywrightException ex) { refusal = ex.Message; }
         audit.Check(refusal.Contains("Reconnecting"), "a submission while offline is refused at once, not queued");
         await Audit.OnlineAsync(p0);
         bool back = await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0)) is { Joined: true } v && v.StageSeq == onboardingSeq, 20000);
-        await Audit.InvokeAsync(p0, "SubmitOnboarding", (object)answers);
+        await Audit.ActAsync(p0, "onboarding", new { answers });
         // The reply to a submission can be lost; sending it again (here on purpose) must not count twice.
-        await Audit.InvokeAsync(p0, "SubmitOnboarding", (object)answers);
+        await Audit.ActAsync(p0, "onboarding", new { answers });
         await Task.Delay(800);
         int done = watch.Progress.ValueKind == JsonValueKind.Object ? watch.Progress.GetProperty("done").GetInt32() : -1;
         int total = watch.Progress.ValueKind == JsonValueKind.Object ? watch.Progress.GetProperty("total").GetInt32() : -1;

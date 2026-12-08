@@ -209,6 +209,14 @@ public sealed class Audit(IPlaywright playwright, Options options, string outDir
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Sends a game action (the hub's Act) through the page's own session, exactly as its screen would: for the stage
+    /// the page shows, rejecting with the server's words when it is refused.
+    /// </summary>
+    public static Task<JsonElement?> ActAsync(IPage page, string action, object payload) =>
+        page.EvaluateAsync<JsonElement?>("async ([action, payload]) => { await window.__ttAudit.game.registry.get('session').act(action, payload); return null; }",
+            new object[] { action, payload });
+
     /// <summary>Calls a hub method through the page's own session, exactly as its screen would.</summary>
     public static Task<JsonElement?> InvokeAsync(IPage page, string method, params object?[] args) =>
         page.EvaluateAsync<JsonElement?>("async ([method, args]) => { const r = await window.__ttAudit.game.registry.get('session').invoke(method, ...args); return r ?? null; }",
