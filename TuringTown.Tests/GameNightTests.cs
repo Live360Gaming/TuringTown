@@ -13,7 +13,7 @@ namespace TuringTown.Tests;
 public class GameNightTests
 {
     /// <summary>A game that goes straight to its Results stage and ends with whatever outcome the test gives it.</summary>
-    private sealed class FakeEngine(Room room, IRoomBroadcaster broadcaster, string key, Func<Room, GameOutcome> outcome) : IGameEngine
+    private sealed class FakeEngine(Room room, IRoomBroadcaster broadcaster, string key, Func<Room, GameOutcome> outcome) : IGameEngine, IAwaitsContinue
     {
         private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly CancellationTokenSource _cts = new();
@@ -39,21 +39,15 @@ public class GameNightTests
         }
 
         public void Cancel() => _cts.Cancel();
-        public bool IsPaused => false;
-        public Task<string?> SetPausedAsync(bool paused) => Task.FromResult<string?>(null);
-        public Task<string?> TutorialStepAsync(int step) => Task.FromResult<string?>(null);
-        public string? TutorialDone() => null;
 
-        public string? EndResults()
+        public string? AwaitingContinue => room.State.Stage == CommonStages.Results ? CommonStages.Results : null;
+
+        public string? Continue()
         {
             _done.TrySetResult();
             return null;
         }
 
-        public Task NotifyPresenceChangedAsync() => Task.CompletedTask;
-        public IReadOnlyList<ChatMessage> GetTranscript() => [];
-        public IReadOnlyList<Guid> GetUnmasked() => [];
-        public YourTurn? YourTurn(Guid playerId, long stageSeq) => null;
         public void Dispose() => _cts.Dispose();
     }
 

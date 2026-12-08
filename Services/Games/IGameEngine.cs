@@ -4,8 +4,9 @@ namespace TuringTown.Services.Games;
 
 /// <summary>
 /// One game of a game night (Turing Town, Witty Bits, ...). The night (<see cref="GameNight"/>) plays each engine with
-/// <see cref="PlayAsync"/> and the hub routes the calls every game shares through this interface. A game's own calls
-/// (chat, answers, votes) go to the concrete engine.
+/// <see cref="PlayAsync"/>. Anything more an engine can do (pause, a tutorial, a Results screen to continue from, chat,
+/// secrets, ...) is an optional capability (EngineCapabilities.cs) that core finds with <c>engine is I...</c>. A game's
+/// own calls (answers, votes) go to the concrete engine.
 ///
 /// An engine never puts the room back in the lobby: when its Results stage is over it returns a
 /// <see cref="GameOutcome"/> and the night decides what comes next.
@@ -23,31 +24,6 @@ public interface IGameEngine : IDisposable
 
     /// <summary>Stops the game early. <see cref="PlayAsync"/> then returns.</summary>
     void Cancel();
-
-    bool IsPaused { get; }
-
-    Task<string?> SetPausedAsync(bool paused);
-
-    Task<string?> TutorialStepAsync(int step);
-
-    string? TutorialDone();
-
-    /// <summary>The host or leader leaves the Results screen. Returns an error message, or null.</summary>
-    string? EndResults();
-
-    /// <summary>Call when someone connects or drops, so the game does not wait for a player who left.</summary>
-    Task NotifyPresenceChangedAsync();
-
-    IReadOnlyList<ChatMessage> GetTranscript();
-
-    /// <summary>Bots whose reveal has been announced in this game.</summary>
-    IReadOnlyList<Guid> GetUnmasked();
-
-    /// <summary>
-    /// What <paramref name="playerId"/> already did in the current stage (<paramref name="stageSeq"/>), for that player's
-    /// own join result only, so a refreshed phone does not show the form again. Null when the stage asks nothing of them.
-    /// </summary>
-    YourTurn? YourTurn(Guid playerId, long stageSeq);
 }
 
 /// <summary>

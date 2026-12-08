@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using TuringTown.Models;
 
 namespace TuringTown.Services.Ai;
@@ -8,19 +7,13 @@ namespace TuringTown.Services.Ai;
 /// docs/game-data.md, and must keep players anonymous, so no question or option may ask for or offer names or
 /// personal details. There is never a correct answer, so nothing here scores anything.
 /// </summary>
-public static partial class QuestionValidator
+public static class QuestionValidator
 {
     public const int MaxTextLength = 120;
     public const int MaxOptionLength = 40;
     public const int MinChoiceOptions = 2;
     public const int MinMultiOptions = 3;
     public const int MaxOptions = 6;
-
-    [GeneratedRegex(@"\b(your (full |real |first |last |sur)?name|how old|your age|birthday|where (do|did) you (live|work|go)|your (home )?address|(phone|cell|mobile) (number|no\.?)|your (e-?mail|socials?|social media|user ?name|instagram|insta|tiktok|snapchat|handle)|e-?mail address|(social media|instagram|insta|tiktok|snapchat) (handle|account|name)|user ?name is|which school|where do you work|years? old|your (job|city|town|school|employer)|job title|which (city|town)|\d{1,2}\s*-\s*\d{1,2}\s*(years|yrs)?|grade \d+)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex PersonalDetail { get; }
-
-    /// <summary>True when the text asks for a name, age, place, school, workplace or contact detail.</summary>
-    public static bool AsksForPersonalDetail(string text) => PersonalDetail.IsMatch(text);
 
     /// <summary>
     /// Shape only: the right number of valid questions of any kind.
@@ -65,7 +58,7 @@ public static partial class QuestionValidator
             if (string.IsNullOrWhiteSpace(q.Id) || !ids.Add(q.Id)) return $"missing or duplicate id '{q.Id}'";
             if (string.IsNullOrWhiteSpace(q.Text)) return $"{q.Id}: empty text";
             if (q.Text.Length > MaxTextLength) return $"{q.Id}: text is {q.Text.Length} chars (max {MaxTextLength}): \"{q.Text}\"";
-            if (PersonalDetail.IsMatch(q.Text)) return $"{q.Id}: asks for a personal detail: \"{q.Text}\"";
+            if (TextChecks.AsksForPersonalDetail(q.Text)) return $"{q.Id}: asks for a personal detail: \"{q.Text}\"";
             // A family-friendly room must never receive a question flagged as mature.
             if (policy.FamilyFriendly && q.Mature) return $"{q.Id}: flagged mature in a family-friendly room: \"{q.Text}\"";
             if (OptionsProblem(q, policy) is { } problem) return $"{q.Id} ({q.Kind}): {problem}: \"{q.Text}\"";
@@ -102,7 +95,7 @@ public static partial class QuestionValidator
             if (string.IsNullOrWhiteSpace(option.Text)) return "empty option";
             if (option.Text.Length > MaxOptionLength) return $"option \"{option.Text}\" is {option.Text.Length} chars (max {MaxOptionLength})";
             if (!texts.Add(option.Text.Trim())) return $"duplicate option \"{option.Text}\"";
-            if (PersonalDetail.IsMatch(option.Text)) return $"option \"{option.Text}\" asks for a personal detail";
+            if (TextChecks.AsksForPersonalDetail(option.Text)) return $"option \"{option.Text}\" asks for a personal detail";
             if (policy.FamilyFriendly && option.Mature) return $"option \"{option.Text}\" flagged mature in a family-friendly room";
         }
         return EraProblem(q, options);

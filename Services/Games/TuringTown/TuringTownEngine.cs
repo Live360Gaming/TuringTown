@@ -16,7 +16,7 @@ namespace TuringTown.Services.Games;
 /// Lock order is always engine gate first, then the room's lock (the room never calls back into the engine).
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
-public sealed partial class TuringTownEngine : IGameEngine
+public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasChat, IRevealsSeats, IHasSecrets
 {
     private sealed class ContentUnavailableException : Exception { }
 
@@ -60,7 +60,7 @@ public sealed partial class TuringTownEngine : IGameEngine
 
     internal static readonly SecretInfo ImposterSecret = new("imposter", "You are the Imposter!",
         "Get the room to vote you out as the AI. You score points when they suspect you, and big points if they vote you out " +
-        "at the end. Keep it a secret: if you are voted out, the humans lose this game.");
+        "at the end. Keep it a secret: if you are voted out, the humans lose this game.", TuringTownModule.Id);
     private readonly Dictionary<Guid, Guid?> _votes = [];
     private readonly Dictionary<Guid, int> _suspicion = [];
     private RoundKind _roundKind;
@@ -710,6 +710,11 @@ public sealed partial class TuringTownEngine : IGameEngine
         _resultsDone.TrySetResult();
         return null;
     }
+
+    /// <summary>The game holds its Results screen until the host or the leader continues.</summary>
+    public string? AwaitingContinue => _room.State.Stage == TuringTownStages.Results ? TuringTownStages.Results : null;
+
+    string? IAwaitsContinue.Continue() => EndResults();
 
     public async Task<string?> SubmitOnboardingAsync(Guid playerId, IReadOnlyList<OnboardingAnswer?>? answers)
     {

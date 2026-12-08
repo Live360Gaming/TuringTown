@@ -44,7 +44,7 @@ public static class WittyPromptValidator
             string text = prompt.Text.Trim();
             if (text.Length is < MinLength or > MaxLength) return $"prompt is {text.Length} chars (allowed {MinLength}-{MaxLength}): \"{text}\"";
             if (!seen.Add(text)) return $"duplicate prompt \"{text}\"";
-            if (QuestionValidator.AsksForPersonalDetail(text)) return $"asks for a personal detail: \"{text}\"";
+            if (TextChecks.AsksForPersonalDetail(text)) return $"asks for a personal detail: \"{text}\"";
             if (policy.FamilyFriendly && prompt.Mature) return $"flagged mature in a family-friendly room: \"{text}\"";
         }
         return null;

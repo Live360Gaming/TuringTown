@@ -2,8 +2,6 @@ using TuringTown.Models;
 
 namespace TuringTown.Services.Ai;
 
-public readonly record struct ChatLine(string Alias, string Text);
-
 public readonly record struct VoteCandidate(Guid Id, string Alias);
 
 /// <param name="Mix">How many questions of each kind to write. The generator must return exactly this mix.</param>

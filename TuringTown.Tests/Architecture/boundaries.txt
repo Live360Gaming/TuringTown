@@ -23,20 +23,15 @@
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
 @S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
 @S5 Turing Town's scoring rules are in the night (GameOutcome.Winner/Imposter/BonusSeatPoints, GameNightOptions.TuringTownWinPoints). Removed by GameResult and INightScoring (D3).
-@S6 The night waits on the Results stage by name. Removed by IAwaitsContinue (D2).
 @S7 NightContext has a typed field one game writes and another reads (RoomEras). Removed by declared night facts (D4).
 @S8 One AgentSet field, one Program.cs wiring block and one AiCalls setting per game agent. Removed by per-game AiAgent<T> selectors and game-declared call settings (D5).
-@S10 Chat is a Turing Town feature in the core contract (IGameEngine.GetTranscript, hub SendChat/SetTyping). Removed by the opt-in chat component and chat.* actions (D2, E).
-@S11 Conventional gameplay forced on every engine (tutorial, pause, results, presence, unmasking, YourTurn on IGameEngine). Removed by optional capabilities (D2).
 @S14 Found by this test, not in the first audit: the Turing Town and Witty Bits AI adapters call each other's helpers (FoundryBotAgent.Canary, FoundryWittyBotAgent.Night). The shared helpers move to core AI code (D5: not a plain file move).
-@S15 Found by this test: shared AI helpers take Turing Town's types (BotOutputGuard and PromptJson take ChatLine; QuestionValidator takes onboarding questions). ChatLine joins the chat component, and the onboarding checks split from the shared text checks (D2).
 @S16 Found by this test: the transcript archive (Services/Storage) records Turing Town's questions and rounds. It is Turing Town's own archive and moves with it once core stops naming it (D5).
 @C1 Client core imports each game by name (main.js, minigames/stageMusic.js). Removed by manifest discovery (F).
 @C4 Narration scopes name Turing Town's stages (Transition, final Reveal, Results). Removed by a manifest narrationScope hook (F).
 @C5 Turing Town's narration lines are in the shared manifest. Per-game narration json (F).
-@C6 PlayerStage shows the secret card only for gameId 'turing-town'. Removed by SecretInfo.gameId (D2, F).
+@C6 PlayerStage hides the secret card on the Results stage by name (the gameId check went in D2 with SecretInfo.gameId). Removed by a manifest hook (F).
 @C7 Scenes call game hub methods by name. Removed by per-game api.js over session.act (F).
-@C10 Found by this test: GameSession (core/session.js) reads Turing Town's Reveal and Results data to learn which bots are unmasked. Removed by publishing the unmasked seats with the state (D2, F).
 
 # The couplings, by audit item.
 S1 name GameHub ShoutOutAnswer
@@ -51,8 +46,6 @@ S5 member GameOutcome.Imposter
 S5 member GameOutcome.Winner
 S5 name GameNight TuringTownWinPoints
 S5 name GameNightOptions TuringTownWinPoints
-
-S6 stage GameNight Results
 
 S7 member NightContext.RoomEras
 S7 member NightContext.SetRoomEras
@@ -100,27 +93,8 @@ S8 ref Program IWittyPromptGenerator
 S8 ref Program ScriptedBotAgent
 S8 ref Program ScriptedWittyBotAgent
 
-S10 member IGameEngine.GetTranscript
-
-S11 member IGameEngine.EndResults
-S11 member IGameEngine.GetUnmasked
-S11 member IGameEngine.IsPaused
-S11 member IGameEngine.NotifyPresenceChangedAsync
-S11 member IGameEngine.SetPausedAsync
-S11 member IGameEngine.TutorialDone
-S11 member IGameEngine.TutorialStepAsync
-S11 member IGameEngine.YourTurn
-
 S14 cross FoundryBotAgent FoundryWittyBotAgent
 S14 cross FoundryWittyBotAgent FoundryBotAgent
-
-S15 ref BotOutputGuard ChatLine
-S15 ref GuardInput ChatLine
-S15 ref PromptJson ChatLine
-S15 ref QuestionValidator OnboardingQuestion
-S15 ref QuestionValidator QuestionKind
-S15 ref QuestionValidator QuestionMix
-S15 ref QuestionValidator QuestionOption
 
 S16 ref ArchivedQuestion QuestionKind
 S16 ref GameArchive RoundOutcome
@@ -157,7 +131,6 @@ C5 narration truth_theirs
 C5 narration verdict
 C5 narration welcome
 
-C6 id core/stage/PlayerStage.js turing-town
 C6 stage core/stage/PlayerStage.js Results
 
 C7 invoke core/session.js SetTyping
@@ -173,6 +146,3 @@ C7 invoke minigames/turing-town/scenes/player/Transition.js TransitionDone
 C7 invoke minigames/turing-town/scenes/player/Voting.js CastVote
 C7 invoke minigames/witty-bits/scenes/player/Matchup.js CastWittyVote
 C7 invoke minigames/witty-bits/scenes/player/Writing.js SubmitWittyAnswer
-
-C10 stage core/session.js Results
-C10 stage core/session.js Reveal

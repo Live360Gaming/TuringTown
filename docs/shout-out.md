@@ -39,7 +39,7 @@ Bots never call a model here: a model knows nearly every answer and would buzz a
 `ShoutOutBotPolicy` decides instead. Each bot knows an answer `BotKnowledgeMin`..`BotKnowledgeMax` of the time (drawn
 once per game, a little less on hard questions), buzzes quickly when it knows and rarely, slowly, when it guesses, and
 sometimes stays quiet. It paces itself to the humans: when they buzz slowly, the bots slow down too. Bots also vote in
-the category vote, so the progress count never says how many humans there are. `GetUnmasked` is always empty.
+the category vote, so the progress count never says how many humans there are. It reveals nobody (it does not implement `IRevealsSeats`).
 
 ## Questions
 

@@ -336,15 +336,9 @@ Thanks for playing. Goodbye!`);
             this.seatOrder = null;
             this.unmasked.clear();
             this.secret = null;
-        } else if (state.stage === 'Reveal') {
-            // The first moment a bot is known: the one just voted out, if it was a bot.
-            if (state.data?.wasBot && state.data.eliminated) this.unmasked.add(state.data.eliminated.id);
-        } else if (state.stage === 'Results' || state.stage === 'Finale') {
-            // Turing Town's results and the night's finale show every role, so every bot is shown from then on.
-            state.data?.roles?.forEach(role => {
-                if (role.wasBot) this.unmasked.add(role.playerId);
-            });
         }
+        // The server lists every bot revealed so far on each state, starting with the state that announces it.
+        state.unmasked?.forEach(id => this.unmasked.add(id));
 
         this.emit('state', state);
     }

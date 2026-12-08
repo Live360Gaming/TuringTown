@@ -69,7 +69,7 @@ internal sealed class NightRun : IAsyncDisposable
             GameState state = Room.State;
             if (state.StageSeq != pressed)
             {
-                if (state.Stage == CommonStages.Tutorial && Coordinator.TryGetEngine(Room, out IGameEngine? engine) && engine!.TutorialDone() is null)
+                if (state.Stage == CommonStages.Tutorial && Coordinator.TryGetEngine(Room, out IGameEngine? engine) && engine is IHasTutorial tutorial && tutorial.TutorialDone() is null)
                     pressed = state.StageSeq;
                 else if (state.Stage is CommonStages.Results or NightStages.Scoreboard or NightStages.Finale && night.Continue(state.StageSeq) is null)
                     pressed = state.StageSeq;

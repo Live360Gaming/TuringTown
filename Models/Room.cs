@@ -332,7 +332,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         long stageSeq = newStage ? _state.StageSeq + 1 : _state.StageSeq;
         if (newStage) _progress = null;
-        _state = state with { Seq = _state.Seq + 1, StageSeq = stageSeq };
+        _state = state with { Seq = _state.Seq + 1, StageSeq = stageSeq, Unmasked = _unmasked.Count > 0 ? _unmasked.ToArray() : null };
         return _state;
     }
 

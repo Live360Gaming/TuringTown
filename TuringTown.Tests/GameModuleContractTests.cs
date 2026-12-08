@@ -175,10 +175,10 @@ public class GameModuleContractTests
             {
                 hasDropped = true;
                 Assert.True(run.Room.SetDisconnected(dropped.Id, "conn-0"));
-                await run.Engine.NotifyPresenceChangedAsync();
+                if (run.Engine is IWatchesPresence watcher) await watcher.NotifyPresenceChangedAsync();
             }
             // The host leaves the Results screen as soon as it shows.
-            if (run.Room.State.Stage == CommonStages.Results) run.Engine.EndResults();
+            if (run.Engine is IAwaitsContinue { AwaitingContinue: not null } awaiting) awaiting.Continue();
         });
 
         GameOutcome outcome = await run.Outcome;
@@ -197,7 +197,7 @@ public class GameModuleContractTests
         Assert.All(outcome.SeatPoints.Keys, id => Assert.Contains(id, seats));
         Assert.All(outcome.BonusSeatPoints.Keys, id => Assert.Contains(id, seats));
         Assert.All(outcome.Unmasked, id => Assert.Contains(id, bots));
-        Assert.All(run.Engine.GetUnmasked(), id => Assert.Contains(id, bots));
+        if (run.Engine is IRevealsSeats reveals) Assert.All(reveals.GetUnmasked(), id => Assert.Contains(id, bots));
 
         // No broadcast ever carries the role field.
         string[] messages;
@@ -213,8 +213,9 @@ public class GameModuleContractTests
         await run.UntilAsync(() => run.Room.State.GameId == gameId && run.Room.State.EndsAtUtcMs is not null, "a stage with a deadline");
         GameState before = run.Room.State;
 
-        Assert.Null(await run.Engine.SetPausedAsync(true));
-        Assert.True(run.Engine.IsPaused);
+        IHasPause pausable = Assert.IsAssignableFrom<IHasPause>(run.Engine);
+        Assert.Null(await pausable.SetPausedAsync(true));
+        Assert.True(pausable.IsPaused);
         // Far past the deadline: a paused game stays put.
         for (int i = 0; i < 20; i++)
         {
@@ -225,8 +226,8 @@ public class GameModuleContractTests
         Assert.Equal(before.Round, run.Room.State.Round);
         Assert.NotNull(run.Room.State.PausedAtUtcMs);
 
-        Assert.Null(await run.Engine.SetPausedAsync(false));
-        Assert.False(run.Engine.IsPaused);
+        Assert.Null(await pausable.SetPausedAsync(false));
+        Assert.False(pausable.IsPaused);
         Assert.Null(run.Room.State.PausedAtUtcMs);
         await run.UntilAsync(() => run.Room.State.Stage != before.Stage || run.Room.State.Round != before.Round || run.Room.State.Step != before.Step,
             "the next stage after resuming");

@@ -14,7 +14,7 @@ namespace TuringTown.Services.Games;
 /// (<see cref="ShoutOutBotPolicy"/>), not by a model. Lock order is engine gate first, then the room's lock. Broadcasts
 /// are never sent while a lock is held.
 /// </summary>
-public sealed class ShoutOutEngine : IGameEngine
+public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn
 {
     private enum Phase
     {
@@ -517,13 +517,12 @@ public sealed class ShoutOutEngine : IGameEngine
         return null;
     }
 
+    /// <summary>The game holds its Results screen until the host or the leader continues.</summary>
+    public string? AwaitingContinue => _room.State.Stage == ShoutOutStages.Results ? ShoutOutStages.Results : null;
+
+    string? IAwaitsContinue.Continue() => EndResults();
+
     public Task NotifyPresenceChangedAsync() => UpdateProgressAsync();
-
-    /// <summary>Shout Out has no chat.</summary>
-    public IReadOnlyList<ChatMessage> GetTranscript() => [];
-
-    /// <summary>Shout Out never reveals who is a bot.</summary>
-    public IReadOnlyList<Guid> GetUnmasked() => [];
 
     /// <remarks>Categories: <see cref="Models.YourTurn.Answers"/> are the picked category ids. Buzzes are public already.</remarks>
     public YourTurn? YourTurn(Guid playerId, long stageSeq)

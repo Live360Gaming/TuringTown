@@ -41,8 +41,8 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
 
         PlayerInfo? you = playerId is { } id ? room.GetPlayerInfo(id) : null;
         // Only the player it concerns gets a secret (the Imposter), and only while that game runs.
-        SecretInfo? secret = playerId is { } pid && engine is TuringTownEngine turingTown ? turingTown.SecretFor(pid) : null;
-        YourTurn? yours = playerId is { } me && engine is not null ? engine.YourTurn(me, published.State.StageSeq) : null;
+        SecretInfo? secret = playerId is { } pid && engine is IHasSecrets secrets ? secrets.SecretFor(pid) : null;
+        YourTurn? yours = playerId is { } me && engine is IKnowsYourTurn turns ? turns.YourTurn(me, published.State.StageSeq) : null;
 
         return new JoinResult(published.State, published.Roster, you, transcript, time.GetUtcNow().ToUnixTimeMilliseconds(),
             published.Unmasked, room.GetSnapshot(), secret)
@@ -105,10 +105,10 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
         }
         else if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host"
                  && Context.Items.TryGetValue(RoomKey, out object? hr) && hr is Room hostRoom
-                 && games.TryGetEngine(hostRoom, out IGameEngine? engine) && engine is { IsPaused: true })
+                 && games.TryGetEngine(hostRoom, out IGameEngine? engine) && engine is IHasPause { IsPaused: true } pausable)
         {
             // Only the host can resume, so a game it paused must not stay frozen after the host is gone.
-            await engine.SetPausedAsync(false);
+            await pausable.SetPausedAsync(false);
         }
 
         await base.OnDisconnectedAsync(exception);
@@ -199,15 +199,15 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
     }
 
     /// <summary>The host pauses (true) or resumes (false) the game: the stage clock stops and nobody can chat or vote.</summary>
-    public async Task SetPaused(bool paused) => Throw(await RequireEngine(RequireHost()).SetPausedAsync(paused));
+    public async Task SetPaused(bool paused) => Throw(await RequireEngine<IHasPause>(RequireHost()).SetPausedAsync(paused));
 
     /// <summary>Host reports which tutorial step is showing, so phones can follow along.</summary>
-    public async Task TutorialStep(int step) => Throw(await RequireEngine(RequireHost()).TutorialStepAsync(step));
+    public async Task TutorialStep(int step) => Throw(await RequireEngine<IHasTutorial>(RequireHost()).TutorialStepAsync(step));
 
     /// <summary>The tutorial is over: the host says it finished (or skipped it), or the leader (the first player) skipped it.</summary>
     public Task TutorialDone()
     {
-        Throw(RequireEngine(RequireHostOrLeader()).TutorialDone());
+        Throw(RequireEngine<IHasTutorial>(RequireHostOrLeader()).TutorialDone());
         return Task.CompletedTask;
     }
 
@@ -391,8 +391,8 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
             ? engine
             : throw new HubException("The game has not started.");
 
-    /// <summary>The running game, when it is the game a call belongs to.</summary>
-    private T RequireEngine<T>(Room room) where T : class, IGameEngine =>
+    /// <summary>The running game, when it is the game a call belongs to or it has the capability the call needs.</summary>
+    private T RequireEngine<T>(Room room) where T : class =>
         RequireEngine(room) as T ?? throw new HubException("That is not part of this game.");
 
     private static void Throw(string? error)

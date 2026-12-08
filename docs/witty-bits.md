@@ -38,7 +38,7 @@ Tutorial → Writing (round 1) → Matchup ⇄ MatchupResult (one per prompt) �
 ## Bots
 
 Bots play exactly like humans and are never labelled: an answer gets its author's alias only after the vote, and nothing
-in Witty Bits says whether that alias is a bot (`GetUnmasked` is always empty).
+in Witty Bits says whether that alias is a bot (it does not implement `IRevealsSeats`).
 
 - `IWittyBotAgent` writes an answer and votes. A bot writes at a random moment within the stage
   (`BotAnswerMinDelayMs`..`BotAnswerMaxDelayMs`) and votes after a short pause. It is never told who wrote an answer, and

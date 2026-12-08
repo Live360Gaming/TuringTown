@@ -23,12 +23,6 @@ public sealed record NightLineup(IReadOnlyList<NightGameEntry> Order, bool Final
 /// </summary>
 public sealed class GameNight : IDisposable
 {
-    /// <summary>
-    /// The stage every game holds for the host or leader to continue. The night should not know it (audit item S6):
-    /// it goes when games tell the night what they hold (IAwaitsContinue, phase D2).
-    /// </summary>
-    private const string ResultsStage = "Results";
-
     private readonly Room _room;
     private readonly IReadOnlyList<NightGameEntry> _catalog;
     private readonly IGameNightPlanner _planner;
@@ -242,8 +236,9 @@ public sealed class GameNight : IDisposable
             lock (_gate)
             {
                 _current = null;
-                foreach (Guid id in engine.GetUnmasked())
-                    _unmasked.Add(id);
+                if (engine is IRevealsSeats reveals)
+                    foreach (Guid id in reveals.GetUnmasked())
+                        _unmasked.Add(id);
             }
 
             engine.Dispose();
@@ -409,9 +404,10 @@ public sealed class GameNight : IDisposable
             if (state.StageSeq != stageSeq) return "That part is already over.";
             if (_continuedSeq == stageSeq) return null;
 
-            if (state.Stage == ResultsStage && _current is { } engine)
+            // A game that holds a screen (its Results) until someone continues.
+            if (_current is IAwaitsContinue awaiting && awaiting.AwaitingContinue is { } held && held == state.Stage)
             {
-                string? error = engine.EndResults();
+                string? error = awaiting.Continue();
                 if (error is null) _continuedSeq = stageSeq;
                 return error;
             }
@@ -424,7 +420,7 @@ public sealed class GameNight : IDisposable
         }
     }
 
-    public IReadOnlyList<ChatMessage> GetTranscript() => Current?.GetTranscript() ?? [];
+    public IReadOnlyList<ChatMessage> GetTranscript() => Current is IHasChat chat ? chat.GetTranscript() : [];
 
-    public Task NotifyPresenceChangedAsync() => Current?.NotifyPresenceChangedAsync() ?? Task.CompletedTask;
+    public Task NotifyPresenceChangedAsync() => Current is IWatchesPresence watcher ? watcher.NotifyPresenceChangedAsync() : Task.CompletedTask;
 }

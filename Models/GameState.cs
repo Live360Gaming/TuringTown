@@ -42,6 +42,13 @@ public sealed record GameState(string GameId, string Stage, int Round, int Step,
     /// pause). Names one occurrence of a stage, so a late call for a Scoreboard cannot act on the next Scoreboard.
     /// </summary>
     public long StageSeq { get; init; }
+
+    /// <summary>
+    /// Every bot revealed so far in this night, or null while there is none (set by <see cref="Room"/>). A bot joins
+    /// this list in the very state that announces it, so a client learns who is unmasked from the state alone.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? Unmasked { get; init; }
 }
 
 /// <summary>How many of the required seats have finished the stage <paramref name="StageSeq"/> (answers or votes in).</summary>
@@ -103,7 +110,8 @@ public readonly record struct RoleReveal(Guid PlayerId, string Alias, bool WasBo
 /// Something only one player is told, never broadcast: today, that they are Turing Town's Imposter
 /// (<paramref name="Kind"/> <c>imposter</c>). Sent to that player's connection alone, and again in their join result.
 /// </summary>
-public sealed record SecretInfo(string Kind, string Title, string Text);
+/// <param name="GameId">The game it belongs to: a client shows it only while that game runs.</param>
+public sealed record SecretInfo(string Kind, string Title, string Text, string GameId);
 
 /// <summary>One game of the night, as the screens name it.</summary>
 public readonly record struct NightGame(string GameId, string Title);

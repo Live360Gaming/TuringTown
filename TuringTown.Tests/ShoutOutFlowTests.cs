@@ -261,7 +261,7 @@ public class ShoutOutFlowTests
             Assert.DoesNotMatch(new Regex(@"(?i)\b(?:is|was)?bots?\b"), m.Json);
             Assert.DoesNotMatch(new Regex(@"(?i)\broles?\b"), m.Json);
         });
-        Assert.Empty(h.Engine.GetUnmasked());
+        Assert.IsNotAssignableFrom<IRevealsSeats>(h.Engine);
     }
 
     [Fact]

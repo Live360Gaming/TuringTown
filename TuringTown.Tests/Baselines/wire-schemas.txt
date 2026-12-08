@@ -313,6 +313,16 @@
         "integer"
       ],
       "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "unmasked": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
     }
   },
   "required": [
@@ -386,6 +396,16 @@
             "integer"
           ],
           "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "unmasked": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
         }
       },
       "required": [
@@ -620,12 +640,16 @@
         },
         "text": {
           "type": "string"
+        },
+        "gameId": {
+          "type": "string"
         }
       },
       "required": [
         "kind",
         "title",
-        "text"
+        "text",
+        "gameId"
       ],
       "default": null
     },
@@ -1474,12 +1498,16 @@
     },
     "text": {
       "type": "string"
+    },
+    "gameId": {
+      "type": "string"
     }
   },
   "required": [
     "kind",
     "title",
-    "text"
+    "text",
+    "gameId"
   ]
 }
 

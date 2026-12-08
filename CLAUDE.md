@@ -69,7 +69,8 @@ served under a sub-path).
 - **The game night.** `StartGame` starts a `Services/Games/GameNight` (one per room, started by `GameCoordinator`):
   Planning (the AI team picks the order of the games) → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on
   points, on the same seats (`GameCatalog.BotCountFor`). Each game is an `IGameModule` (registered with `AddGames` in
-  `Program.cs`, titled and described for the planner by its `game.json`) that makes an `IGameEngine`, which returns a
+  `Program.cs`, titled and described for the planner by its `game.json`) that makes an `IGameEngine` (play and cancel;
+  pause, tutorial, chat, secrets and the rest are opt-in capabilities, `EngineCapabilities.cs`), which returns a
   `GameOutcome` and never resets the room. The host can replace the AI's order with its own, or play one game
   (`RoomSettings.Games` and `FinalReveal`), and the room's player limits follow the games picked. The night keeps the
   score and hides the team totals until every bot is unmasked. Details in [docs/game-night.md](docs/game-night.md).
@@ -138,8 +139,8 @@ served under a sub-path).
 - Character art is real: seven human sprites (`character_01..07`) and three robots (`robot_01..03`) in
   `game/public/assets/characters/` (512x512 transparent PNGs; keys in `constants.js`). **Robots are never assigned as a
   player's character**: the server only hands out the human sprites, so a bot looks like any player. The client draws a
-  robot only after a bot is unmasked (`GameSession.spriteKey`: the Reveal stage's `wasBot`, the Results roles, or the
-  join result's `unmasked` list for a refreshed client). Always draw avatars through `createAvatar` so this holds.
+  robot only after a bot is unmasked (`GameSession.spriteKey`: the `unmasked` list every state carries from the reveal
+  on, or the join result's for a refreshed client). Always draw avatars through `createAvatar` so this holds.
   Other placeholder images (tutorial slides) come from `core/placeholders.js`, which steps aside for real art.
 - Two layouts share one canvas. Boot, menu and **Player** use `Scale.RESIZE` and lay themselves out from the real
   window size. **Host** switches to a fixed 1280x720 (`HOST_*` in `constants.js`) with `FIT`. Switch with

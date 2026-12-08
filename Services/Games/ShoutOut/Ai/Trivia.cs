@@ -76,7 +76,7 @@ public static class TriviaValidator
         if (TriviaCategories.Find(q.CategoryId) is null) return $"unknown category '{q.CategoryId}'";
         string text = q.Text?.Trim() ?? "";
         if (text.Length is < MinTextLength or > MaxTextLength) return $"question is {text.Length} chars: \"{text}\"";
-        if (QuestionValidator.AsksForPersonalDetail(text)) return $"asks for a personal detail: \"{text}\"";
+        if (TextChecks.AsksForPersonalDetail(text)) return $"asks for a personal detail: \"{text}\"";
         if (policy.FamilyFriendly && q.Mature) return $"mature in a family room: \"{text}\"";
         if (q.Options is not { Count: OptionCount }) return $"{q.Options?.Count ?? 0} answers (needs {OptionCount}): \"{text}\"";
         if (q.Correct is < 0 or >= OptionCount) return $"right answer {q.Correct} is out of range: \"{text}\"";
@@ -88,7 +88,7 @@ public static class TriviaValidator
             string o = option?.Trim() ?? "";
             if (o.Length is 0 or > MaxOptionLength) return $"answer \"{o}\" is {o.Length} chars: \"{text}\"";
             if (!seen.Add(o)) return $"duplicate answer \"{o}\": \"{text}\"";
-            if (QuestionValidator.AsksForPersonalDetail(o)) return $"answer \"{o}\" asks for a personal detail";
+            if (TextChecks.AsksForPersonalDetail(o)) return $"answer \"{o}\" asks for a personal detail";
         }
         return null;
     }

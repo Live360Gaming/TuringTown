@@ -118,8 +118,11 @@ The optional `GameNight` section (`GameNightOptions`):
 ## Adding a game
 
 1. Write an `IGameEngine` (see `WittyBitsEngine` for a small one; `GameStages` and `GameClock` do the stage and pause
-   plumbing). Its `PlayAsync` ends when its Results stage is over and returns a `GameOutcome`: a `Winner` for a team game,
-   or `SeatPoints` for a points game. It never resets the room.
+   plumbing). Its `PlayAsync` ends when the game is over and returns a `GameOutcome`: a `Winner` for a team game, or
+   `SeatPoints` for a points game. It never resets the room. Everything else is opt-in: implement only the capabilities
+   in `Services/Games/EngineCapabilities.cs` the game has (`IHasPause`, `IHasTutorial`, `IAwaitsContinue` for a Results
+   screen the host continues from, `IHasChat`, `IRevealsSeats`, `IHasSecrets`, `IKnowsYourTurn`, `IWatchesPresence`).
+   The hub answers "That is not part of this game." for a capability a game lacks, and the night skips it.
 2. Write its `IGameModule` (see `ShoutOutModule`): its id, its `SeatRules`, and `Create(GameContext)`, which makes the
    engine from the night's room, agents and `NightContext` (pass that to its bots). Register it with its options section
    in `Program.cs`: `games.Add<MyGameModule, MyGameOptions>(MyGameOptions.SectionName)`.

@@ -205,7 +205,7 @@ export class PlayerStage extends Scene {
 
     showSecret() {
         const secret = this.session.secret;
-        const here = secret && this.session.state?.gameId === 'turing-town' && this.session.state?.stage !== 'Results';
+        const here = secret && this.session.state?.gameId === secret.gameId && this.session.state?.stage !== 'Results';
         this.secretPill.setText(here ? `★ ${secret.title}` : '').setVisible(!!here && this.session.secretSeen);
         if (!here || this.session.secretSeen || this.secretCard) return;
 

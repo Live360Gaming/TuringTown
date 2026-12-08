@@ -3,9 +3,8 @@ using TuringTown.Models;
 namespace TuringTown.Services.Games;
 
 // What an engine can do beyond playing. Each is optional: a game that has no tutorial, chat or pause does not implement
-// that interface, and the hub and the night answer "That is not part of this game." for it, as they do today. Core finds
-// them with `engine is I...`. Not used yet: phase D2 of the game-independence plan moves the members of IGameEngine
-// here. The signatures are today's, so that move changes no caller.
+// that interface: the hub answers "That is not part of this game." for it, and the night skips it. Core finds them with
+// `engine is I...`; IGameEngine itself only plays and cancels.
 
 /// <summary>The host can pause and resume the game.</summary>
 public interface IHasPause

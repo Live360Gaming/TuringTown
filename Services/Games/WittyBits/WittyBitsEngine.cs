@@ -14,7 +14,7 @@ namespace TuringTown.Services.Games;
 /// vote, and nothing here says whether that alias is a bot. Lock order is engine gate first, then the room's lock.
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
-public sealed class WittyBitsEngine : IGameEngine
+public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn
 {
     private sealed class ContentUnavailableException : Exception { }
 
@@ -530,13 +530,12 @@ public sealed class WittyBitsEngine : IGameEngine
         return null;
     }
 
+    /// <summary>The game holds its Results screen until the host or the leader continues.</summary>
+    public string? AwaitingContinue => _room.State.Stage == WittyBitsStages.Results ? WittyBitsStages.Results : null;
+
+    string? IAwaitsContinue.Continue() => EndResults();
+
     public Task NotifyPresenceChangedAsync() => UpdateProgressAsync();
-
-    /// <summary>Witty Bits has no chat.</summary>
-    public IReadOnlyList<ChatMessage> GetTranscript() => [];
-
-    /// <summary>Witty Bits never reveals who is a bot.</summary>
-    public IReadOnlyList<Guid> GetUnmasked() => [];
 
     /// <remarks>Writing: <see cref="Models.YourTurn.Answers"/> follow the player's prompts in the order they were dealt.</remarks>
     public YourTurn? YourTurn(Guid playerId, long stageSeq)

@@ -48,7 +48,7 @@ then calls `TransitionDone(beat)`. It also ends after `TransitionMaxSeconds`, an
   is secretly made the Imposter: they win personal points for being the first vote's top suspect
   (`ImposterSuspectPoints`) and for being voted out in the final (`ImposterEliminatedPoints`), which still loses the game
   for the humans. It gives every human a reason to act odd, so comparing phones across the room proves nothing. Only
-  that player is told: `IRoomBroadcaster.Secret` sends a `Secret` (`{kind: "imposter", title, text}`) to their
+  that player is told: `IRoomBroadcaster.Secret` sends a `Secret` (`{kind: "imposter", title, text, gameId}`) to their
   connection alone, and their join result carries it again (`secret`) while the game runs. Nothing broadcast names the
   Imposter before the Results, where `roles` mark them (`imposter: true`), as does the Finale. Their points go to the
   standings (`GameOutcome.BonusSeatPoints`), never to a team's total. The bots are told one may exist, never who.
@@ -99,17 +99,19 @@ What the server does so that nothing else gives a bot away (the number of bots i
   human sprites, uniformly, so two players can share a face), and aliases are unique for everyone.
 - **Progress counts every seat.** Onboarding counts bots as done, so `total` is the seat count like every other stage.
 - **Unmasking is part of a publication.** `Room.SetState(state, unmask)` publishes the stage, its `seq` and the newly
-  unmasked ids under one lock. A join builds its result from one `Room.Snapshot()`, so it can never hold an unmasked id
-  that is newer than its state. Revealing one bot never names another.
+  unmasked ids under one lock, and every state carries the night's `unmasked` list from then on (omitted while it is
+  empty). A join builds its result from one `Room.Snapshot()`, so it can never hold an unmasked id that is newer than its
+  state. Revealing one bot never names another.
 
 Still visible by design, and reported rather than hidden: a player who misses an answer, times out in Shout Out or
 drops is always a human, and so are typing patterns.
 
 **How a bot looks.** Bots are given a human-looking character like everyone else (the server only hands out the
 `character_NN` sprites, never the robots), so appearance is no tell. The robot art (`robot_01..03`) is drawn only after
-a bot is unmasked: when the Reveal stage says `wasBot`, and for everyone at Results. The one exception to "no role
-before the reveal" is the join result's `unmasked` list, the ids of bots whose reveal has already been published, so a
-refreshed screen keeps showing them as robots (see "Unmasking is part of a publication" above).
+a bot is unmasked, which the client learns from the state's own `unmasked` list (the Reveal that voted a bot out,
+Results, and the Finale add to it). The one exception to "no role before the reveal" is that list, the ids of bots
+whose reveal has already been published, also in the join result, so a refreshed screen keeps showing them as robots
+(see "Unmasking is part of a publication" above).
 
 ## Hub contract (`/hubs/game`)
 
@@ -119,10 +121,10 @@ Server to client:
 
 | Event | Payload |
 |---|---|
-| `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
+| `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq, unmasked?}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
 | `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out). Anonymous seats in the lobby |
 | `ChatMessage` | `{id, playerId, alias, color, characterId, text, sentAtUtcMs, mentions}` (`mentions` = ids of the players it @mentions) |
-| `Secret` | `{kind, title, text}`, sent to **one** player's connection only (the Imposter). Never to the group |
+| `Secret` | `{kind, title, text, gameId}` (the card shows only while that game runs), sent to **one** player's connection only (the Imposter). Never to the group |
 | `Typing` | `{playerId, typing}`: a player started or stopped typing in the Discussion. Humans and bots look identical, and the client drops the flag when that player's message arrives, the stage changes, or 30 s pass |
 | `Progress` | `{stageSeq, done, total}`: how many seats are done with the stage `stageSeq` (answers or votes). Only sent while that stage is on |
 | `SeatTaken` | Sent to the old connection when the same seat joins from a new one. That connection is out of the group, and its calls are refused |
@@ -329,7 +331,8 @@ character picker scrolls once there are more characters than two rows hold.
 
 - **New stage:** add it to `TuringTownStages` and the engine's flow, then add `<GameId>Host<Stage>` and `<GameId>Player<Stage>` scenes.
 - **New game:** see [game-night.md](game-night.md#adding-a-game). Engines share `GameClock` (time and pause),
-  `GameStages` (entering a stage, pausing) and implement `IGameEngine`.
+  `GameStages` (entering a stage, pausing), implement `IGameEngine` and pick the optional capabilities they need
+  (`Services/Games/EngineCapabilities.cs`).
 
 ## Known limits
 
