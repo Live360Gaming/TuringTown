@@ -123,8 +123,11 @@ public class RulesTests
         await h.VoteAsync(c, a.Id);
         await h.ToAsync(TuringTownStages.Reveal, 1);
 
-        // Clients must be told who is out: a roster saying so is sent before the reveal.
-        var sent = h.Messages.ToList();
+        // Clients must be told who is out: a roster saying so is sent before the reveal. The room is in Reveal a moment
+        // before its broadcast is recorded, so wait for the message itself.
+        await h.UntilAsync(() => { lock (h.Messages) return h.Messages.Any(m => m.Kind == "state" && m.Json.Contains("\"Reveal\"")); }, "the Reveal broadcast");
+        List<Harness.Sent> sent;
+        lock (h.Messages) sent = h.Messages.ToList();
         int reveal = sent.FindIndex(m => m.Kind == "state" && m.Json.Contains("\"Reveal\""));
         Assert.Contains(sent.Take(reveal), m => m.Kind == "roster" && m.Json.Contains(a.Id.ToString()) && m.Json.Contains("\"alive\":false"));
 
