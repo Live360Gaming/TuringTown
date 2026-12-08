@@ -153,7 +153,9 @@ Each game declares its actions (`IHasActions`, for example `TuringTownActions`).
 
 The per-game methods below (`SubmitOnboarding` to `CastVote`, and Witty Bits' and Shout Out's) are kept for one
 release as shims over `Act`: they act for the current stage entry and throw the same `HubException` text as before.
-They are counted in the `hub.legacy_calls` metric (meter `TuringTown.Games`) and will be removed.
+They are counted in the `hub.legacy_calls` metric (meter `TuringTown.Games`) and, since no metric exporter is configured,
+also logged as a warning ("Legacy hub call ..."). They will be removed once a stable release has run with no such line in
+the production log.
 
 Client to server (a refused call throws a `HubException` with a readable message):
 

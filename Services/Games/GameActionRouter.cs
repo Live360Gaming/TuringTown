@@ -2,6 +2,8 @@ using System.Diagnostics.Metrics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TuringTown.Models;
 
 namespace TuringTown.Services.Games;
@@ -19,8 +21,10 @@ namespace TuringTown.Services.Games;
 /// connection) is checked by the hub before it builds the actor. The router adds no lock of its own: the game's handler
 /// keeps its own.
 /// </summary>
-public sealed class GameActionRouter(GameCoordinator games)
+public sealed class GameActionRouter(GameCoordinator games, ILogger<GameActionRouter>? logger = null)
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger.Instance;
+
     public const string NotPartOfThisGame = "That is not part of this game.";
 
     /// <summary>The JSON the hub uses (web names, enums as strings), so a payload reads the way hub arguments do.</summary>
@@ -40,10 +44,12 @@ public sealed class GameActionRouter(GameCoordinator games)
     /// <summary>
     /// An action sent through one of the hub methods that came before <c>Act</c>: for the running game and its current
     /// stage entry (old clients never sent them), and counted (<c>hub.legacy_calls</c>) so the shims can go once unused.
+    /// The metric is not exported anywhere yet, so each call is also logged: the production log is where to check.
     /// </summary>
     public Task<ActResult> DispatchLegacyAsync(Room room, GameActor actor, string hubMethod, object payload, CancellationToken ct = default)
     {
         GameMetrics.LegacyCalls.Add(1, new KeyValuePair<string, object?>("method", hubMethod));
+        _logger.LogWarning("Legacy hub call {HubMethod}: a client still uses a game method from before Act", hubMethod);
         if (!games.TryGetEngine(room, out IGameEngine? engine) || engine is null) return Task.FromResult(NoGame);
         if ((engine as IHasActions)?.Actions.FirstOrDefault(a => a.LegacyHubMethod == hubMethod) is not { } spec)
             return Task.FromResult(ActResult.Fail(ActError.Invalid, NotPartOfThisGame));
