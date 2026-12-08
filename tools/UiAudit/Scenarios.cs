@@ -370,6 +370,16 @@ public sealed class Scenarios(Audit audit)
         audit.Check(quit && offered == code && backInGame,
             $"Quit during a game, then Join the same room: back in the same seat (menu after quit: {quit}, code offered: {offered == code}, same seat: {sameSeat}{(status == "" ? "" : $", form says: {status}")})");
 
+        // ESC on the TV during the game asks first; Cancel keeps the room and the game going.
+        long seqBeforeEsc = watch.StageSeq;
+        string tvScreen = (await Audit.ScenesAsync(tv)).First(s => s.StartsWith("TuringTownHost") || s.StartsWith("GameNightHost"));
+        await tv.Keyboard.PressAsync("Escape");
+        bool asked = await Audit.WaitAsync(async () => (await Audit.ScenesAsync(tv)).Contains("QuitConfirm"), 5000);
+        await Night.Tap(tv, "QuitConfirm", "cancelBtn", touch: false);
+        bool closedDialog = await Audit.WaitAsync(async () => !(await Audit.ScenesAsync(tv)).Contains("QuitConfirm"), 5000);
+        bool stillOn = (await Audit.SessionAsync(tv)) is { Joined: true, Closed: false } && watch.StageSeq >= seqBeforeEsc;
+        audit.Check(asked && closedDialog && stillOn, $"ESC on the TV during a game asks first, and Cancel keeps the game going (asked: {asked}, cancelled: {closedDialog}, still on: {stillOn}, on {tvScreen})");
+
         // The night still finishes.
         bool finished = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() is "Results" or "Finale" or "Lobby"), 400000);
         audit.Check(finished, "the game still reaches its results");
@@ -380,7 +390,13 @@ public sealed class Scenarios(Audit audit)
             string screen = (await Audit.ScenesAsync(p1)).First(s => s.StartsWith("TuringTownPlayer") || s.StartsWith("GameNightPlayer"));
             await Night.Tap(p1, screen, "quitBtn", touch: true);
             await Audit.WaitAsync(() => OnMenuAsync(p1), 10000);
-            await watch.InvokeAsync("CloseRoom");
+            // The TV quits through its dialog: the room closes for everyone.
+            string tvNow = (await Audit.ScenesAsync(tv)).First(s => s.StartsWith("TuringTownHost") || s.StartsWith("GameNightHost"));
+            await tv.Keyboard.PressAsync("Escape");
+            await Audit.WaitAsync(async () => (await Audit.ScenesAsync(tv)).Contains("QuitConfirm"), 5000);
+            await Night.Tap(tv, "QuitConfirm", "quitBtn", touch: false);
+            bool tvLeft = await Audit.WaitAsync(() => OnMenuAsync(tv), 10000);
+            audit.Check(tvLeft, $"Quit in the TV's dialog during a game closes the room and goes to the menu (from {tvNow})");
             await Task.Delay(500);
             await Night.Tap(p1, "MainMenu", "playerBtn", touch: true);
             await Audit.WaitForSceneAsync(p1, "Player");

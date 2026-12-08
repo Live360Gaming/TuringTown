@@ -1,10 +1,11 @@
 import {Scene} from 'phaser';
 import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from '../../constants.js';
 import {enterFixedSize, fitImageToScreen} from '../scaling.js';
-import {getSession, leaveToMenu} from '../session.js';
+import {getSession} from '../session.js';
 import {attachCountdown} from '../countdown.js';
 import {createAvatar} from '../characters.js';
 import {listen} from './listen.js';
+import {openOverlay} from './overlay.js';
 import {beginVisit} from './visit.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
 import {addNameplate} from '../ui/Nameplate.js';
@@ -53,7 +54,8 @@ export class HostStage extends Scene {
         attachCountdown(this, this.session, this.timerText);
         this.time.addEvent({delay: 250, loop: true, callback: () => this.tintTimer()});
 
-        this.input.keyboard.on('keydown-ESC', () => leaveToMenu(this));
+        // Quitting the TV ends the night for everyone, so it asks first, as the lobby does.
+        this.input.keyboard.on('keydown-ESC', () => openOverlay(this, 'QuitConfirm', {inGame: true}));
 
         this.build();
     }

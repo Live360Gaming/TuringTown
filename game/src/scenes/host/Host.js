@@ -10,6 +10,7 @@ import {createPlaceholderAvatar} from "../../core/characters.js";
 import {COLORS, HEX, prefersReducedMotion, textStyle} from "../../core/theme.js";
 import {drawPlate} from "../../core/ui/Plate.js";
 import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
+import {openOverlay, setInputEnabled} from "../../core/stage/overlay.js";
 import {getMusic, LOBBY_TRACK, loadStageMusic, playTrack} from "../../core/music.js";
 import {lineupLine} from "../../core/lineup.js";
 import {listen} from "../../core/stage/listen.js";
@@ -335,15 +336,11 @@ export class Host extends Scene {
 
     /** Runs an overlay scene on top of the lobby and blocks lobby input (pointer and keyboard) until it closes. */
     openOverlay(key) {
-        this.setInputEnabled(false);
-        this.scene.launch(key);
-        this.scene.get(key).events.once('shutdown', () => this.setInputEnabled(true));
+        openOverlay(this, key);
     }
 
     setInputEnabled(on) {
-        // The keyboard plugin has its own flag; disabling the input plugin alone doesn't stop key events.
-        this.input.enabled = on;
-        this.input.keyboard.enabled = on;
+        setInputEnabled(this, on);
     }
 
     /** Leave the lobby for good: closes the room connection and goes back to the main menu. */
