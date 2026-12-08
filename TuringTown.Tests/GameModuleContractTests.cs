@@ -97,8 +97,8 @@ public class GameModuleContractTests
             }
             Assert.Equal(RoomStartError.None, Room.TryStart(catalog.BotCountFor));
 
-            AgentSet agents = _factory.Services.GetRequiredService<AgentSelector>().Select();
-            Engine = Module.Create(new GameContext(Room, agents, new NightContext()));
+            NightAi ai = _factory.Services.GetRequiredService<NightAiSelector>().Select();
+            Engine = Module.Create(new GameContext(Room, ai, new NightContext()));
             Outcome = Task.Run(Engine.PlayAsync);
         }
 

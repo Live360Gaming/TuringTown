@@ -351,11 +351,12 @@ public class StorageSafetyAndWiringTests
     {
         using WebApplicationFactory<Program> app = App(new() { ["Foundry:Endpoint"] = "", ["Foundry:Deployment"] = "", ["Foundry:ApiKey"] = "" });
 
-        AgentSet set = app.Services.GetRequiredService<AgentSelector>().Select();
+        NightAi night = app.Services.GetRequiredService<NightAiSelector>().Select();
 
-        Assert.False(set.UsesAi);
-        Assert.IsType<ScriptedBotAgent>(set.Agent);
-        Assert.IsType<BuiltInQuestionGenerator>(set.Questions);
+        Assert.False(night.UsesAi);
+        Assert.IsType<ScriptedBotAgent>(app.Services.GetRequiredService<AiAgent<IBotAgent>>().For(night));
+        Assert.IsType<BuiltInQuestionGenerator>(app.Services.GetRequiredService<AiAgent<IQuestionGenerator>>().For(night));
+        Assert.IsType<BuiltInTrivia>(app.Services.GetRequiredService<AiAgent<ITriviaGenerator>>().For(night));
         Assert.IsType<NullGameArchive>(app.Services.GetRequiredService<IGameArchive>());
         Assert.IsType<AllowAllContentFilter>(app.Services.GetRequiredService<IContentFilter>());
         Assert.IsType<InMemoryBotMemoryStore>(app.Services.GetRequiredService<IBotMemoryStore>());
@@ -372,12 +373,15 @@ public class StorageSafetyAndWiringTests
             ["Foundry:Deployment"] = "mini",
             ["Foundry:ApiKey"] = "not-a-real-key"
         });
-        AgentSelector selector = app.Services.GetRequiredService<AgentSelector>();
+        NightAiSelector selector = app.Services.GetRequiredService<NightAiSelector>();
 
-        AgentSet first = selector.Select();
+        NightAi first = selector.Select();
         Assert.True(first.UsesAi);
-        Assert.IsType<FallbackBotAgent>(first.Agent);
-        Assert.IsType<FallbackQuestionGenerator>(first.Questions);
+        Assert.IsType<FallbackBotAgent>(app.Services.GetRequiredService<AiAgent<IBotAgent>>().For(first));
+        Assert.IsType<FallbackQuestionGenerator>(app.Services.GetRequiredService<AiAgent<IQuestionGenerator>>().For(first));
+        Assert.IsType<FallbackWittyBotAgent>(app.Services.GetRequiredService<AiAgent<IWittyBotAgent>>().For(first));
+        Assert.IsType<FallbackTriviaGenerator>(app.Services.GetRequiredService<AiAgent<ITriviaGenerator>>().For(first));
+        Assert.IsType<FoundryGameNightPlanner>(app.Services.GetRequiredService<AiAgent<IGameNightPlanner>>().For(first));
         Assert.NotNull(first.Lease);
 
         Assert.False(selector.Select().UsesAi);

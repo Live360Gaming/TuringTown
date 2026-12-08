@@ -22,7 +22,6 @@
 #
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
 @S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
-@S8 One AgentSet field, one Program.cs wiring block and one AiCalls setting per game agent. Removed by per-game AiAgent<T> selectors and game-declared call settings (D5).
 @S16 Found by this test: the transcript archive (Services/Storage) records Turing Town's questions and rounds. It is Turing Town's own archive and moves with it once core stops naming it (D5).
 @C1 Client core imports each game by name (main.js, minigames/stageMusic.js). Removed by manifest discovery (F).
 @C4 Narration scopes name Turing Town's stages (Transition, final Reveal, Results). Removed by a manifest narrationScope hook (F).
@@ -37,49 +36,6 @@ S1 ref GameHub OnboardingAnswer
 S1 ref GameHub ShoutOutEngine
 S1 ref GameHub TuringTownEngine
 S1 ref GameHub WittyBitsEngine
-
-S8 member AiCalls.Chat
-S8 member AiCalls.Onboarding
-S8 member AiCalls.Questions
-S8 member AiCalls.RoundNotes
-S8 member AiCalls.Show
-S8 member AiCalls.ShowTopic
-S8 member AiCalls.Trivia
-S8 member AiCalls.TriviaCheck
-S8 member AiCalls.Vote
-S8 member AiCalls.WittyAnswer
-S8 member AiCalls.WittyPrompts
-S8 member AiCalls.WittyVote
-S8 ref AgentSet IBotAgent
-S8 ref AgentSet IQuestionGenerator
-S8 ref AgentSet IShowHost
-S8 ref AgentSet ITriviaGenerator
-S8 ref AgentSet IWittyBotAgent
-S8 ref AgentSet IWittyPromptGenerator
-S8 ref Program AgentTimeouts
-S8 ref Program BuiltInQuestionGenerator
-S8 ref Program BuiltInTrivia
-S8 ref Program BuiltInWittyPrompts
-S8 ref Program FallbackBotAgent
-S8 ref Program FallbackQuestionGenerator
-S8 ref Program FallbackShowHost
-S8 ref Program FallbackTriviaGenerator
-S8 ref Program FallbackWittyBotAgent
-S8 ref Program FallbackWittyPromptGenerator
-S8 ref Program FoundryBotAgent
-S8 ref Program FoundryQuestionGenerator
-S8 ref Program FoundryShowHost
-S8 ref Program FoundryTriviaGenerator
-S8 ref Program FoundryWittyBotAgent
-S8 ref Program FoundryWittyPromptGenerator
-S8 ref Program IBotAgent
-S8 ref Program IQuestionGenerator
-S8 ref Program IShowHost
-S8 ref Program ITriviaGenerator
-S8 ref Program IWittyBotAgent
-S8 ref Program IWittyPromptGenerator
-S8 ref Program ScriptedBotAgent
-S8 ref Program ScriptedWittyBotAgent
 
 S16 ref ArchivedQuestion QuestionKind
 S16 ref GameArchive RoundOutcome

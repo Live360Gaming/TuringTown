@@ -25,37 +25,42 @@ public sealed class AiCallOptions
     public TimeSpan Timeout => TimeSpan.FromMilliseconds(TimeoutMs);
 }
 
-public sealed class AiCalls
+/// <summary>
+/// One kind of model call (the chat line, the trivia, the night's plan) with its default settings. Each game declares
+/// its own and registers them with <see cref="AiRegistration.AddAiCalls"/>; they bind from <c>Ai:Calls:&lt;Kind&gt;</c>.
+/// </summary>
+public sealed class AiCall(string kind, Func<AiCallOptions> defaults)
 {
-    public AiCallOptions Chat { get; set; } = new() { ReasoningEffort = "high", MaxOutputTokens = 1000, TimeoutMs = 8000 };
-    public AiCallOptions Vote { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 1000, TimeoutMs = 8000 };
-    public AiCallOptions Onboarding { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 1500, TimeoutMs = 15000 };
-    // Medium: the form is written with no context from earlier games, so the extra reasoning buys variety. It runs during
-    // the tutorial, so the latency is hidden.
-    public AiCallOptions Questions { get; set; } = new() { ReasoningEffort = "medium", MaxOutputTokens = 5000, TimeoutMs = 30000 };
-    public AiCallOptions RoundNotes { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 1500, TimeoutMs = 15000 };
+    /// <summary>The settings key under <c>Ai:Calls</c>, and the <c>kind</c> the metrics and logs use.</summary>
+    public string Kind { get; } = kind;
 
-    // The game night: the AI's plan (during the Planning stage), Witty Bits prompts (during its tutorial), and a Witty
-    // Bits bot's answer and vote (each inside a timed stage, with the scripted bot as the fallback).
-    public AiCallOptions Plan { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 800, TimeoutMs = 12000 };
-    public AiCallOptions WittyPrompts { get; set; } = new() { ReasoningEffort = "medium", MaxOutputTokens = 4000, TimeoutMs = 30000 };
-    public AiCallOptions WittyAnswer { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 600, TimeoutMs = 12000 };
-    public AiCallOptions WittyVote { get; set; } = new() { ReasoningEffort = "minimal", MaxOutputTokens = 300, TimeoutMs = 8000 };
+    /// <summary>A fresh copy of the defaults (settings objects are bound into, so each owner gets its own).</summary>
+    public AiCallOptions NewDefaults() => defaults();
 
-    // The show host: the run sheet (during the tutorial) and the hot topic (while the room judges the five answers).
-    public AiCallOptions Show { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 3000, TimeoutMs = 25000 };
-    public AiCallOptions ShowTopic { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 800, TimeoutMs = 15000 };
+    public override string ToString() => Kind;
+}
 
-    // Shout Out: the trivia (written during its tutorial and category vote) and the check that answers it cold.
-    public AiCallOptions Trivia { get; set; } = new() { ReasoningEffort = "medium", MaxOutputTokens = 5000, TimeoutMs = 30000 };
-    public AiCallOptions TriviaCheck { get; set; } = new() { ReasoningEffort = "low", MaxOutputTokens = 1500, TimeoutMs = 15000 };
+/// <summary>
+/// The settings of every kind of model call, by kind (<c>Ai:Calls:Chat:ReasoningEffort</c>). Core declares the night's
+/// own (<see cref="Plan"/>); each game adds the kinds it uses with their defaults.
+/// </summary>
+public sealed class AiCalls : Dictionary<string, AiCallOptions>
+{
+    /// <summary>The AI's plan for the night, during the Planning stage.</summary>
+    public static AiCall Plan { get; } = new("Plan", () => new() { ReasoningEffort = "low", MaxOutputTokens = 800, TimeoutMs = 12000 });
 
-    public IEnumerable<(string Name, AiCallOptions Options)> All =>
-    [
-        (nameof(Chat), Chat), (nameof(Vote), Vote), (nameof(Onboarding), Onboarding), (nameof(Questions), Questions), (nameof(RoundNotes), RoundNotes),
-        (nameof(Plan), Plan), (nameof(WittyPrompts), WittyPrompts), (nameof(WittyAnswer), WittyAnswer), (nameof(WittyVote), WittyVote),
-        (nameof(Show), Show), (nameof(ShowTopic), ShowTopic), (nameof(Trivia), Trivia), (nameof(TriviaCheck), TriviaCheck)
-    ];
+    public AiCalls() : base(StringComparer.OrdinalIgnoreCase) => AddDefaults([Plan]);
+
+    /// <summary>Adds the defaults of each kind not set yet. Settings bound afterwards change only the keys they name.</summary>
+    public void AddDefaults(IEnumerable<AiCall> calls)
+    {
+        foreach (AiCall call in calls) TryAdd(call.Kind, call.NewDefaults());
+    }
+
+    /// <summary>The settings of <paramref name="call"/>, or its defaults when it was never registered.</summary>
+    public AiCallOptions Get(AiCall call) => TryGetValue(call.Kind, out AiCallOptions? options) ? options : call.NewDefaults();
+
+    public IEnumerable<(string Name, AiCallOptions Options)> All => this.Select(c => (c.Key, c.Value));
 }
 
 /// <summary>Cost and abuse limits. Over a limit a new game runs on the scripted bots, and calls during a game fall back.</summary>

@@ -27,7 +27,7 @@ public sealed class FoundryWittyPromptGenerator(ILlmClient llm, BotPrompts promp
         JsonObject prompt = AgentJson.Object(("text", AgentJson.String()), ("mature", new JsonObject { ["type"] = "boolean" }));
         JsonObject schema = AgentJson.Object(("prompts", new JsonObject { ["type"] = "array", ["items"] = prompt }));
 
-        AiCallOptions call = options.Value.Calls.WittyPrompts;
+        AiCallOptions call = options.Value.Calls.Get(WittyBitsAiCalls.WittyPrompts);
         LlmResult result = await llm.CompleteAsync(
             new LlmCall("WittyPrompts", system, user, new LlmJsonSchema("witty_prompts", schema.ToJsonString()), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);
 
@@ -59,7 +59,7 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
             ["max_length"] = request.MaxLength.ToString()
         });
 
-        AiCallOptions call = options.Value.Calls.WittyAnswer;
+        AiCallOptions call = options.Value.Calls.Get(WittyBitsAiCalls.WittyAnswer);
         LlmResult result = await llm.CompleteAsync(new LlmCall("WittyAnswer", system, user,
             new LlmJsonSchema("witty_answer", AgentJson.Object(("answer", AgentJson.String())).ToJsonString()),
             call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, request.Key.GameId.ToString("N")), ct);
@@ -85,7 +85,7 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
             ["answers"] = PromptJson.Serialize(request.Answers.Where(a => !a.Missing).Select(a => new { id = a.Id, text = PromptText.Sanitize(a.Text, 100) }))
         });
 
-        AiCallOptions call = options.Value.Calls.WittyVote;
+        AiCallOptions call = options.Value.Calls.Get(WittyBitsAiCalls.WittyVote);
         LlmResult result = await llm.CompleteAsync(new LlmCall("WittyVote", system, user,
             new LlmJsonSchema("witty_vote", AgentJson.Object(("choice", AgentJson.Enum(ids))).ToJsonString()),
             call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, request.Key.GameId.ToString("N")), ct);

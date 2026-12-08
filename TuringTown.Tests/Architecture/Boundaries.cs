@@ -36,7 +36,8 @@ internal sealed partial class Boundaries
     /// <summary>String literals that spell a stage's name but mean something else (type, literal).</summary>
     public static readonly (string Type, string Literal)[] NotStages =
     [
-        ("FoundryBotAgent", "Onboarding") // the AI call kind Ai:Calls:Onboarding
+        ("FoundryBotAgent", "Onboarding"), // the AI call kind Ai:Calls:Onboarding
+        ("TuringTownAiCalls", "Onboarding") // where that call kind is declared
     ];
 
     /// <summary>The narration categories the night itself owns (the Finale's goodbye). Every other line belongs to a game.</summary>
@@ -49,7 +50,7 @@ internal sealed partial class Boundaries
         [typeof(GameResult)] = ["Completed", "Awards", "Unmasked", "SeatTags", "SeatPoints", "Failed"],
         [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot",
             "Set", "Add", "TryGet", "GetOrDefault", "Items"],
-        [typeof(AiCalls)] = ["Plan", "All"]
+        [typeof(AiCalls)] = ["Plan", "All", "Get", "AddDefaults"]
     };
 
     private static readonly string[] SkippedFolders =

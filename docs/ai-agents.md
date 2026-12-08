@@ -23,8 +23,13 @@ player's action. Clients never reach it, never see a prompt, a key or a role.
                         GuardedLlmClient (budget, caps, circuit breaker, timeout, metrics) → FoundryLlmClient → Azure OpenAI v1
 ```
 
-- `AgentSelector` picks the agents **per game**: the real AI while the limits allow, otherwise the scripted ones. A game that
-  starts on the scripted agents stays on them.
+- `NightAiSelector` picks the AI **once per night** (`NightAi`): the real AI while the limits allow, otherwise the
+  scripted agents. A night that starts on the scripted agents stays on them.
+- Each game registers its own agents in its module's `AddServices` (`services.AddAiAgent<IBotAgent>(scripted, real)`),
+  takes each as an `AiAgent<T>` in its module's constructor and asks it `For(context.Ai)`. The real agents are made the
+  first time a night uses the AI and all share one `ILlmClient`. Each game also declares the kinds of model call it makes
+  with their defaults (`TuringTownAiCalls`, `WittyBitsAiCalls`, `ShoutOutAiCalls`; `AiCalls.Plan` is the night's own),
+  bound from the same `Ai:Calls:<Kind>` keys as always.
 - A failed or slow call is answered by a fallback, so a game never stalls: a vote or an onboarding answer by the scripted agent,
   a **chat** turn by **silence** (a canned line in the middle of an AI conversation is a tell), end-of-round notes by nothing.
 - The model and the game are separate: `ILlmClient`, `FoundryLlmClient`, `GuardedLlmClient`, `AiBudget`, `BotPrompts` and
@@ -44,7 +49,6 @@ also its fallback:
 | Shout Out trivia (not a player; a second call answers each question cold and drops any it gets wrong) | `FoundryTriviaGenerator` in `FallbackTriviaGenerator` | `BuiltInTrivia` | Shout Out tutorial and category vote |
 | A Witty Bits bot: an answer, a vote | `FoundryWittyBotAgent` in `FallbackWittyBotAgent` | `ScriptedWittyBotAgent` | Writing, Matchup |
 
-- `AgentSelector` picks the agents **once per night** (`AgentSet` holds all of them, and the planner).
 - **Each bot plays alone.** The score counts the bots as one side, but no bot is told so: no prompt says how many bots
   there are, mentions another AI or a team, and `BotContext` has no bot count. A bot that knows it has a partner hunts for
   it, protects it or talks about it, which gives both away. Every request in every game carries the night's

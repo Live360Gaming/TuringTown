@@ -44,7 +44,8 @@ builder.Services.AddGames(builder.Configuration, games => games
 // The AI. The tunables are in the "Ai" section of appsettings.json. Where the model lives (Endpoint, Deployment, ApiKey) is the
 // "Foundry" section: user secrets in Development, the same keys as environment variables (Foundry__Endpoint) in production.
 // Ai:Provider is Scripted by default, so everything runs offline with no keys.
-builder.Services.AddOptions<AiOptions>().Bind(builder.Configuration.GetSection(AiOptions.SectionName)).ValidateOnStart();
+// Each game declares the kinds of model call it makes (Ai:Calls:<Kind>) in its own registration, with their defaults.
+builder.Services.AddAiOptions(builder.Configuration.GetSection(AiOptions.SectionName)).ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<AiOptions>, AiOptionsValidator>();
 builder.Services.AddOptions<FoundryOptions>().Bind(builder.Configuration.GetSection(FoundryOptions.SectionName));
 builder.Services.AddOptions<StorageOptions>().Bind(builder.Configuration.GetSection(StorageOptions.SectionName))
@@ -57,63 +58,17 @@ builder.Services.AddOptions<ContentSafetyOptions>().Bind(builder.Configuration.G
         "ContentSafety:Endpoint is missing or is not an absolute URL.")
     .ValidateOnStart();
 
-builder.Services.AddSingleton<ScriptedBotAgent>();
-builder.Services.AddSingleton<IBotAgent>(sp => sp.GetRequiredService<ScriptedBotAgent>());
-builder.Services.AddSingleton<BuiltInQuestionGenerator>();
-builder.Services.AddSingleton<IQuestionGenerator>(sp => sp.GetRequiredService<BuiltInQuestionGenerator>());
-builder.Services.AddSingleton<ScriptedWittyBotAgent>();
-builder.Services.AddSingleton<BuiltInWittyPrompts>();
-builder.Services.AddSingleton<BuiltInTrivia>();
 builder.Services.AddSingleton<IBotMemoryStore, InMemoryBotMemoryStore>();
 builder.Services.AddSingleton<BotPrompts>();
 builder.Services.AddSingleton<AiBudget>();
 
-// Each game gets the real agents while the budget allows and the scripted ones otherwise (a failed call also falls back).
-builder.Services.AddSingleton(sp =>
-{
-    AiOptions ai = sp.GetRequiredService<IOptions<AiOptions>>().Value;
-    AgentSet scripted = new(sp.GetRequiredService<ScriptedBotAgent>(), sp.GetRequiredService<BuiltInQuestionGenerator>(),
-        sp.GetRequiredService<ScriptedWittyBotAgent>(), sp.GetRequiredService<BuiltInWittyPrompts>(), UsesAi: false,
-        Trivia: sp.GetRequiredService<BuiltInTrivia>());
-    AiBudget budget = sp.GetRequiredService<AiBudget>();
-    if (ai.Provider != AiProvider.Foundry) return new AgentSelector(scripted, null, budget);
-
-    ILoggerFactory logs = sp.GetRequiredService<ILoggerFactory>();
-    ILlmClient llm = new GuardedLlmClient(
-        new FoundryLlmClient(sp.GetRequiredService<IOptions<FoundryOptions>>(), sp.GetRequiredService<IOptions<AiOptions>>()),
-        budget, logs.CreateLogger<GuardedLlmClient>());
-
-    // The fallback gives up a moment after the client's own timeout, so the client reports the timeout first.
-    TimeSpan Wait(AiCallOptions call) => call.Timeout + TimeSpan.FromSeconds(1);
-    IBotAgent bot = new FallbackBotAgent(
-        new FoundryBotAgent(llm, sp.GetRequiredService<IBotMemoryStore>(), sp.GetRequiredService<BotPrompts>(),
-            sp.GetRequiredService<IOptions<AiOptions>>(), logs.CreateLogger<FoundryBotAgent>()),
-        scripted.Agent,
-        new AgentTimeouts(Wait(ai.Calls.Chat), Wait(ai.Calls.Vote), Wait(ai.Calls.Onboarding), Wait(ai.Calls.RoundNotes)));
-    IQuestionGenerator questions = new FallbackQuestionGenerator(
-        new FoundryQuestionGenerator(llm, sp.GetRequiredService<BotPrompts>(), sp.GetRequiredService<IOptions<AiOptions>>()),
-        scripted.Questions, Wait(ai.Calls.Questions), logs.CreateLogger<FallbackQuestionGenerator>());
-
-    IWittyBotAgent witty = new FallbackWittyBotAgent(
-        new FoundryWittyBotAgent(llm, sp.GetRequiredService<BotPrompts>(), sp.GetRequiredService<IOptions<AiOptions>>()),
-        scripted.WittyAgent, Wait(ai.Calls.WittyAnswer), Wait(ai.Calls.WittyVote), logs.CreateLogger<FallbackWittyBotAgent>());
-    IWittyPromptGenerator wittyPrompts = new FallbackWittyPromptGenerator(
-        new FoundryWittyPromptGenerator(llm, sp.GetRequiredService<BotPrompts>(), sp.GetRequiredService<IOptions<AiOptions>>()),
-        Wait(ai.Calls.WittyPrompts), logs.CreateLogger<FallbackWittyPromptGenerator>());
-    // The night's own timeout (GameNight:PlanningMaxSeconds) and its random-order fallback cover the planner.
-    IGameNightPlanner planner = new FoundryGameNightPlanner(llm, sp.GetRequiredService<BotPrompts>(), sp.GetRequiredService<IOptions<AiOptions>>());
-
-    IShowHost host = new FallbackShowHost(
-        new FoundryShowHost(llm, sp.GetRequiredService<BotPrompts>(), sp.GetRequiredService<IOptions<AiOptions>>()),
-        Wait(ai.Calls.Show), Wait(ai.Calls.ShowTopic), logs.CreateLogger<FallbackShowHost>());
-
-    // Two calls (write, then check cold), so the wait covers both.
-    ITriviaGenerator trivia = new FallbackTriviaGenerator(
-        new FoundryTriviaGenerator(llm, sp.GetRequiredService<BotPrompts>(), sp.GetRequiredService<IOptions<AiOptions>>()),
-        Wait(ai.Calls.Trivia) + Wait(ai.Calls.TriviaCheck), logs.CreateLogger<FallbackTriviaGenerator>());
-
-    return new AgentSelector(scripted, new AgentSet(bot, questions, witty, wittyPrompts, UsesAi: true, Planner: planner, Host: host, Trivia: trivia), budget);
-});
+// Each night runs on the real AI while the budget allows and on the scripted agents otherwise (a failed call also falls
+// back). Each game registers its own agents (IGameModule.AddServices); they all share this one model client, made the
+// first time a night uses the real AI.
+builder.Services.AddSingleton<NightAiSelector>();
+builder.Services.AddSingleton<ILlmClient>(sp => new GuardedLlmClient(
+    new FoundryLlmClient(sp.GetRequiredService<IOptions<FoundryOptions>>(), sp.GetRequiredService<IOptions<AiOptions>>()),
+    sp.GetRequiredService<AiBudget>(), sp.GetRequiredService<ILogger<GuardedLlmClient>>()));
 
 // The opt-in transcript archive (off by default).
 builder.Services.AddSingleton<IGameArchive>(sp =>
@@ -139,8 +94,11 @@ builder.Services.AddSingleton<IContentFilter>(sp =>
         : new AllowAllContentFilter();
 });
 
-// The AI team's coach, which picks the order of the night's games (a random order offline).
+// The AI team's coach, which picks the order of the night's games (a random order offline). The night's own timeout
+// (GameNight:PlanningMaxSeconds) and its random-order fallback cover the real planner.
 builder.Services.AddSingleton<IGameNightPlanner, ScriptedGameNightPlanner>();
+builder.Services.AddAiAgent<IGameNightPlanner>(sp => sp.GetRequiredService<IGameNightPlanner>(),
+    (ai, _) => new FoundryGameNightPlanner(ai.Llm, ai.Prompts, ai.Options));
 builder.Services.AddSingleton<IRoomBroadcaster, SignalRRoomBroadcaster>();
 builder.Services.AddSingleton<GameCoordinator>();
 

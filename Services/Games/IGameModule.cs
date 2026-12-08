@@ -17,15 +17,24 @@ public interface IGameModule
     /// <summary>How many seats, and how many of them bots, the game needs.</summary>
     SeatRules Seats { get; }
 
-    /// <summary>A fresh engine for one game, on the night's room and agents.</summary>
+    /// <summary>A fresh engine for one game, on the night's room and AI.</summary>
     IGameEngine Create(GameContext context);
+
+    /// <summary>
+    /// Registers what the game needs besides its module and options: its AI agents (<see cref="AiRegistration.AddAiAgent{T}"/>)
+    /// and the kinds of model call they make (<see cref="AiRegistration.AddAiCalls"/>). Called once by
+    /// <see cref="GameRegistrationBuilder.Add{TModule, TOptions}"/>, so the game's one registration line brings all of it.
+    /// </summary>
+    static virtual void AddServices(IServiceCollection services)
+    {
+    }
 }
 
 /// <summary>
-/// What one game of a night is played with: the room (its seats are already filled), the AI agents chosen for the
-/// whole night, and the AI team's shared memory of the night.
+/// What one game of a night is played with: the room (its seats are already filled), whether the night runs on the real
+/// AI (a module picks its agents with <see cref="AiAgent{T}.For"/>), and the night's shared memory.
 /// </summary>
-public sealed record GameContext(Room Room, AgentSet Agents, NightContext Night);
+public sealed record GameContext(Room Room, NightAi Ai, NightContext Night);
 
 /// <summary>
 /// The seats a game needs. A night seats enough bots for every game it may play (see <see cref="GameCatalog.BotCountFor"/>).

@@ -100,7 +100,7 @@ Who is an AI must stay hidden until Turing Town reveals it, even when Witty Bits
   as many points as you can), the games and which one is on, the standings, the team totals **only once they are
   public**, and highlights the whole room saw (Turing Town reveals, the answers that won Witty Bits matchups). It never says
   which seat is a bot, so inside Turing Town a bot still does not know who its teammate is (`BotKnowledgeTests`).
-- The real AI or the scripted bots are chosen **once per night** (`AgentSelector`), so a budget running out never changes
+- The real AI or the scripted bots are chosen **once per night** (`NightAiSelector`), so a budget running out never changes
   the bots mid-night.
 
 ## Hub calls
@@ -131,7 +131,10 @@ The optional `GameNight` section (`GameNightOptions`):
    The hub answers "That is not part of this game." for a capability a game lacks, and the night skips it.
 2. Write its `IGameModule` (see `ShoutOutModule`): its id, its `SeatRules`, and `Create(GameContext)`, which makes the
    engine from the night's room, agents and `NightContext` (pass that to its bots). Register it with its options section
-   in `Program.cs`: `games.Add<MyGameModule, MyGameOptions>(MyGameOptions.SectionName)`.
+   in `Program.cs`: `games.Add<MyGameModule, MyGameOptions>(MyGameOptions.SectionName)`. That line also calls the
+   module's static `AddServices`, where a game with AI registers its agents (`services.AddAiAgent<T>(scripted, real)`)
+   and its call kinds (`services.AddAiCalls(...)`); the module takes each agent as an `AiAgent<T>` and picks
+   `agent.For(context.Ai)`.
    A game never names another game. To use something an earlier game learned, read a night fact
    (`night.GetOrDefault(NightFacts.RoomEras, [])`): facts are declared in core (`Services/Games/NightFact.cs`), any game
    may publish one (`Set` or `Add`), and every reader has a default, because the publisher may not be played. A new

@@ -229,7 +229,7 @@ internal sealed class Agents
 
         // No fallback on purpose: the playground shows a failure instead of hiding it.
         FoundryBotAgent bot = new(guarded, store, new BotPrompts(), aiOptions, NullLogger<FoundryBotAgent>.Instance);
-        return new Agents(bot, $"Foundry, chat effort {ai.Calls.Chat.ReasoningEffort}, vote effort {ai.Calls.Vote.ReasoningEffort}", store, llm);
+        return new Agents(bot, $"Foundry, chat effort {ai.Calls.Get(TuringTownAiCalls.Chat).ReasoningEffort}, vote effort {ai.Calls.Get(TuringTownAiCalls.Vote).ReasoningEffort}", store, llm);
     }
 
     private readonly GuardTally _guard = new();

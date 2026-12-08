@@ -214,7 +214,7 @@ public class FoundryAgentTests
     {
         FakeLlmClient llm = new();
         BotContext ctx = AiKit.Ctx();
-        FoundryBotAgent agent = AiKit.Agent(llm, configure: o => o.Calls.Chat = new AiCallOptions { ReasoningEffort = "high", MaxOutputTokens = 77, TimeoutMs = 1234 });
+        FoundryBotAgent agent = AiKit.Agent(llm, configure: o => o.Calls[TuringTownAiCalls.Chat.Kind] = new AiCallOptions { ReasoningEffort = "high", MaxOutputTokens = 77, TimeoutMs = 1234 });
 
         await agent.NextChatMessageAsync(AiKit.Chat(ctx), default);
 
@@ -492,7 +492,7 @@ public class FoundryAgentTests
     public async Task The_generator_has_its_own_prompt_with_no_bot_framing_and_uses_the_questions_settings()
     {
         FakeLlmClient llm = new();
-        FoundryQuestionGenerator generator = Generator(llm, o => o.Calls.Questions = new AiCallOptions { ReasoningEffort = "medium", MaxOutputTokens = 2222, TimeoutMs = 4321 });
+        FoundryQuestionGenerator generator = Generator(llm, o => o.Calls[TuringTownAiCalls.Questions.Kind] = new AiCallOptions { ReasoningEffort = "medium", MaxOutputTokens = 2222, TimeoutMs = 4321 });
 
         await generator.GenerateAsync(new QuestionRequest(AiKit.Mature, new QuestionMix(2, 3, 4)), default);
 

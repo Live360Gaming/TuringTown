@@ -30,7 +30,7 @@ public sealed class FoundryTriviaGenerator(ILlmClient llm, BotPrompts prompts, I
             ["seed"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(4))
         });
 
-        AiCallOptions call = options.Value.Calls.Trivia;
+        AiCallOptions call = options.Value.Calls.Get(ShoutOutAiCalls.Trivia);
         LlmResult written = await llm.CompleteAsync(
             new LlmCall("Trivia", system, user, new LlmJsonSchema("trivia", Schema(request.Categories).ToJsonString()), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);
 
@@ -49,7 +49,7 @@ public sealed class FoundryTriviaGenerator(ILlmClient llm, BotPrompts prompts, I
         JsonObject answer = AgentJson.Object(("number", new JsonObject { ["type"] = "integer" }), ("pick", new JsonObject { ["type"] = "integer" }));
         JsonObject schema = AgentJson.Object(("answers", new JsonObject { ["type"] = "array", ["items"] = answer }));
 
-        AiCallOptions call = options.Value.Calls.TriviaCheck;
+        AiCallOptions call = options.Value.Calls.Get(ShoutOutAiCalls.TriviaCheck);
         LlmResult checkedResult = await llm.CompleteAsync(
             new LlmCall("TriviaCheck", "You answer trivia questions. Reply with JSON only.", user,
                 new LlmJsonSchema("trivia_check", schema.ToJsonString()), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);

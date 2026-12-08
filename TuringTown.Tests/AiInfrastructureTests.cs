@@ -3,7 +3,9 @@ using System.ClientModel.Primitives;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -247,16 +249,16 @@ public class AiInfrastructureTests
 
     // ---------------------------------------------------------------- choosing the agents for a game
 
-    private static AgentSet Set(bool ai) => new(new ScriptedBotAgent(), new BuiltInQuestionGenerator(), new ScriptedWittyBotAgent(), new BuiltInWittyPrompts(), ai);
+    private static NightAiSelector Selector(AiProvider provider, AiBudget budget) =>
+        new(Microsoft.Extensions.Options.Options.Create(new AiOptions { Provider = provider }), budget);
 
     [Fact]
     public void A_game_gets_the_real_ai_while_the_limits_allow_and_the_scripted_bots_otherwise()
     {
         (AiBudget budget, _) = Budget(l => l.MaxAiGames = 1);
-        AgentSet scripted = Set(false), real = Set(true);
-        AgentSelector selector = new(scripted, real, budget);
+        NightAiSelector selector = Selector(AiProvider.Foundry, budget);
 
-        AgentSet first = selector.Select();
+        NightAi first = selector.Select();
         Assert.True(first.UsesAi);
         Assert.NotNull(first.Lease);
 
@@ -271,7 +273,26 @@ public class AiInfrastructureTests
     public void Without_a_real_provider_every_game_is_scripted()
     {
         (AiBudget budget, _) = Budget();
-        Assert.False(new AgentSelector(Set(false), null, budget).Select().UsesAi);
+        Assert.False(Selector(AiProvider.Scripted, budget).Select().UsesAi);
+    }
+
+    [Fact]
+    public void An_agent_is_the_scripted_one_unless_the_night_uses_the_ai_and_the_real_one_is_made_once()
+    {
+        ScriptedBotAgent scripted = new();
+        int made = 0;
+        AiAgent<IBotAgent> agent = new(scripted, () =>
+        {
+            made++;
+            return new FallbackBotAgent(scripted, scripted, TimeSpan.FromSeconds(1));
+        });
+
+        Assert.Same(scripted, agent.For(NightAi.Scripted));
+        Assert.Equal(0, made);
+        IBotAgent real = agent.For(new NightAi(true));
+        Assert.Same(real, agent.For(new NightAi(true)));
+        Assert.Equal(1, made);
+        Assert.Same(scripted, new AiAgent<IBotAgent>(scripted).For(new NightAi(true)));
     }
 
     // ---------------------------------------------------------------- settings
@@ -311,8 +332,8 @@ public class AiInfrastructureTests
     public void Nonsense_numbers_are_refused_at_startup()
     {
         AiOptions o = new();
-        o.Calls.Chat.MaxOutputTokens = 0;
-        o.Calls.Vote.TimeoutMs = -1;
+        o.Calls["Chat"] = new AiCallOptions { MaxOutputTokens = 0 };
+        o.Calls["Vote"] = new AiCallOptions { TimeoutMs = -1 };
         o.Limits.MaxAiGames = 0;
 
         ValidateOptionsResult result = Validator().Validate(null, o);
@@ -336,14 +357,17 @@ public class AiInfrastructureTests
             ["Foundry:ApiKey"] = "k"
         }).Build();
 
-        AiOptions ai = config.GetSection("Ai").Get<AiOptions>()!;
+        // As the app does it (AiRegistration.AddAiOptions): every game's call defaults first, then the section over them.
+        AiOptions ai = new();
+        ai.Calls.AddDefaults(TuringTownAiCalls.All);
+        config.GetSection("Ai").Bind(ai);
         FoundryOptions foundry = config.GetSection("Foundry").Get<FoundryOptions>()!;
 
         Assert.Equal(AiProvider.Foundry, ai.Provider);
-        Assert.Equal(("low", 123), (ai.Calls.Chat.ReasoningEffort, ai.Calls.Chat.MaxOutputTokens));
+        Assert.Equal(("low", 123, 8000), (ai.Calls["Chat"].ReasoningEffort, ai.Calls["Chat"].MaxOutputTokens, ai.Calls["Chat"].TimeoutMs));
         Assert.Equal(3, ai.Limits.MaxAiGames);
         // The defaults of what was not set are kept.
-        Assert.Equal(8000, ai.Calls.Vote.TimeoutMs);
+        Assert.Equal(8000, ai.Calls["Vote"].TimeoutMs);
         Assert.Equal(("https://res.openai.azure.com", "some-deployment", "k"), (foundry.Endpoint, foundry.Deployment, foundry.ApiKey));
     }
 
@@ -354,8 +378,14 @@ public class AiInfrastructureTests
         Assert.True(File.Exists(path), $"{path} is not copied to the test output.");
         IConfiguration config = new ConfigurationBuilder().AddJsonFile(path).Build();
 
-        AiOptions fromFile = config.GetSection("Ai").Get<AiOptions>()!;
-        AiOptions defaults = new();
+        // Both start from every call kind the games register, as the app does (AiRegistration.AddAiOptions).
+        AiCall[] calls;
+        using (WebApplicationFactory<Program> app = new())
+            calls = app.Services.GetServices<AiCall>().ToArray();
+        AiOptions fromFile = new(), defaults = new();
+        fromFile.Calls.AddDefaults(calls);
+        defaults.Calls.AddDefaults(calls);
+        config.GetSection("Ai").Bind(fromFile);
 
         Assert.Equal(AiProvider.Scripted, fromFile.Provider);
         Assert.Equal(JsonSerializer.Serialize(defaults), JsonSerializer.Serialize(fromFile));

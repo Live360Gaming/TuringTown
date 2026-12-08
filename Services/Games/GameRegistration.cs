@@ -31,6 +31,7 @@ public sealed class GameRegistrationBuilder(IServiceCollection services, IConfig
     {
         services.Configure<TOptions>(configuration.GetSection(optionsSection));
         services.AddSingleton<IGameModule, TModule>();
+        TModule.AddServices(services);
         return this;
     }
 }

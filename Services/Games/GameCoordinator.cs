@@ -10,8 +10,8 @@ namespace TuringTown.Services.Games;
 /// Starts game nights and keeps track of the night running in each room.
 /// </summary>
 public sealed class GameCoordinator(
-    AgentSelector agents,
-    IGameNightPlanner planner,
+    NightAiSelector ai,
+    AiAgent<IGameNightPlanner> planner,
     GameCatalog catalog,
     IRoomBroadcaster broadcaster,
     TimeProvider time,
@@ -30,15 +30,15 @@ public sealed class GameCoordinator(
         if (error != RoomStartError.None) return error;
 
         // The real AI while the limits allow, the scripted bots otherwise. The choice is made once, for the whole night.
-        AgentSet set = agents.Select();
+        NightAi nightAi = ai.Select();
 
         NightContext context = new();
-        // Every enabled game a night can play (see GameCatalog), each making a fresh engine on the night's agents.
-        IReadOnlyList<NightGameEntry> games = catalog.EntriesFor(new GameContext(room, set, context));
-        GameNight gameNight = new(room, games, set.Planner ?? planner, broadcaster, time, night.Value.Clone(),
+        // Every enabled game a night can play (see GameCatalog), each making a fresh engine on the night's AI.
+        IReadOnlyList<NightGameEntry> games = catalog.EntriesFor(new GameContext(room, nightAi, context));
+        GameNight gameNight = new(room, games, planner.For(nightAi), broadcaster, time, night.Value.Clone(),
             loggerFactory.CreateLogger<GameNight>(), finished => Finished(room, finished), context, LineupFor(room, games));
 
-        if (set.Lease is not null) _leases[gameNight] = set.Lease;
+        if (nightAi.Lease is not null) _leases[gameNight] = nightAi.Lease;
         _nights[room.Code] = gameNight;
         gameNight.Start();
         return RoomStartError.None;

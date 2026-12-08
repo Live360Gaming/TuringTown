@@ -30,7 +30,7 @@ public sealed class FoundryQuestionGenerator(ILlmClient llm, BotPrompts prompts,
             ["seed"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(4))
         });
 
-        AiCallOptions call = options.Value.Calls.Questions;
+        AiCallOptions call = options.Value.Calls.Get(TuringTownAiCalls.Questions);
         LlmResult result = await llm.CompleteAsync(
             new LlmCall("Questions", system, user, Schema(), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);
 

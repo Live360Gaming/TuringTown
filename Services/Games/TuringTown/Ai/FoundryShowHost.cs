@@ -27,7 +27,7 @@ public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions
             ("topic", AgentJson.String()),
             ("lines", AgentJson.Object(lines)));
 
-        JsonElement root = AgentJson.Parse(await CallAsync("Show", system, user, "run_sheet", schema, options.Value.Calls.Show, ct));
+        JsonElement root = AgentJson.Parse(await CallAsync("Show", system, user, "run_sheet", schema, options.Value.Calls.Get(TuringTownAiCalls.Show), ct));
         return new RunSheet(
             root.GetProperty("questions").EnumerateArray().Select(q => Clean(q.GetString(), 120)).ToArray(),
             Clean(root.GetProperty("topic").GetString(), 120),
@@ -43,7 +43,7 @@ public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions
         string user = prompts.Render("show-topic-task", new Dictionary<string, string> { ["answers"] = PromptJson.Lines(request.Answers) });
         JsonObject schema = AgentJson.Object(("topic", AgentJson.String()));
 
-        JsonElement root = AgentJson.Parse(await CallAsync("ShowTopic", system, user, "hot_topic", schema, options.Value.Calls.ShowTopic, ct));
+        JsonElement root = AgentJson.Parse(await CallAsync("ShowTopic", system, user, "hot_topic", schema, options.Value.Calls.Get(TuringTownAiCalls.ShowTopic), ct));
         string topic = Clean(root.GetProperty("topic").GetString(), 120);
         return topic.Length == 0 || BotOutputGuard.IsBad(topic, "", system) ? null : topic;
     }

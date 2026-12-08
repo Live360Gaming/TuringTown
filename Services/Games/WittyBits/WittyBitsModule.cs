@@ -1,11 +1,14 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
+using TuringTown.Services.Ai;
 
 namespace TuringTown.Services.Games;
 
 /// <summary>Witty Bits in a game night (see <see cref="WittyBitsEngine"/>).</summary>
 public sealed class WittyBitsModule(
+    AiAgent<IWittyBotAgent> bots,
+    AiAgent<IWittyPromptGenerator> prompts,
     IContentFilter contentFilter,
     IRoomBroadcaster broadcaster,
     TimeProvider time,
@@ -23,6 +26,21 @@ public sealed class WittyBitsModule(
     public SeatRules Seats => SeatRules;
 
     public IGameEngine Create(GameContext context) =>
-        new WittyBitsEngine(context.Room, context.Agents.WittyAgent, context.Agents.WittyPrompts, contentFilter, broadcaster, time,
+        new WittyBitsEngine(context.Room, bots.For(context.Ai), prompts.For(context.Ai), contentFilter, broadcaster, time,
             options.Value.Clone(), loggerFactory.CreateLogger<WittyBitsEngine>(), context.Night);
+
+    /// <summary>Witty Bits' bots and prompt writer, each with its offline stand-in.</summary>
+    public static void AddServices(IServiceCollection services)
+    {
+        services.AddAiCalls(WittyBitsAiCalls.All);
+        services.AddSingleton<ScriptedWittyBotAgent>();
+        services.AddSingleton<BuiltInWittyPrompts>();
+
+        services.AddAiAgent<IWittyBotAgent>(sp => sp.GetRequiredService<ScriptedWittyBotAgent>(), (ai, scripted) => new FallbackWittyBotAgent(
+            new FoundryWittyBotAgent(ai.Llm, ai.Prompts, ai.Options),
+            scripted, ai.Wait(WittyBitsAiCalls.WittyAnswer), ai.Wait(WittyBitsAiCalls.WittyVote), ai.Logs.CreateLogger<FallbackWittyBotAgent>()));
+        services.AddAiAgent<IWittyPromptGenerator>(sp => sp.GetRequiredService<BuiltInWittyPrompts>(), (ai, _) => new FallbackWittyPromptGenerator(
+            new FoundryWittyPromptGenerator(ai.Llm, ai.Prompts, ai.Options),
+            ai.Wait(WittyBitsAiCalls.WittyPrompts), ai.Logs.CreateLogger<FallbackWittyPromptGenerator>()));
+    }
 }

@@ -53,7 +53,7 @@ public sealed class FoundryGameNightPlanner(ILlmClient llm, BotPrompts prompts, 
         string[] ids = request.Games.Select(g => g.GameId).ToArray();
         JsonObject schema = AgentJson.Object(("order", new JsonObject { ["type"] = "array", ["items"] = AgentJson.Enum(ids) }), ("line", AgentJson.String()));
 
-        AiCallOptions call = options.Value.Calls.Plan;
+        AiCallOptions call = options.Value.Calls.Get(AiCalls.Plan);
         LlmResult result = await llm.CompleteAsync(
             new LlmCall("Plan", system, user, new LlmJsonSchema("night_plan", schema.ToJsonString()), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);
 

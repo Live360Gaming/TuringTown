@@ -2,12 +2,16 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
+using TuringTown.Services.Ai;
 using TuringTown.Services.Storage;
 
 namespace TuringTown.Services.Games;
 
 /// <summary>Turing Town in a game night (see <see cref="TuringTownEngine"/>).</summary>
 public sealed class TuringTownModule(
+    AiAgent<IBotAgent> bots,
+    AiAgent<IQuestionGenerator> questions,
+    AiAgent<IShowHost> showHost,
     IBotMemoryStore memory,
     IGameArchive archive,
     IContentFilter contentFilter,
@@ -31,11 +35,34 @@ public sealed class TuringTownModule(
     {
         TuringTownOptions tuned = options.Value.Clone();
         // Unless the settings say otherwise, bots pace their chat to the humans only when the night runs on the real AI.
-        tuned.BotPaceToHumans ??= context.Agents.UsesAi;
+        tuned.BotPaceToHumans ??= context.Ai.UsesAi;
         // The win bonus used to be a night setting; a deployment that still sets it there keeps its value.
         tuned.WinPoints ??= configuration.GetValue<int?>("GameNight:TuringTownWinPoints");
 
-        return new TuringTownEngine(context.Room, context.Agents.Agent, context.Agents.Questions, memory, archive, contentFilter,
-            broadcaster, time, tuned, loggerFactory.CreateLogger<TuringTownEngine>(), night: context.Night, host: context.Agents.Host);
+        return new TuringTownEngine(context.Room, bots.For(context.Ai), questions.For(context.Ai), memory, archive, contentFilter,
+            broadcaster, time, tuned, loggerFactory.CreateLogger<TuringTownEngine>(), night: context.Night, host: showHost.For(context.Ai));
+    }
+
+    /// <summary>Turing Town's bots, onboarding questions and show host, each with its offline stand-in.</summary>
+    public static void AddServices(IServiceCollection services)
+    {
+        services.AddAiCalls(TuringTownAiCalls.All);
+        services.AddSingleton<ScriptedBotAgent>();
+        services.AddSingleton<IBotAgent>(sp => sp.GetRequiredService<ScriptedBotAgent>());
+        services.AddSingleton<BuiltInQuestionGenerator>();
+        services.AddSingleton<IQuestionGenerator>(sp => sp.GetRequiredService<BuiltInQuestionGenerator>());
+
+        services.AddAiAgent<IBotAgent>(sp => sp.GetRequiredService<ScriptedBotAgent>(), (ai, scripted) => new FallbackBotAgent(
+            new FoundryBotAgent(ai.Llm, ai.Get<IBotMemoryStore>(), ai.Prompts, ai.Options, ai.Logs.CreateLogger<FoundryBotAgent>()),
+            scripted,
+            new AgentTimeouts(ai.Wait(TuringTownAiCalls.Chat), ai.Wait(TuringTownAiCalls.Vote), ai.Wait(TuringTownAiCalls.Onboarding),
+                ai.Wait(TuringTownAiCalls.RoundNotes))));
+        services.AddAiAgent<IQuestionGenerator>(sp => sp.GetRequiredService<BuiltInQuestionGenerator>(), (ai, scripted) => new FallbackQuestionGenerator(
+            new FoundryQuestionGenerator(ai.Llm, ai.Prompts, ai.Options),
+            scripted, ai.Wait(TuringTownAiCalls.Questions), ai.Logs.CreateLogger<FallbackQuestionGenerator>()));
+        // The scripted host holds no state, so one serves every game.
+        services.AddAiAgent<IShowHost>(_ => new ScriptedShowHost(), (ai, _) => new FallbackShowHost(
+            new FoundryShowHost(ai.Llm, ai.Prompts, ai.Options),
+            ai.Wait(TuringTownAiCalls.Show), ai.Wait(TuringTownAiCalls.ShowTopic), ai.Logs.CreateLogger<FallbackShowHost>()));
     }
 }
