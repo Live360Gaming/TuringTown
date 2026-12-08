@@ -3,6 +3,7 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
 import {answer, buzz} from '../../api.js';
+import {buzz as vibrate} from '../../../../core/haptics.js';
 
 const BUZZ_READY = 0xff2d6f;
 const BUZZ_WAIT = 0x55597d;
@@ -48,7 +49,7 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
     buzz() {
         if (this.out || this.sent) return;
         this.sent = true;
-        navigator.vibrate?.(60);
+        vibrate(60);
         const visit = this.visit;
         buzz(this.session)
             .then(() => { if (this.isCurrent(visit)) this.statusText.setText('You buzzed first!'); })
@@ -101,7 +102,7 @@ export class ShoutOutPlayerBuzzed extends PlayerStage {
         this.questionText = this.addText(data.text ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText(this.mine ? 'Your answer?' : `${data.buzzerAlias ?? 'Someone'} buzzed in!`, {align: 'center'});
         this.cards = this.mine ? (data.options ?? []).map(option => this.createCard(option)) : [];
-        if (this.mine) navigator.vibrate?.([40, 40, 40]);
+        if (this.mine) vibrate([40, 40, 40]);
     }
 
     createCard(option) {
