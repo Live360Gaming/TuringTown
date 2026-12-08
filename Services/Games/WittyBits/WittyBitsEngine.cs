@@ -94,7 +94,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
 
     // ---------------------------------------------------------------- the game
 
-    public async Task<GameOutcome> PlayAsync()
+    public async Task<GameResult> PlayAsync()
     {
         try
         {
@@ -131,7 +131,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
             await RunResultsAsync();
 
             lock (_gate)
-                return new GameOutcome(true, null, new Dictionary<Guid, int>(_points), []);
+                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []);
         }
         catch (OperationCanceledException)
         {
@@ -147,7 +147,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
             _logger.LogError(ex, "Witty Bits in room {Room} failed", _room.Code);
         }
 
-        return GameOutcome.Failed;
+        return GameResult.Failed;
     }
 
     private async Task RunTutorialAsync()

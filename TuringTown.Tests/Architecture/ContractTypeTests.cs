@@ -98,7 +98,7 @@ public sealed class ContractTypeTests
     public void A_game_result_awards_seats_or_sides()
     {
         Guid seat = Guid.NewGuid();
-        GameResult result = new(true, [], [new Award(new AwardRecipient.Seat(seat), 300, "closest"), new Award(new AwardRecipient.Team(Side.Ai), 1000, "won")], []);
+        GameResult result = new(true, [new Award(new AwardRecipient.Seat(seat), 300, "closest"), new Award(new AwardRecipient.Team(Side.Ai), 1000, "won")], []);
 
         Assert.Equal([new AwardRecipient.Seat(seat), new AwardRecipient.Team(Side.Ai)], result.Awards.Select(a => a.Recipient));
         Assert.False(GameResult.Failed.Completed);

@@ -13,7 +13,7 @@ namespace TuringTown.Tests;
 public class GameNightTests
 {
     /// <summary>A game that goes straight to its Results stage and ends with whatever outcome the test gives it.</summary>
-    private sealed class FakeEngine(Room room, IRoomBroadcaster broadcaster, string key, Func<Room, GameOutcome> outcome) : IGameEngine, IAwaitsContinue
+    private sealed class FakeEngine(Room room, IRoomBroadcaster broadcaster, string key, Func<Room, GameResult> outcome) : IGameEngine, IAwaitsContinue
     {
         private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly CancellationTokenSource _cts = new();
@@ -22,7 +22,7 @@ public class GameNightTests
 
         public string GameKey => key;
 
-        public async Task<GameOutcome> PlayAsync()
+        public async Task<GameResult> PlayAsync()
         {
             EveryoneAliveAtStart = room.GetSeats().All(s => s.Alive);
             GameState state = room.SetState(new GameState(key, CommonStages.Results, 0, 0, null, null));
@@ -33,7 +33,7 @@ public class GameNightTests
             }
             catch (OperationCanceledException)
             {
-                return GameOutcome.Failed;
+                return GameResult.Failed;
             }
             return outcome(room);
         }
@@ -66,7 +66,7 @@ public class GameNightTests
         public Dictionary<string, FakeEngine> Engines { get; } = [];
 
         /// <param name="lineup">The games the host picked, by id (null: the planner picks the order).</param>
-        public NightHarness(int humans, IGameNightPlanner planner, Func<Room, GameOutcome> a, Func<Room, GameOutcome> b,
+        public NightHarness(int humans, IGameNightPlanner planner, Func<Room, GameResult> a, Func<Room, GameResult> b,
             string[]? lineup = null, bool finalReveal = true)
         {
             Room = new Room(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
@@ -78,14 +78,14 @@ public class GameNightTests
             }
             Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
-            NightGameEntry Entry(string id, Func<Room, GameOutcome> outcome) => new(new PlannableGame(id, id.ToUpperInvariant(), "a game"), () =>
+            NightGameEntry Entry(string id, Func<Room, GameResult> outcome) => new(new PlannableGame(id, id.ToUpperInvariant(), "a game"), () =>
             {
                 FakeEngine engine = new(Room, this, id, outcome);
                 lock (Engines) Engines[id] = engine;
                 return engine;
             });
 
-            GameNightOptions options = new() { PlanningMaxSeconds = 5, PlanRevealSeconds = 1, ScoreboardSeconds = 30, FinaleSeconds = 30, TuringTownWinPoints = 1000 };
+            GameNightOptions options = new() { PlanningMaxSeconds = 5, PlanRevealSeconds = 1, ScoreboardSeconds = 30, FinaleSeconds = 30 };
             NightGameEntry[] all = [Entry("a", a), Entry("b", b)];
             NightLineup? picked = lineup is null ? null : new NightLineup(lineup.Select(id => all.Single(e => e.Info.GameId == id)).ToArray(), finalReveal);
             Night = new GameNight(Room, all, planner, this, Time, options, NullLogger.Instance, lineup: picked);
@@ -142,7 +142,7 @@ public class GameNightTests
         public Task GameError(Room room, string message) => Task.CompletedTask;
     }
 
-    private static GameOutcome NoPoints(Room _) => new(true, null, new Dictionary<Guid, int>(), []);
+    private static GameResult NoPoints(Room _) => new(true, [], []);
 
     private static IGameNightPlanner Plan(params string[] order) => new FixedPlanner(() => new GameNightPlan(order, "We have a plan."));
 
@@ -281,19 +281,20 @@ public class GameNightTests
     }
 
     [Fact]
-    public async Task Points_games_count_the_average_per_seat_and_a_team_win_adds_the_flat_bonus()
+    public async Task Seat_awards_count_the_average_per_seat_and_a_side_award_counts_for_that_side()
     {
         // 2 humans and 2 bots. Game "a" is a team game the bots win; game "b" gives points per seat.
         NightHarness h = new(2, Plan("a", "b"),
-            room => new GameOutcome(true, "Bots", new Dictionary<Guid, int>(), room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray()),
+            room => new GameResult(true, [Award.ForTeam(Side.Ai, 1000, "won")], room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray()),
             room =>
             {
                 PlayerSeat[] humans = room.GetSeats().Where(s => !s.IsBot).ToArray();
                 PlayerSeat[] bots = room.GetSeats().Where(s => s.IsBot).ToArray();
-                return new GameOutcome(true, null, new Dictionary<Guid, int>
-                {
-                    [humans[0].Id] = 300, [humans[1].Id] = 100, [bots[0].Id] = 500, [bots[1].Id] = 0
-                }, []);
+                return new GameResult(true,
+                [
+                    Award.ForSeat(humans[0].Id, 300, "points"), Award.ForSeat(humans[1].Id, 100, "points"),
+                    Award.ForSeat(bots[0].Id, 500, "points"), Award.ForSeat(bots[1].Id, 0, "points")
+                ], []);
             });
 
         await h.PlayThroughAsync("a", "b");
@@ -311,7 +312,7 @@ public class GameNightTests
     {
         // A points game first: nobody has been unmasked, so a team total could point at the bot.
         NightHarness hidden = new(3, Plan("a", "b"),
-            room => new GameOutcome(true, null, room.GetSeats().ToDictionary(s => s.Id, s => s.IsBot ? 700 : 100), []), NoPoints);
+            room => new GameResult(true, room.GetSeats().Select(s => Award.ForSeat(s.Id, s.IsBot ? 700 : 100, "points")).ToArray(), []), NoPoints);
         await hidden.AtAsync("a", CommonStages.Results);
         hidden.Continue();
         await hidden.AtAsync(GameIds.Night, NightStages.Scoreboard);
@@ -321,7 +322,7 @@ public class GameNightTests
 
         // A game that unmasked every bot first: the totals can be shown.
         NightHarness shown = new(3, Plan("a", "b"),
-            room => new GameOutcome(true, "Humans", new Dictionary<Guid, int>(), room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray()), NoPoints);
+            room => new GameResult(true, [Award.ForTeam(Side.Humans, 1000, "won")], room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray()), NoPoints);
         await shown.AtAsync("a", CommonStages.Results);
         shown.Continue();
         await shown.AtAsync(GameIds.Night, NightStages.Scoreboard);
@@ -335,10 +336,10 @@ public class GameNightTests
         NightHarness h = new(3, Plan("a", "b"), room =>
         {
             imposter = room.GetSeats().First(s => !s.IsBot).Id;
-            return new GameOutcome(true, "Bots", new Dictionary<Guid, int>(), room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray())
+            return new GameResult(true, [Award.ForTeam(Side.Ai, 1000, "won"), Award.ForSeat(imposter, 1300, "the Imposter") with { Personal = true }],
+                room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray())
             {
-                BonusSeatPoints = new Dictionary<Guid, int> { [imposter] = 1300 },
-                Imposter = imposter
+                SeatTags = new Dictionary<Guid, string> { [imposter] = SeatTag.Imposter }
             };
         }, NoPoints);
         await h.PlayThroughAsync("a", "b");
@@ -352,7 +353,7 @@ public class GameNightTests
     [Fact]
     public async Task A_game_that_fails_ends_the_night()
     {
-        NightHarness h = new(3, Plan("a", "b"), _ => GameOutcome.Failed, NoPoints);
+        NightHarness h = new(3, Plan("a", "b"), _ => GameResult.Failed, NoPoints);
 
         await h.AtAsync("a", CommonStages.Results);
         h.Continue();

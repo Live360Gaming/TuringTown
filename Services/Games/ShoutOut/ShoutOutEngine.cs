@@ -103,7 +103,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
 
     // ---------------------------------------------------------------- the game
 
-    public async Task<GameOutcome> PlayAsync()
+    public async Task<GameResult> PlayAsync()
     {
         try
         {
@@ -127,7 +127,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
             await RunResultsAsync();
 
             lock (_gate)
-                return new GameOutcome(true, null, new Dictionary<Guid, int>(_points), []);
+                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []);
         }
         catch (OperationCanceledException)
         {
@@ -138,7 +138,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
             _logger.LogError(ex, "Shout Out in room {Room} failed", _room.Code);
         }
 
-        return GameOutcome.Failed;
+        return GameResult.Failed;
     }
 
     private async Task RunTutorialAsync()

@@ -51,7 +51,7 @@ then calls `TransitionDone(beat)`. It also ends after `TransitionMaxSeconds`, an
   that player is told: `IRoomBroadcaster.Secret` sends a `Secret` (`{kind: "imposter", title, text, gameId}`) to their
   connection alone, and their join result carries it again (`secret`) while the game runs. Nothing broadcast names the
   Imposter before the Results, where `roles` mark them (`imposter: true`), as does the Finale. Their points go to the
-  standings (`GameOutcome.BonusSeatPoints`), never to a team's total. The bots are told one may exist, never who.
+  standings (a personal seat award), never to a team's total. The bots are told one may exist, never who.
 - **The show host** (`IShowHost`) writes a run sheet during the Tutorial (five questions, a hot topic, a line per beat)
   and, from the five answers, the hot topic. It is never told a role or a form answer, and the server keeps the timings,
   draw, votes and winner. Anything it writes that fails the checks is replaced by built-in content.
@@ -276,6 +276,7 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 | `HotSeatSwapPercent` | 75 | how often the hot seat shows another player's answer |
 | `TransitionMaxSeconds` | 15 | the longest a transition waits for the TV; 0 turns them off |
 | `BotRapidMinDelayMs` / `MaxDelayMs`, `BotTopicMinDelayMs` / `MaxDelayMs` | 25000 / 80000, 6000 / 20000 | when a bot's answers come in |
+| `WinPoints` | (unset: 1000) | the winning side's bonus. Unset, the older `GameNight:TuringTownWinPoints` is read, then 1000 |
 | `RoundPoints` | 100 | what the first round is worth, doubling each round. The side that gains from a vote's top suspect earns it (humans for a bot); added to the win bonus |
 | `TextQuestions` / `SingleChoiceQuestions` / `MultiChoiceQuestions` | 1 / 1 / 1 | onboarding questions of each kind |
 | `EraQuestions` | 1 | era questions on top (the form length is the sum of all four) |

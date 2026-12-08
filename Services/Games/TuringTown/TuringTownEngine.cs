@@ -183,7 +183,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     // ---------------------------------------------------------------- the game loop
 
-    public async Task<GameOutcome> PlayAsync()
+    public async Task<GameResult> PlayAsync()
     {
         string? won = null;
         try
@@ -257,13 +257,19 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             await ClearMemoryAsync();
         }
 
-        if (won is null) return GameOutcome.Failed;
+        if (won is null) return GameResult.Failed;
         lock (_gate)
-            return new GameOutcome(true, won, new Dictionary<Guid, int>(), GetUnmasked(), new TeamTotals(_humanPoints, _aiPoints))
-            {
-                BonusSeatPoints = new Dictionary<Guid, int>(_seatBonus),
-                Imposter = _imposterId
-            };
+        {
+            // The winning side's bonus, what each side earned in the votes, and the Imposter's personal points.
+            List<Award> awards = [Award.ForTeam(won == "Humans" ? Side.Humans : Side.Ai, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town")];
+            if (_humanPoints != 0) awards.Add(Award.ForTeam(Side.Humans, _humanPoints, "the votes"));
+            if (_aiPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _aiPoints, "the votes"));
+            awards.AddRange(_seatBonus.Select(b => Award.ForSeat(b.Key, b.Value, "the Imposter") with { Personal = true }));
+
+            Dictionary<Guid, string> tags = [];
+            if (_imposterId is { } imposter) tags[imposter] = SeatTag.Imposter;
+            return new GameResult(true, awards, GetUnmasked()) { SeatTags = tags };
+        }
     }
 
     // A bot's memory only lives for one game.

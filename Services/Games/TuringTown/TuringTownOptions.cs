@@ -10,6 +10,15 @@ public sealed class TuringTownOptions
 {
     public const string SectionName = "TuringTown";
 
+    /// <summary>The points the winning side adds to its team total when <see cref="WinPoints"/> is not set.</summary>
+    public const int DefaultWinPoints = 1000;
+
+    /// <summary>
+    /// The points the winning side adds to its team total. When it is not set, the older key
+    /// <c>GameNight:TuringTownWinPoints</c> is read, then <see cref="DefaultWinPoints"/>.
+    /// </summary>
+    public int? WinPoints { get; set; }
+
     /// <summary>Safety limit for the tutorial. The host normally ends it earlier.</summary>
     public int TutorialMaxSeconds { get; set; } = 180;
 

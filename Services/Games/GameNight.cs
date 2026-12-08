@@ -40,7 +40,7 @@ public sealed class GameNight : IDisposable
     private IGameEngine? _current;
     private readonly HashSet<Guid> _unmasked = [];
     private readonly Dictionary<Guid, int> _seatPoints = [];
-    private readonly HashSet<Guid> _imposters = [];
+    private readonly Dictionary<Guid, HashSet<string>> _tags = [];
     private int _humans;
     private int _ai;
     private TaskCompletionSource _continue = GameClock.NewSignal();
@@ -226,7 +226,7 @@ public sealed class GameNight : IDisposable
         lock (_gate)
             _current = engine;
 
-        GameOutcome outcome;
+        GameResult outcome;
         try
         {
             outcome = await engine.PlayAsync();
@@ -251,22 +251,24 @@ public sealed class GameNight : IDisposable
         return true;
     }
 
-    private void AddScore(GameOutcome outcome)
+    private void AddScore(GameResult outcome)
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
-        TeamTotals points = Score(outcome, seats, _opt);
+        TeamTotals points = Score(outcome, seats);
         lock (_gate)
         {
             _humans += points.Humans;
             _ai += points.Ai;
-            foreach ((Guid id, int p) in outcome.SeatPoints)
+            // Every seat award counts in the standings, personal ones too (they only stay out of the team totals).
+            foreach ((Guid id, int p) in outcome.SeatPoints())
                 _seatPoints[id] = _seatPoints.GetValueOrDefault(id) + p;
             foreach (Guid id in outcome.Unmasked)
                 _unmasked.Add(id);
-            // Personal points (Turing Town's Imposter) count in the standings, never in a team's total.
-            foreach ((Guid id, int p) in outcome.BonusSeatPoints)
-                _seatPoints[id] = _seatPoints.GetValueOrDefault(id) + p;
-            if (outcome.Imposter is { } imposter) _imposters.Add(imposter);
+            foreach ((Guid id, string tag) in outcome.SeatTags)
+            {
+                if (!_tags.TryGetValue(id, out HashSet<string>? tags)) _tags[id] = tags = [];
+                tags.Add(tag);
+            }
         }
 
         // The bots see the score the room sees: standings always, team totals only once they are public.
@@ -274,33 +276,27 @@ public sealed class GameNight : IDisposable
     }
 
     /// <summary>
-    /// What one game adds to each team. A team game gives its winner the flat bonus. A points game gives each team the
-    /// <b>average</b> points of its seats, so a big human table does not beat one bot just by having more players.
+    /// What one game adds to each team. A side award goes to that side. Seat awards give each team the <b>average</b>
+    /// points of its seats, so a big human table does not beat one bot just by having more players. Personal seat awards
+    /// count in the standings only.
     /// </summary>
-    internal static TeamTotals Score(GameOutcome outcome, IReadOnlyList<PlayerSeat> seats, GameNightOptions options)
+    internal static TeamTotals Score(GameResult outcome, IReadOnlyList<PlayerSeat> seats)
     {
-        int humans = 0, ai = 0;
+        IReadOnlyDictionary<Guid, int> seatPoints = outcome.SeatPoints(personal: false);
+        int humans = Average(seats.Where(s => !s.IsBot)), ai = Average(seats.Where(s => s.IsBot));
 
-        if (outcome.Winner == "Humans") humans += options.TuringTownWinPoints;
-        else if (outcome.Winner == "Bots") ai += options.TuringTownWinPoints;
-
-        if (outcome.SeatPoints.Count > 0)
+        foreach (Award award in outcome.Awards)
         {
-            humans += Average(seats.Where(s => !s.IsBot));
-            ai += Average(seats.Where(s => s.IsBot));
-        }
-
-        if (outcome.TeamPoints is { } direct)
-        {
-            humans += direct.Humans;
-            ai += direct.Ai;
+            if (award.Recipient is not AwardRecipient.Team team) continue;
+            if (team.Side == Side.Humans) humans += award.Points;
+            else ai += award.Points;
         }
 
         return new TeamTotals(humans, ai);
 
         int Average(IEnumerable<PlayerSeat> team)
         {
-            int[] points = team.Select(s => outcome.SeatPoints.GetValueOrDefault(s.Id)).ToArray();
+            int[] points = team.Select(s => seatPoints.GetValueOrDefault(s.Id)).ToArray();
             return points.Length == 0 ? 0 : (int)Math.Round(points.Average(), MidpointRounding.AwayFromZero);
         }
     }
@@ -335,7 +331,7 @@ public sealed class GameNight : IDisposable
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         RoleReveal[] roles;
         lock (_gate)
-            roles = seats.Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot, _imposters.Contains(s.Id))).ToArray();
+            roles = seats.Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot, _tags.GetValueOrDefault(s.Id)?.Contains(SeatTag.Imposter) == true)).ToArray();
         TeamTotals totals;
         lock (_gate)
             totals = new TeamTotals(_humans, _ai);

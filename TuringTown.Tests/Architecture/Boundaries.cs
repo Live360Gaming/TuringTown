@@ -46,7 +46,7 @@ internal sealed partial class Boundaries
     public static readonly Dictionary<Type, string[]> CoreMembers = new()
     {
         [typeof(IGameEngine)] = ["GameKey", "GameId", "PlayAsync", "Cancel", "HandleAsync"],
-        [typeof(GameOutcome)] = ["Completed", "SeatPoints", "Unmasked", "TeamPoints", "Failed"],
+        [typeof(GameResult)] = ["Completed", "Awards", "Unmasked", "SeatTags", "SeatPoints", "Failed"],
         [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot"],
         [typeof(AiCalls)] = ["Plan", "All"]
     };

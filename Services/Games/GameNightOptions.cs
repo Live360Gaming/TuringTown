@@ -1,7 +1,7 @@
 namespace TuringTown.Services.Games;
 
 /// <summary>
-/// Timings and scoring for a game night, bound from the optional "GameNight" section of appsettings.json.
+/// Timings for a game night, bound from the optional "GameNight" section of appsettings.json.
 /// </summary>
 public sealed class GameNightOptions
 {
@@ -18,9 +18,6 @@ public sealed class GameNightOptions
 
     /// <summary>The Finale (the host or leader can return to the lobby sooner).</summary>
     public int FinaleSeconds { get; set; } = 45;
-
-    /// <summary>Points the winning side of a Turing Town game adds to its team total.</summary>
-    public int TuringTownWinPoints { get; set; } = 1000;
 
     public GameNightOptions Clone() => (GameNightOptions)MemberwiseClone();
 }

@@ -33,7 +33,7 @@ internal sealed class WittyHarness : IRoomBroadcaster
     public FakeTimeProvider Time { get; } = new();
     public TestWittyAgent Agent { get; } = new();
     public WittyBitsEngine Engine { get; }
-    public Task<GameOutcome> Outcome { get; }
+    public Task<GameResult> Outcome { get; }
     public List<Player> Humans { get; } = [];
     public List<GameState> States { get; } = [];
     public List<(string Stage, string Json)> Messages { get; } = [];
@@ -383,11 +383,11 @@ public class WittyBitsFlowTests
 
         Assert.NotNull(h.Engine.TutorialDone());
         Assert.Null(h.Engine.EndResults());
-        GameOutcome outcome = await h.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
+        GameResult outcome = await h.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(outcome.Completed);
-        Assert.Null(outcome.Winner);
+        Assert.All(outcome.Awards, a => Assert.IsType<AwardRecipient.Seat>(a.Recipient)); // a points game: seats only
         Assert.Empty(outcome.Unmasked);
-        Assert.All(results.Standings, s => Assert.Equal(s.Points, outcome.SeatPoints.GetValueOrDefault(s.PlayerId)));
+        Assert.All(results.Standings, s => Assert.Equal(s.Points, outcome.SeatPoints().GetValueOrDefault(s.PlayerId)));
 
         // Nothing Witty Bits sent says who is a bot.
         Assert.All(h.Messages, m => Assert.DoesNotContain("isBot", m.Json, StringComparison.OrdinalIgnoreCase));
@@ -442,7 +442,7 @@ public class WittyBitsFlowTests
         WittyHarness h = new(3, contentFilter: new RejectContent());
         await h.ToAsync(WittyBitsStages.Tutorial);
         Assert.Null(h.Engine.TutorialDone());
-        GameOutcome outcome = await h.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
+        GameResult outcome = await h.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(outcome.Completed);
         Assert.Single(h.Errors);
     }

@@ -62,11 +62,18 @@ character) play every game of the night, and everyone is back in play at the sta
 
 ## Score
 
-- **A team game** (Turing Town) gives its winning side a flat bonus, `GameNight:TuringTownWinPoints` (1000).
+A game returns a `GameResult` whose `Awards` go to a seat or to a side; the night adds them up (`GameNight.Score`) and
+knows no game's rules.
+
+- **A side award** counts for that side. Turing Town gives its winning side a flat bonus (`TuringTown:WinPoints`, 1000;
+  the older `GameNight:TuringTownWinPoints` is still read when it is not set).
 - Turing Town also pays **per round**, doubling each round (`TuringTown:RoundPoints`: 100 for the first vote in round 1,
-  400 for the final vote in round 3; the hot seat round has no vote): the humans earn the round's value when its top suspect is a bot, the AI team when it is a human (`GameOutcome.TeamPoints`).
-- **A points game** (Witty Bits) gives each team the **average** points of its seats, so a table of four humans does not
-  beat one bot just by having more players.
+  400 for the final vote in round 3; the hot seat round has no vote): the humans earn the round's value when its top
+  suspect is a bot, the AI team when it is a human (side awards too).
+- **Seat awards** (Witty Bits, Shout Out) count in the standings, and give each team the **average** points of its seats,
+  so a table of four humans does not beat one bot just by having more players. A **personal** seat award (the Imposter's)
+  counts in the standings only, never for a team.
+- `SeatTags` label seats for the Finale once a game is over (`imposter` marks the role reveal).
 - The Finale names the side with the higher total.
 
 ## The secret across games
@@ -113,13 +120,12 @@ The optional `GameNight` section (`GameNightOptions`):
 | `PlanningMaxSeconds` | 15 | the longest the AI may take to plan; then the order is random |
 | `PlanRevealSeconds` | 6 | how long the TV shows the order |
 | `ScoreboardSeconds` / `FinaleSeconds` | 20 / 45 | |
-| `TuringTownWinPoints` | 1000 | the bonus for winning Turing Town |
 
 ## Adding a game
 
 1. Write an `IGameEngine` (see `WittyBitsEngine` for a small one; `GameStages` and `GameClock` do the stage and pause
-   plumbing). Its `PlayAsync` ends when the game is over and returns a `GameOutcome`: a `Winner` for a team game, or
-   `SeatPoints` for a points game. It never resets the room. Everything else is opt-in: implement only the capabilities
+   plumbing). Its `PlayAsync` ends when the game is over and returns a `GameResult`: awards to seats or to a side (see
+   "Score" above). It never resets the room. Everything else is opt-in: implement only the capabilities
    in `Services/Games/EngineCapabilities.cs` the game has (`IHasPause`, `IHasTutorial`, `IAwaitsContinue` for a Results
    screen the host continues from, `IHasChat`, `IRevealsSeats`, `IHasSecrets`, `IKnowsYourTurn`, `IWatchesPresence`).
    The hub answers "That is not part of this game." for a capability a game lacks, and the night skips it.

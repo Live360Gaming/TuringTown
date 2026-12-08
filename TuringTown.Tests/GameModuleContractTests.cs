@@ -71,13 +71,18 @@ public class GameModuleContractTests
         public IGameModule Module { get; }
         public IGameEngine Engine { get; }
         public List<Player> Humans { get; } = [];
-        public Task<GameOutcome> Outcome { get; }
+        public Task<GameResult> Outcome { get; }
 
-        public ContractRun(string gameId, int humans = 3)
+        public ContractRun(string gameId, int humans = 3, IReadOnlyDictionary<string, string>? settings = null)
         {
-            _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureServices(s => s
-                .AddSingleton<TimeProvider>(Time)
-                .AddSingleton<IRoomBroadcaster>(Broadcasts)));
+            _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+            {
+                foreach ((string key, string value) in settings ?? new Dictionary<string, string>())
+                    b.UseSetting(key, value);
+                b.ConfigureServices(s => s
+                    .AddSingleton<TimeProvider>(Time)
+                    .AddSingleton<IRoomBroadcaster>(Broadcasts));
+            });
 
             GameCatalog catalog = _factory.Services.GetRequiredService<GameCatalog>();
             Module = catalog.Modules.Single(m => m.GameId == gameId);
@@ -181,7 +186,7 @@ public class GameModuleContractTests
             if (run.Engine is IAwaitsContinue { AwaitingContinue: not null } awaiting) awaiting.Continue();
         });
 
-        GameOutcome outcome = await run.Outcome;
+        GameResult outcome = await run.Outcome;
         Assert.True(outcome.Completed, $"{gameId} did not complete");
         Assert.True(hasDropped);
 
@@ -194,8 +199,8 @@ public class GameModuleContractTests
         // Points only for seated players; only bots unmasked.
         HashSet<Guid> seats = run.Seats.Select(s => s.Id).ToHashSet();
         HashSet<Guid> bots = run.Seats.Where(s => s.IsBot).Select(s => s.Id).ToHashSet();
-        Assert.All(outcome.SeatPoints.Keys, id => Assert.Contains(id, seats));
-        Assert.All(outcome.BonusSeatPoints.Keys, id => Assert.Contains(id, seats));
+        Assert.All(outcome.SeatPoints().Keys, id => Assert.Contains(id, seats));
+        Assert.All(outcome.SeatTags.Keys, id => Assert.Contains(id, seats));
         Assert.All(outcome.Unmasked, id => Assert.Contains(id, bots));
         if (run.Engine is IRevealsSeats reveals) Assert.All(reveals.GetUnmasked(), id => Assert.Contains(id, bots));
 
@@ -241,7 +246,7 @@ public class GameModuleContractTests
         await run.UntilAsync(() => run.Broadcasts.StateCount > 1, "a second stage");
 
         run.Engine.Cancel();
-        GameOutcome outcome = await run.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
+        GameResult outcome = await run.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(outcome.Completed);
     }
 }

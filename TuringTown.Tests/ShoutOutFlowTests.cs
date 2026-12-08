@@ -27,7 +27,7 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
     public Room Room { get; }
     public FakeTimeProvider Time { get; } = new();
     public ShoutOutEngine Engine { get; }
-    public Task<GameOutcome> Outcome { get; }
+    public Task<GameResult> Outcome { get; }
     public List<Player> Humans { get; } = [];
     public List<GameState> States { get; } = [];
     public List<(string Stage, string Json)> Messages { get; } = [];
@@ -218,10 +218,10 @@ public class ShoutOutFlowTests
 
         await h.ToAsync(ShoutOutStages.Results);
         Assert.Null(h.Engine.EndResults());
-        GameOutcome outcome = await h.Outcome;
+        GameResult outcome = await h.Outcome;
         Assert.True(outcome.Completed);
-        Assert.Null(outcome.Winner);
-        Assert.Equal(2 * h.Options.CorrectPoints, outcome.SeatPoints[h.Humans[0].Id]);
+        Assert.All(outcome.Awards, a => Assert.IsType<AwardRecipient.Seat>(a.Recipient)); // a points game: seats only
+        Assert.Equal(2 * h.Options.CorrectPoints, outcome.SeatPoints()[h.Humans[0].Id]);
     }
 
     [Fact]
