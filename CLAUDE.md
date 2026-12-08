@@ -50,7 +50,9 @@ CI (`.github/workflows/ci.yml`) also builds the Docker image and smoke-tests `/`
 served under a sub-path).
 
 **Server** (`Program.cs`, `Controllers/`, `Models/`, `Services/`):
-- State is **in memory**: `RoomManager` (singleton) holds a `ConcurrentDictionary<RoomCode, Room>`. Rooms are lost on restart.
+- State is **in memory**: `RoomManager` (singleton) holds a `ConcurrentDictionary<RoomCode, Room>`. Rooms are lost on restart. `RoomSweeper`
+  closes a room nobody (no TV, no player) has been connected to for `Game:AbandonedRoomMinutes`; `RoomCloser` is the one
+  way a room closes.
 - `Room` owns phase, players, settings and the player-limit rules. Controllers are thin and call `Room` methods; the
   server is authoritative for rules (limits come from `GameOptions`, bound from the `Game` section of `appsettings.json`
   and validated on start).

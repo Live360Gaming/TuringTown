@@ -15,11 +15,19 @@ public class RoomManager(IOptions<GameOptions> options, GameCatalog games)
     private readonly IReadOnlyList<LobbyGame> _lobbyGames = games.LobbyGames();
 
     /// <summary>
-    /// Creates a new room with the given code, or returns the existing one.
+    /// Creates a room with a new random code. A code that is already in use is never shared: another one is drawn.
     /// </summary>
-    /// <param name="roomCode"></param>
-    /// <returns></returns>
-    public Room GetOrCreateRoom(RoomCode roomCode) => _rooms.GetOrAdd(roomCode, rc => new Room(rc, options.Value, _lobbyGames));
+    public Room CreateRoom()
+    {
+        while (true)
+        {
+            Room room = new(RoomCode.CreateRandomRoomCode(), options.Value, _lobbyGames);
+            if (_rooms.TryAdd(room.Code, room)) return room;
+        }
+    }
+
+    /// <summary>Every open room, at this moment.</summary>
+    public IReadOnlyList<Room> Rooms => _rooms.Values.ToArray();
 
     /// <summary>
     /// Looks up an existing room without creating it.

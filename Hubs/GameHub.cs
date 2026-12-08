@@ -15,7 +15,7 @@ namespace TuringTown.Hubs;
 /// shims onto the same path for one release.
 /// Client to server: the methods below. See docs/game-flow.md.
 /// </summary>
-public sealed class GameHub(RoomManager roomManager, GameCoordinator games, GameActionRouter router, IRoomBroadcaster broadcaster, TimeProvider time) : Hub
+public sealed class GameHub(RoomManager roomManager, GameCoordinator games, GameActionRouter router, IRoomBroadcaster broadcaster, RoomCloser closer, TimeProvider time) : Hub
 {
     private const string RoleKey = "role";
     private const string RoomKey = "room";
@@ -62,7 +62,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
 
         Context.Items[RoleKey] = "host";
         Context.Items[RoomKey] = room;
-        room.ClaimHost();
+        room.ClaimHost(Context.ConnectionId);
         await Groups.AddToGroupAsync(Context.ConnectionId, room.Code.ToString());
         return BuildJoinResult(room, null);
     }
@@ -105,11 +105,12 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
                 _ = RoomCleanup.RemoveSeatAfterGraceAsync(room, playerId, room.GetDisconnectCount(playerId), room.LobbyDisconnectGrace, time, broadcaster);
         }
         else if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host"
-                 && Context.Items.TryGetValue(RoomKey, out object? hr) && hr is Room hostRoom
-                 && games.TryGetEngine(hostRoom, out IGameEngine? engine) && engine is IHasPause { IsPaused: true } pausable)
+                 && Context.Items.TryGetValue(RoomKey, out object? hr) && hr is Room hostRoom)
         {
+            hostRoom.ReleaseHost(Context.ConnectionId);
             // Only the host can resume, so a game it paused must not stay frozen after the host is gone.
-            await pausable.SetPausedAsync(false);
+            if (games.TryGetEngine(hostRoom, out IGameEngine? engine) && engine is IHasPause { IsPaused: true } pausable)
+                await pausable.SetPausedAsync(false);
         }
 
         await base.OnDisconnectedAsync(exception);
@@ -147,7 +148,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
     {
         Room room = RequireHostOrLeader();
         string reason = Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host" ? "host" : "leader";
-        return CloseRoomAsync(room, reason, Context.ConnectionId);
+        return closer.CloseAsync(room, reason, Context.ConnectionId);
     }
 
     /// <summary>
@@ -172,15 +173,6 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
             await broadcaster.RosterChanged(room);
             await NotifyPresence(room);
         }
-    }
-
-    private async Task CloseRoomAsync(Room room, string reason, string? exceptConnectionId)
-    {
-        string group = room.Code.ToString();
-        IClientProxy clients = exceptConnectionId is null ? Clients.Group(group) : Clients.GroupExcept(group, exceptConnectionId);
-        await clients.SendAsync("RoomClosed", reason);
-        roomManager.Remove(room.Code);
-        games.StopGame(room);
     }
 
     /// <summary>The host pauses (true) or resumes (false) the game: the stage clock stops and nobody can chat or vote.</summary>

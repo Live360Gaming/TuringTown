@@ -1,3 +1,4 @@
+Game:AbandonedRoomMinutes = 10
 Game:HostClaimGraceSeconds = 120
 Game:JoinConnectGraceSeconds = 60
 Game:LobbyDisconnectGraceSeconds = 15

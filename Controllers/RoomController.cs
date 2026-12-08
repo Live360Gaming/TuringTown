@@ -23,11 +23,8 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
     [EnableRateLimiting(Program.RoomRateLimit)]
     public IActionResult CreateRoom()
     {
-        // Create a new random room code.
-        RoomCode roomCode = RoomCode.CreateRandomRoomCode();
-
-        // Create the room.
-        Room room = roomManager.GetOrCreateRoom(roomCode);
+        // A room with a new random code (never one already in use).
+        Room room = roomManager.CreateRoom();
         _ = RoomCleanup.RemoveUnclaimedRoomAsync(room, TimeSpan.FromSeconds(options.Value.HostClaimGraceSeconds), time, roomManager.Remove);
 
         // Wrap the new code in the response

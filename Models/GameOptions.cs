@@ -43,6 +43,13 @@ public sealed class GameOptions : IValidatableObject
     [Range(1, 86400)]
     public int HostClaimGraceSeconds { get; set; } = 120;
 
+    /// <summary>
+    /// How long a room stays open with nobody connected: no TV and no player (the TV's tab was closed or lost power, and
+    /// the phones left). Its game stops and the code stops working.
+    /// </summary>
+    [Range(1, 10080)]
+    public int AbandonedRoomMinutes { get; set; } = 10;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (MaxPlayers < MinPlayers)

@@ -233,7 +233,7 @@ export class GameSession extends Phaser.Events.EventEmitter {
     }
 
     /**
-     * The host or the leader (the first player) quit, so the room is gone. Everyone else is told goodbye on the menu;
+     * The host or the leader (the first player) quit, or nobody was left, so the room is gone. Everyone else is told goodbye on the menu;
      * whoever quit already left on their own.
      */
     onRoomClosed(reason) {
@@ -241,7 +241,8 @@ export class GameSession extends Phaser.Events.EventEmitter {
         const game = this.game;
         if (this.seat) credentials.clear(this.seat);
         closeSession(game, this);
-        const who = reason === 'leader' ? 'The first player has left' : 'The host has left';
+        // `abandoned`: nobody was connected for a long while (the server's RoomSweeper), so the room was closed.
+        const who = reason === 'leader' ? 'The first player has left' : reason === 'abandoned' ? 'Everyone had left' : 'The host has left';
         backToMenu(game, `${who}, so the game is over.
 Thanks for playing. Goodbye!`);
     }

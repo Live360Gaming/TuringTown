@@ -302,7 +302,7 @@ public class IntegrityTests
         FakeTimeProvider time = new();
         Room orphan = new(RoomCode.CreateRandomRoomCode(), new GameOptions());
         Room hosted = new(RoomCode.CreateRandomRoomCode(), new GameOptions());
-        hosted.ClaimHost();
+        hosted.ClaimHost("tv");
         List<Room> removed = [];
         bool Remove(Room room)
         {

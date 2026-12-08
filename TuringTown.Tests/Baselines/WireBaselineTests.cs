@@ -133,11 +133,12 @@ public partial class WireBaselineTests
         Baseline.Match("hub.txt", text.ToString());
     }
 
-    /// <summary>The event names in every <c>SendAsync("...")</c> of the hub and the broadcaster.</summary>
+    /// <summary>The event names in every <c>SendAsync("...")</c> of the hub, the broadcaster and the room closer.</summary>
     private static IEnumerable<string> ServerEvents([CallerFilePath] string here = "")
     {
         string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
-        string[] sources = [Path.Combine(root, "Hubs", "GameHub.cs"), Path.Combine(root, "Services", "Games", "IRoomBroadcaster.cs")];
+        string[] sources = [Path.Combine(root, "Hubs", "GameHub.cs"), Path.Combine(root, "Services", "Games", "IRoomBroadcaster.cs"),
+            Path.Combine(root, "Services", "RoomCloser.cs")];
         return sources.SelectMany(f => SendAsync().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
             .Distinct().OrderBy(n => n, StringComparer.Ordinal);
     }

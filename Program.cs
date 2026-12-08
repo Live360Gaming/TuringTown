@@ -25,6 +25,8 @@ builder.Services.AddOptions<GameOptions>()
     .ValidateOnStart();
 
 builder.Services.AddSingleton<RoomManager>();
+builder.Services.AddSingleton<RoomCloser>();
+builder.Services.AddHostedService<RoomSweeper>();
 
 // The clock every game runs on (tests swap in a fake one).
 builder.Services.AddSingleton(TimeProvider.System);

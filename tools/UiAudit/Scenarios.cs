@@ -24,6 +24,7 @@ public sealed class Scenarios(Audit audit)
         await Step("reconnects in the lobby, Quit while reconnecting, lobby grace, tabs and devices", LobbyAsync);
         await Step("reconnects during a game", InGameAsync);
         Audit.Log("not tested here: a server restart ends every room (they live in memory), so phones are told the game has ended");
+        Audit.Log("not tested here: a room nobody is connected to closes after Game:AbandonedRoomMinutes (10); RoomSweeperTests covers it on a fake clock");
         return audit.Finish();
     }
 

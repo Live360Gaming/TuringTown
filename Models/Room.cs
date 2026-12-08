@@ -121,6 +121,9 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>True once a TV has joined as the host (see <see cref="ClaimHost"/>).</summary>
     private bool _hostClaimed;
 
+    /// <summary>The TV's open connections (a refresh opens the new one before the old one reports closing).</summary>
+    private readonly HashSet<string> _hostConnections = [];
+
     // New sessions default to the most players every game allows.
     private RoomSettings _settings = new(LimitsFor(options, games ?? [], []).Max, FamilyFriendly: true);
 
@@ -479,11 +482,31 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
             return _players.FirstOrDefault(p => p.Id == playerId)?.ConnectionId == connectionId;
     }
 
-    /// <summary>A TV joined as the host. A room nobody ever hosts is removed (see <see cref="IsHostClaimed"/>).</summary>
-    public void ClaimHost()
+    /// <summary>A TV joined as the host on <paramref name="connectionId"/>. A room nobody ever hosts is removed (see <see cref="IsHostClaimed"/>).</summary>
+    public void ClaimHost(string connectionId)
     {
         lock (this)
+        {
             _hostClaimed = true;
+            _hostConnections.Add(connectionId);
+        }
+    }
+
+    /// <summary>A TV's connection closed.</summary>
+    public void ReleaseHost(string connectionId)
+    {
+        lock (this)
+            _hostConnections.Remove(connectionId);
+    }
+
+    /// <summary>True while a TV or any human is connected: a room nobody is connected to for long is closed (RoomSweeper).</summary>
+    public bool AnyoneConnected
+    {
+        get
+        {
+            lock (this)
+                return _hostConnections.Count > 0 || _players.Any(p => !p.IsBot && p.Connected);
+        }
     }
 
     public bool IsHostClaimed
