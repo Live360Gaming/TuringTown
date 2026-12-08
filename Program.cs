@@ -86,6 +86,7 @@ builder.Services.AddAiAgent<IGameNightPlanner>(sp => sp.GetRequiredService<IGame
     (ai, _) => new FoundryGameNightPlanner(ai.Llm, ai.Prompts, ai.Options));
 builder.Services.AddSingleton<IRoomBroadcaster, SignalRRoomBroadcaster>();
 builder.Services.AddSingleton<GameCoordinator>();
+builder.Services.AddSingleton<GameActionRouter>();
 
 // Creating and joining rooms is limited per client address, so a script cannot spin up rooms (and AI games) without end.
 // Behind Azure's front end the client address is in X-Forwarded-For; only the last entry (added by that front end) is used.

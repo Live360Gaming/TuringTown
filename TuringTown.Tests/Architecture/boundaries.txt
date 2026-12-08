@@ -21,7 +21,7 @@
 #   narration <key>                a game's narration line is in the shared manifest
 #
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
-@S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
+@S1 The older per-game hub methods, kept for one release as shims over Act. Removed with the shims (K).
 @C1 Client core imports each game by name (main.js, minigames/stageMusic.js). Removed by manifest discovery (F).
 @C4 Narration scopes name Turing Town's stages (Transition, final Reveal, Results). Removed by a manifest narrationScope hook (F).
 @C5 Turing Town's narration lines are in the shared manifest. Per-game narration json (F).
@@ -32,9 +32,6 @@
 S1 name GameHub ShoutOutAnswer
 S1 name GameHub ShoutOutCategories
 S1 ref GameHub OnboardingAnswer
-S1 ref GameHub ShoutOutEngine
-S1 ref GameHub TuringTownEngine
-S1 ref GameHub WittyBitsEngine
 
 C1 id minigames/stageMusic.js shout-out
 C1 id minigames/stageMusic.js turing-town

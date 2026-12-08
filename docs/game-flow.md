@@ -131,6 +131,30 @@ Server to client:
 | `GameError` | A generic message when acceptable game content cannot be prepared; the game returns to the lobby |
 | `RoomChanged` | `{phase, playerCount, settings: {maxPlayers, familyFriendly}, serverMaxPlayers, minPlayers}`: sent with every roster change, after a settings change and on the way back to the lobby. The join result carries the same as `room` |
 
+**Game actions go through `Act`.** `Act({gameId, stageSeq, action, payload, clientActionId?})` returns
+`{ok, code?, message?}`: a refused action is **returned**, not thrown, with a stable `code` and the text to show. Only a
+connection that has not joined throws ("Join the room first."). The actor is never in the request: the server takes it
+from the connection. The server checks, in this order: a game is running (`NoGame`), it is `gameId` (`WrongGame`), the
+action exists (`Invalid`), the sender may send it (`Forbidden`, or `SeatTaken` when another screen has the seat),
+`stageSeq` is the current stage entry (`Stale`), the action belongs to this stage (`NotNow`), the payload reads
+(`Invalid`), and then the game's own rules (`Rejected`, with the game's words). `Cancelled` means the game ended while
+the action was handled. A resend with the same `clientActionId` in the same stage entry gets the first result back.
+
+Each game declares its actions (`IHasActions`, for example `TuringTownActions`). Turing Town's:
+
+| Action | Payload | Who | When |
+|---|---|---|---|
+| `onboarding` | `{answers}` | player | Onboarding |
+| `rapid-answer` | `{questionId, text}` | player | RapidFire |
+| `hot-topic` | `{text}` | player | HotTopic |
+| `transition-done` | `{beat}` | host, or the leader | Transition |
+| `chat.send` / `chat.typing` | `{text}` / `{typing}` | living player | Discussion |
+| `vote` | `{target}` | living player | Voting |
+
+The per-game methods below (`SubmitOnboarding` to `CastVote`, and Witty Bits' and Shout Out's) are kept for one
+release as shims over `Act`: they act for the current stage entry and throw the same `HubException` text as before.
+They are counted in the `hub.legacy_calls` metric (meter `TuringTown.Games`) and will be removed.
+
 Client to server (a refused call throws a `HubException` with a readable message):
 
 | Method | Who | When |

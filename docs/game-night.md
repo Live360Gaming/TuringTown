@@ -129,6 +129,10 @@ The optional `GameNight` section (`GameNightOptions`):
    in `Services/Games/EngineCapabilities.cs` the game has (`IHasPause`, `IHasTutorial`, `IAwaitsContinue` for a Results
    screen the host continues from, `IHasChat`, `IRevealsSeats`, `IHasSecrets`, `IKnowsYourTurn`, `IWatchesPresence`).
    The hub answers "That is not part of this game." for a capability a game lacks, and the night skips it.
+   What players can do is the `IHasActions` capability: a list of `GameActionSpec` (name, who may send it, the stages
+   it belongs to, the payload record, the "not now" text; see `ShoutOutActions`) and `HandleAsync`, which returns
+   `null` or the game's refusal. The hub's `Act` method checks the seat, game, stage entry and stage before the
+   handler runs, so the game checks only its own rules. No hub method is added for a game.
 2. Write its `IGameModule` (see `ShoutOutModule`): its id, its `SeatRules`, and `Create(GameContext)`, which makes the
    engine from the night's room, agents and `NightContext` (pass that to its bots). Register it with its options section
    in `Program.cs`: `games.Add<MyGameModule, MyGameOptions>(MyGameOptions.SectionName)`. That line also calls the

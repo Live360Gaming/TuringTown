@@ -4,7 +4,7 @@ namespace TuringTown.Models;
 
 /// <summary>
 /// One game action sent to the hub's <c>Act</c> method: a vote, an answer, a buzz. It never says who is acting: the
-/// server takes the actor from the connection. Not used yet: phase E of the game-independence plan adds <c>Act</c>.
+/// server takes the actor from the connection (see <c>GameHub.Act</c> and <c>GameActionRouter</c>).
 /// </summary>
 /// <param name="GameId">The game the client believes is running. A different running game refuses it (<see cref="ActError.WrongGame"/>).</param>
 /// <param name="StageSeq">The stage entry the action is for (<see cref="GameState.StageSeq"/>). Any other refuses it (<see cref="ActError.Stale"/>).</param>

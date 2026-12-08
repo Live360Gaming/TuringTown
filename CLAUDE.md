@@ -66,11 +66,14 @@ served under a sub-path).
   the current `progress`. Every published state has a rising `seq` (clients drop older ones) and a `stageSeq` per stage
   entry. `ContinueNight(stageSeq)` and `Progress` name the stage they are for, so a late or double press never skips a
   screen. A seat joined from a new connection sends `SeatTaken` to the old one, which can no longer act.
+  Players act in a game through one hub method, `Act(ActRequest)` (`GameActionRouter` checks seat, game, stage entry
+  and stage, then the game's `IHasActions` handler); refusals come back as an `ActResult` code. The older per-game hub
+  methods are shims over it for one release.
 - **The game night.** `StartGame` starts a `Services/Games/GameNight` (one per room, started by `GameCoordinator`):
   Planning (the AI team picks the order of the games) → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on
   points, on the same seats (`GameCatalog.BotCountFor`). Each game is an `IGameModule` (registered with `AddGames` in
   `Program.cs`, titled and described for the planner by its `game.json`) that makes an `IGameEngine` (play and cancel;
-  pause, tutorial, chat, secrets and the rest are opt-in capabilities, `EngineCapabilities.cs`), which returns a
+  pause, tutorial, chat, secrets, actions and the rest are opt-in capabilities, `EngineCapabilities.cs`), which returns a
   `GameResult` (awards to seats or sides; the night adds them up) and never resets the room. The host can replace the AI's order with its own, or play one game
   (`RoomSettings.Games` and `FinalReveal`), and the room's player limits follow the games picked. The night keeps the
   score and hides the team totals until every bot is unmasked. Details in [docs/game-night.md](docs/game-night.md).

@@ -1,4 +1,5 @@
 # Methods a client can call on /hubs/game
+Act(ActRequest request): Task<ActResult>
 Buzz(): Task
 CastVote(Guid targetPlayerId): Task
 CastWittyVote(String answerId): Task

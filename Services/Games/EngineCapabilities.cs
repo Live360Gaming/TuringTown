@@ -61,6 +61,21 @@ public interface IKnowsYourTurn
     YourTurn? YourTurn(Guid playerId, long stageSeq);
 }
 
+/// <summary>
+/// The game's own actions (answers, votes, buzzes), sent through the hub's <c>Act</c> and checked by
+/// <see cref="GameActionRouter"/> before <see cref="HandleAsync"/> runs.
+/// </summary>
+public interface IHasActions
+{
+    IReadOnlyList<GameActionSpec> Actions { get; }
+
+    /// <summary>
+    /// Applies a checked action. <paramref name="payload"/> is the action's <see cref="GameActionSpec.Payload"/> record
+    /// (null when it has none). Returns the game's refusal message, or null.
+    /// </summary>
+    Task<string?> HandleAsync(GameCommand command, object? payload, CancellationToken ct);
+}
+
 /// <summary>The game wants to know when someone connects or drops.</summary>
 public interface IWatchesPresence
 {

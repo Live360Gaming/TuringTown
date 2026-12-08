@@ -14,7 +14,7 @@ namespace TuringTown.Services.Games;
 /// vote, and nothing here says whether that alias is a bot. Lock order is engine gate first, then the room's lock.
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
-public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn
+public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasActions
 {
     private sealed class ContentUnavailableException : Exception { }
 
@@ -501,6 +501,20 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     }
 
     // ---------------------------------------------------------------- calls from the hub (return an error message, or null)
+
+    public IReadOnlyList<GameActionSpec> Actions => WittyBitsActions.All;
+
+    /// <summary>Applies a checked action (see <see cref="GameActionRouter"/>) with the methods below; bots call those directly.</summary>
+    public async Task<string?> HandleAsync(GameCommand command, object? payload, CancellationToken ct)
+    {
+        Guid seat = command.Actor.Seat ?? Guid.Empty;
+        return (command.Action, payload) switch
+        {
+            (WittyBitsActions.Answer, WittyBitsActions.AnswerPayload p) => await SubmitAnswerAsync(seat, p.PromptId, p.Text),
+            (WittyBitsActions.Vote, WittyBitsActions.VotePayload p) => await CastVoteAsync(seat, p.AnswerId),
+            _ => GameActionRouter.NotPartOfThisGame
+        };
+    }
 
     public bool IsPaused => _clock.IsPaused;
 

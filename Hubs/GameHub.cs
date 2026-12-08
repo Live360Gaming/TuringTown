@@ -11,10 +11,11 @@ namespace TuringTown.Hubs;
 ///
 /// Server to client: StateChanged(GameState), RosterChanged(PlayerInfo[]), ChatMessage(ChatMessage), Progress({done, total}).
 /// Calls every game shares (pause, tutorial, continue) go through the room's <see cref="GameNight"/>; a game's own
-/// calls go to its engine.
+/// actions go through <see cref="Act"/> (checked by <see cref="GameActionRouter"/>). The older per-game methods are
+/// shims onto the same path for one release.
 /// Client to server: the methods below. See docs/game-flow.md.
 /// </summary>
-public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoomBroadcaster broadcaster, TimeProvider time) : Hub
+public sealed class GameHub(RoomManager roomManager, GameCoordinator games, GameActionRouter router, IRoomBroadcaster broadcaster, TimeProvider time) : Hub
 {
     private const string RoleKey = "role";
     private const string RoomKey = "room";
@@ -226,91 +227,84 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
         return Task.CompletedTask;
     }
 
-    // ---------------------------------------------------------------- players
+    // ---------------------------------------------------------------- game actions
 
-    /// <summary>One answer per question: the written text, or the ids of the chosen options.</summary>
-    public async Task SubmitOnboarding(OnboardingAnswer[] answers)
+    /// <summary>
+    /// A game's own action (an answer, a vote, a buzz) for the stage entry it names. The actor is this connection: the host,
+    /// or the seat it joined. A refusal is returned with its code and message; only a connection that has not joined
+    /// throws.
+    /// </summary>
+    public async Task<ActResult> Act(ActRequest request)
     {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<TuringTownEngine>(room).SubmitOnboardingAsync(playerId, answers));
+        if (!Context.Items.TryGetValue(RoomKey, out object? r) || r is not Room room) throw new HubException("Join the room first.");
+
+        GameActor actor;
+        if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host")
+            actor = GameActor.Host;
+        else if (Context.Items.TryGetValue(PlayerKey, out object? p) && p is Guid playerId)
+        {
+            // Only the connection that owns the seat may act for it (see JoinAsPlayer).
+            if (!room.IsCurrentConnection(playerId, Context.ConnectionId)) return ActResult.Fail(ActError.SeatTaken, SeatTakenMessage);
+            actor = GameActor.Player(playerId);
+        }
+        else
+            throw new HubException("Join the room first.");
+
+        return await router.DispatchAsync(room, actor, request, Context.ConnectionAborted);
     }
+
+    // The methods before Act, kept for one release (see docs/game-flow.md, "Act"). Each checks the caller as it always did,
+    // then sends the same action through the router for the running game's current stage entry.
+
+    /// <summary>Turing Town: one answer per question, the written text or the ids of the chosen options.</summary>
+    public Task SubmitOnboarding(OnboardingAnswer[] answers) => SeatAction(nameof(SubmitOnboarding), new { answers });
 
     /// <summary>Turing Town: write (or rewrite) one of your five public answers (<c>q1</c> to <c>q5</c>).</summary>
-    public async Task SubmitRapidAnswer(string questionId, string text)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<TuringTownEngine>(room).SubmitRapidAnswerAsync(playerId, questionId, text));
-    }
+    public Task SubmitRapidAnswer(string questionId, string text) => SeatAction(nameof(SubmitRapidAnswer), new { questionId, text });
 
     /// <summary>Turing Town: write (or rewrite) your answer to the hot topic.</summary>
-    public async Task SubmitHotTopic(string text)
+    public Task SubmitHotTopic(string text) => SeatAction(nameof(SubmitHotTopic), new { text });
+
+    /// <summary>Turing Town: the TV finished explaining a part, or the leader skipped it.</summary>
+    public async Task TransitionDone(string beat)
     {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<TuringTownEngine>(room).SubmitHotTopicAsync(playerId, text));
+        (Room room, GameActor actor) = RequireHostOrLeaderActor();
+        Throw(await router.DispatchLegacyAsync(room, actor, nameof(TransitionDone), new { beat }, Context.ConnectionAborted));
     }
 
-    /// <summary>The TV finished explaining a part, or the leader skipped it.</summary>
-    public Task TransitionDone(string beat)
-    {
-        Throw(RequireEngine<TuringTownEngine>(RequireHostOrLeader()).TransitionDone(beat));
-        return Task.CompletedTask;
-    }
+    public Task SendChat(string text) => SeatAction(nameof(SendChat), new { text });
 
-    public async Task SendChat(string text)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<TuringTownEngine>(room).SendChatAsync(playerId, text));
-    }
-
-    /// <summary>The player started (true) or stopped (false) typing in the chat box. Shown to the room as a typing indicator.</summary>
+    /// <summary>The player started (true) or stopped (false) typing in the chat box. Never refused: a late signal is dropped.</summary>
     public async Task SetTyping(bool typing)
     {
         (Room room, Guid playerId) = RequirePlayer();
-        await RequireEngine<TuringTownEngine>(room).SetTypingAsync(playerId, typing);
+        await router.DispatchLegacyAsync(room, GameActor.Player(playerId), nameof(SetTyping), new { typing }, Context.ConnectionAborted);
     }
 
-    public async Task CastVote(Guid targetPlayerId)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<TuringTownEngine>(room).CastVoteAsync(playerId, targetPlayerId));
-    }
+    public Task CastVote(Guid targetPlayerId) => SeatAction(nameof(CastVote), new { target = targetPlayerId });
 
     /// <summary>Witty Bits: write (or rewrite) the answer to one of your prompts.</summary>
-    public async Task SubmitWittyAnswer(string promptId, string text)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<WittyBitsEngine>(room).SubmitAnswerAsync(playerId, promptId, text));
-    }
+    public Task SubmitWittyAnswer(string promptId, string text) => SeatAction(nameof(SubmitWittyAnswer), new { promptId, text });
 
     /// <summary>Shout Out: pick the trivia categories you like (up to the limit). Can be changed until the vote ends.</summary>
-    public async Task ShoutOutCategories(string[] categoryIds)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<ShoutOutEngine>(room).VoteCategoriesAsync(playerId, categoryIds));
-    }
+    public Task ShoutOutCategories(string[] categoryIds) => SeatAction(nameof(ShoutOutCategories), new { categoryIds });
 
     /// <summary>Shout Out: buzz in. The first buzz once the answers are up gets to answer.</summary>
-    public Task Buzz()
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(RequireEngine<ShoutOutEngine>(room).Buzz(playerId));
-        return Task.CompletedTask;
-    }
+    public Task Buzz() => SeatAction(nameof(Buzz), new { });
 
     /// <summary>Shout Out: the buzzer picks an answer (<c>a</c> to <c>d</c>).</summary>
-    public Task ShoutOutAnswer(string optionId)
-    {
-        (Room room, Guid playerId) = RequirePlayer();
-        Throw(RequireEngine<ShoutOutEngine>(room).Answer(playerId, optionId));
-        return Task.CompletedTask;
-    }
+    public Task ShoutOutAnswer(string optionId) => SeatAction(nameof(ShoutOutAnswer), new { optionId });
 
     /// <summary>Witty Bits: vote for one answer in the current matchup (by its id, <c>a</c>, <c>b</c>, ...).</summary>
-    public async Task CastWittyVote(string answerId)
+    public Task CastWittyVote(string answerId) => SeatAction(nameof(CastWittyVote), new { answerId });
+
+    private async Task SeatAction(string hubMethod, object payload)
     {
         (Room room, Guid playerId) = RequirePlayer();
-        Throw(await RequireEngine<WittyBitsEngine>(room).CastVoteAsync(playerId, answerId));
+        Throw(await router.DispatchLegacyAsync(room, GameActor.Player(playerId), hubMethod, payload, Context.ConnectionAborted));
     }
+
+    // ---------------------------------------------------------------- lobby
 
     /// <summary>
     /// While waiting in the lobby, switch to any character (faces may repeat). Returns your own updated info: the
@@ -346,16 +340,18 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
 
     // ---------------------------------------------------------------- helpers
 
-    private Room RequireHostOrLeader()
+    private Room RequireHostOrLeader() => RequireHostOrLeaderActor().Room;
+
+    private (Room Room, GameActor Actor) RequireHostOrLeaderActor()
     {
         if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "player"
             && Context.Items.TryGetValue(RoomKey, out object? r) && r is Room room
             && Context.Items.TryGetValue(PlayerKey, out object? p) && p is Guid playerId)
         {
             if (!room.IsCurrentConnection(playerId, Context.ConnectionId)) throw new HubException(SeatTakenMessage);
-            return room.IsLeader(playerId) ? room : throw new HubException("Only the host or the first player can do that.");
+            return room.IsLeader(playerId) ? (room, GameActor.Player(playerId)) : throw new HubException("Only the host or the first player can do that.");
         }
-        return RequireHost();
+        return (RequireHost(), GameActor.Host);
     }
 
     private Room RequireHost()
@@ -398,5 +394,10 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, IRoo
     private static void Throw(string? error)
     {
         if (error is not null) throw new HubException(error);
+    }
+
+    private static void Throw(ActResult result)
+    {
+        if (!result.Ok) throw new HubException(result.Message);
     }
 }
