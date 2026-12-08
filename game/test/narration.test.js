@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {endingKey, scopeFor, truthKey} from '../src/core/narration/scopes.js';
+import {scopeFor} from '../src/core/narration/scopes.js';
+import {endingKey, narrationScope, truthKey} from '../src/minigames/turing-town/narration.js';
 import {NarrationService} from '../src/core/narration/service.js';
 
 /** A service on a fake clock with fake sounds. `end()` finishes the line that is playing. */
@@ -125,9 +126,18 @@ test('the server result picks exactly one ending line and the truth line only wh
 });
 
 test('the verdict and the results are one part, so the ending runs on into the truth line', () => {
-    assert.equal(scopeFor({stage: 'Reveal', round: 3, data: {final: true}}), scopeFor({stage: 'Results', round: 0}));
-    assert.notEqual(scopeFor({stage: 'Reveal', round: 1, data: {final: false}}), 'ending');
-    assert.notEqual(scopeFor({stage: 'Transition', round: 2, data: {beat: 'hotseat'}}), scopeFor({stage: 'Transition', round: 2, data: {beat: 'answer'}}));
+    const scope = state => scopeFor(state, narrationScope);
+    assert.equal(scope({stage: 'Reveal', round: 3, data: {final: true}}), scope({stage: 'Results', round: 0}));
+    assert.notEqual(scope({stage: 'Reveal', round: 1, data: {final: false}}), 'ending');
+    assert.notEqual(scope({stage: 'Transition', round: 2, data: {beat: 'hotseat'}}), scope({stage: 'Transition', round: 2, data: {beat: 'answer'}}));
+});
+
+test('a game without its own rule gets one part per stage and round, and the night keeps its parts', () => {
+    assert.equal(scopeFor({stage: 'Results', round: 0}), 'Results:0');
+    assert.equal(scopeFor({stage: 'Question', round: 2}), 'Question:2');
+    assert.equal(scopeFor({stage: 'Tutorial', round: 0}, narrationScope), 'tutorial');
+    assert.equal(scopeFor({stage: 'Finale', round: 0}, narrationScope), 'finale');
+    assert.equal(scopeFor(null), 'lobby');
 });
 
 test('with music playing, the music goes down first and the line plays once it is down', async () => {

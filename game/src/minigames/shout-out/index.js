@@ -8,9 +8,9 @@ import {ShoutOutPlayerCategories} from './scenes/player/Categories.js';
 import {ShoutOutPlayerBuzzed, ShoutOutPlayerQuestion} from './scenes/player/Question.js';
 import {ShoutOutPlayerAnswerReveal, ShoutOutPlayerResults} from './scenes/player/screens.js';
 
-// Every Shout Out scene. Their keys follow `<GameId><Role><Stage>` (see core/director.js); main.js spreads this list
-// into the Phaser config.
-export const SHOUT_OUT_SCENES = [
+// Every Shout Out scene. Their keys follow `<GameId><Role><Stage>` (see core/director.js); main.js finds this list
+// by folder and spreads it into the Phaser config.
+export const SCENES = [
     ShoutOutHostTutorial,
     ShoutOutHostCategories,
     ShoutOutHostQuestion,

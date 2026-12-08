@@ -6,6 +6,7 @@ import {COLORS, HEX} from '../../../../core/theme.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {chatHint, hotSeatCard, roundTitle} from '../../rounds.js';
 import {buzz, hapticsEnabled, hapticsSupported, setHapticsEnabled} from '../../../../core/haptics.js';
+import {sendChat} from '../../api.js';
 
 // The anonymous chat on a phone. Only your alias is ever shown. Someone who has been voted out can read but not write.
 export class TuringTownPlayerDiscussion extends PlayerStage {
@@ -248,7 +249,7 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         this.sending = true;
         const visit = this.visit;
         try {
-            await this.session.invoke('SendChat', text);
+            await sendChat(this.session, text);
             if (!this.isCurrent(visit)) return;
             input.value = '';
             this.reportTyping(true);

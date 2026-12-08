@@ -3,6 +3,7 @@
 import {audioKey, narrationEntry} from '../../narration/registry.js';
 import {AUDIO_MIX, getMusic} from '../music.js';
 import {scopeFor} from './scopes.js';
+import {gameFor} from '../../minigames/games.js';
 import {NarrationService} from './service.js';
 
 const REGISTRY_KEY = 'narration';
@@ -46,7 +47,7 @@ export function getNarration(game) {
 /** Stops stale lines as the server moves the game on. Returns a function that stops following and goes quiet. */
 export function followNarration(game, session) {
     const narration = getNarration(game);
-    const onState = state => narration.enterScope(scopeFor(state));
+    const onState = state => narration.enterScope(scopeFor(state, gameFor(state?.gameId)?.narrationScope));
     session.on('state', onState);
     if (session.state) onState(session.state);
     return () => {

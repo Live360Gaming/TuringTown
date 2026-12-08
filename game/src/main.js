@@ -8,10 +8,6 @@ import {PLAYER_HEIGHT, PLAYER_WIDTH} from "./constants.js";
 import {Host} from "./scenes/host/Host.js";
 import {Player} from "./scenes/player/Player.js";
 import {PlayerLobby} from "./scenes/player/PlayerLobby.js";
-import {TURING_TOWN_SCENES} from "./minigames/turing-town/index.js";
-import {WITTY_BITS_SCENES} from "./minigames/witty-bits/index.js";
-import {SHOUT_OUT_SCENES} from "./minigames/shout-out/index.js";
-import {GAME_NIGHT_SCENES} from "./minigames/game-night/index.js";
 import {HostSettings} from "./scenes/host/overlays/HostSettings.js";
 import {QuitConfirm} from "./scenes/host/overlays/QuitConfirm.js";
 import {PresenceToast} from "./scenes/host/overlays/PresenceToast.js";
@@ -19,6 +15,9 @@ import {installTextDefaults} from "./core/theme.js";
 import {loadSeason} from "./core/season.js";
 
 installTextDefaults();
+
+// Every game's scenes (minigames/<id>/index.js, its SCENES), found by folder: adding a game changes nothing here.
+const GAME_SCENES = Object.values(import.meta.glob('./minigames/*/index.js', {eager: true})).flatMap(module => module.SCENES);
 
 const config = {
     type: Phaser.AUTO,
@@ -43,10 +42,7 @@ const config = {
         PlayerLobby,
         // The night's own screens (Planning, Scoreboard, Finale) and each game's screens, one per stage; the director
         // starts them as the server moves the night along.
-        ...GAME_NIGHT_SCENES,
-        ...TURING_TOWN_SCENES,
-        ...WITTY_BITS_SCENES,
-        ...SHOUT_OUT_SCENES,
+        ...GAME_SCENES,
         // Overlays come after Host so they draw on top of it.
         HostSettings,
         QuitConfirm,

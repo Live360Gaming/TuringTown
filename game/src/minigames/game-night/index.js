@@ -5,7 +5,7 @@ import {GameNightPlayerFinale, GameNightPlayerPlanning, GameNightPlayerScoreboar
 
 // The game night's own screens: Planning (the AI picks the games), the Scoreboard between games, and the Finale.
 // Their keys follow `<GameId><Role><Stage>` with the game id `game-night` (see core/director.js).
-export const GAME_NIGHT_SCENES = [
+export const SCENES = [
     GameNightHostPlanning,
     GameNightHostScoreboard,
     GameNightHostFinale,

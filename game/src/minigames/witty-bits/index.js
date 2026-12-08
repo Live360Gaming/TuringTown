@@ -7,9 +7,9 @@ import {WittyBitsPlayerWriting} from './scenes/player/Writing.js';
 import {WittyBitsPlayerMatchup} from './scenes/player/Matchup.js';
 import {WittyBitsPlayerMatchupResult, WittyBitsPlayerResults, WittyBitsPlayerTutorial} from './scenes/player/screens.js';
 
-// Every Witty Bits scene. Their keys follow `<GameId><Role><Stage>` (see core/director.js); main.js spreads this list
-// into the Phaser config.
-export const WITTY_BITS_SCENES = [
+// Every Witty Bits scene. Their keys follow `<GameId><Role><Stage>` (see core/director.js); main.js finds this list
+// by folder and spreads it into the Phaser config.
+export const SCENES = [
     WittyBitsHostTutorial,
     WittyBitsHostWriting,
     WittyBitsHostMatchup,

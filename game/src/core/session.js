@@ -427,7 +427,18 @@ Thanks for playing. Goodbye!`);
 
     /** Tells the room this player started or stopped typing. Best effort: a failure just means no indicator. */
     reportTyping(typing) {
-        this.invoke('SetTyping', typing).catch(() => {});
+        this.act('chat.typing', {typing}).catch(() => {});
+    }
+
+    /**
+     * Sends a game action (the hub's Act) for the game and stage entry this client shows. Resolves when the server took
+     * it; rejects with the server's words when it refused (as an Error, so hubErrorMessage reads it like invoke's), and
+     * at once while the connection is down. A game's own api.js names its actions.
+     */
+    async act(action, payload = {}) {
+        const state = this.state;
+        const result = await this.invoke('Act', {gameId: state?.gameId ?? '', stageSeq: state?.stageSeq ?? 0, action, payload});
+        if (!result?.ok) throw new Error(result?.message ?? 'That did not work.');
     }
 
     /**

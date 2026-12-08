@@ -22,61 +22,8 @@
 #
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
 @S1 The older per-game hub methods, kept for one release as shims over Act. Removed with the shims (K).
-@C1 Client core imports each game by name (main.js, minigames/stageMusic.js). Removed by manifest discovery (F).
-@C4 Narration scopes name Turing Town's stages (Transition, final Reveal, Results). Removed by a manifest narrationScope hook (F).
-@C5 Turing Town's narration lines are in the shared manifest. Per-game narration json (F).
-@C6 PlayerStage hides the secret card on the Results stage by name (the gameId check went in D2 with SecretInfo.gameId). Removed by a manifest hook (F).
-@C7 Scenes call game hub methods by name. Removed by per-game api.js over session.act (F).
 
 # The couplings, by audit item.
 S1 name GameHub ShoutOutAnswer
 S1 name GameHub ShoutOutCategories
 S1 ref GameHub OnboardingAnswer
-
-C1 id minigames/stageMusic.js shout-out
-C1 id minigames/stageMusic.js turing-town
-C1 id minigames/stageMusic.js witty-bits
-C1 import main.js minigames/shout-out/index.js
-C1 import main.js minigames/turing-town/index.js
-C1 import main.js minigames/witty-bits/index.js
-C1 import minigames/stageMusic.js minigames/shout-out/music.js
-C1 import minigames/stageMusic.js minigames/turing-town/music.js
-C1 import minigames/stageMusic.js minigames/witty-bits/music.js
-
-C4 stage core/narration/scopes.js Results
-C4 stage core/narration/scopes.js Reveal
-C4 stage core/narration/scopes.js Transition
-
-C5 narration answer
-C5 narration bots_win
-C5 narration discussion
-C5 narration final
-C5 narration hotseat
-C5 narration humans_win
-C5 narration infiltration
-C5 narration meter
-C5 narration no_verdict
-C5 narration rapid
-C5 narration survey
-C5 narration tap
-C5 narration topic
-C5 narration truth_not_theirs
-C5 narration truth_theirs
-C5 narration verdict
-C5 narration welcome
-
-C6 stage core/stage/PlayerStage.js Results
-
-C7 invoke core/session.js SetTyping
-C7 invoke minigames/shout-out/scenes/player/Categories.js ShoutOutCategories
-C7 invoke minigames/shout-out/scenes/player/Question.js Buzz
-C7 invoke minigames/shout-out/scenes/player/Question.js ShoutOutAnswer
-C7 invoke minigames/turing-town/scenes/host/Transition.js TransitionDone
-C7 invoke minigames/turing-town/scenes/player/Discussion.js SendChat
-C7 invoke minigames/turing-town/scenes/player/HotTopic.js SubmitHotTopic
-C7 invoke minigames/turing-town/scenes/player/Onboarding.js SubmitOnboarding
-C7 invoke minigames/turing-town/scenes/player/RapidFire.js SubmitRapidAnswer
-C7 invoke minigames/turing-town/scenes/player/Transition.js TransitionDone
-C7 invoke minigames/turing-town/scenes/player/Voting.js CastVote
-C7 invoke minigames/witty-bits/scenes/player/Matchup.js CastWittyVote
-C7 invoke minigames/witty-bits/scenes/player/Writing.js SubmitWittyAnswer

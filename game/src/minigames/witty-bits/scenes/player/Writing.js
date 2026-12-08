@@ -1,5 +1,6 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
+import {submitAnswer} from '../../api.js';
 
 const MAX_LENGTH = 80;
 
@@ -113,7 +114,7 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         try {
             for (const field of todo) {
                 const text = tidy(field.input.value);
-                await this.session.invoke('SubmitWittyAnswer', field.prompt.promptId, text);
+                await submitAnswer(this.session, field.prompt.promptId, text);
                 // The screen moved on while this was sent: stop, and touch nothing.
                 if (!this.isCurrent(visit)) return;
                 this.sent.add(field.prompt.promptId);

@@ -4,12 +4,15 @@ using System.Text.Json;
 
 namespace TuringTown.Services.Games;
 
-/// <summary>One recorded line of narration, as <c>game/src/narration/manifest.json</c> describes it.</summary>
+/// <summary>
+/// One recorded line of narration, as <c>game/src/narration/manifest.json</c> (the night's) or a game's
+/// <c>game/src/minigames/&lt;id&gt;/data/narration.json</c> describes it.
+/// </summary>
 public sealed record NarrationEntry(string Key, string Category, string File, string Title, string Transcript, int DurationMs);
 
 /// <summary>
 /// The recorded narration. The TV plays it; the server only needs the same list (embedded from the client's file, so
-/// they cannot drift) to pick the goodbye line every screen shows.
+/// they cannot drift) to pick the goodbye line every screen shows. A key used twice stops the app from starting.
 /// </summary>
 public static class NarrationManifest
 {
@@ -31,8 +34,17 @@ public static class NarrationManifest
     private static NarrationEntry[] Load()
     {
         Assembly assembly = typeof(NarrationManifest).Assembly;
-        string name = assembly.GetManifestResourceNames().Single(n => n.EndsWith(".narration.manifest.json", StringComparison.Ordinal));
-        using Stream stream = assembly.GetManifestResourceStream(name)!;
-        return JsonSerializer.Deserialize<NarrationEntry[]>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        NarrationEntry[] entries = assembly.GetManifestResourceNames()
+            .Where(n => n.EndsWith(".narration.manifest.json", StringComparison.Ordinal) || n.EndsWith(".data.narration.json", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .SelectMany(name =>
+            {
+                using Stream stream = assembly.GetManifestResourceStream(name)!;
+                return JsonSerializer.Deserialize<NarrationEntry[]>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            })
+            .ToArray();
+        string[] twice = entries.GroupBy(e => e.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+        if (twice.Length > 0) throw new InvalidOperationException($"Narration keys used twice: {string.Join(", ", twice)}.");
+        return entries;
     }
 }

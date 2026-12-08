@@ -2,7 +2,7 @@ import {HOST_CENTER_X} from '../../../../constants.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {getNarration} from '../../../../core/narration/index.js';
-import {endingKey} from '../../../../core/narration/scopes.js';
+import {endingKey} from '../../narration.js';
 import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {narrationEntry} from '../../../../narration/registry.js';
 import {addMeter} from './meter.js';

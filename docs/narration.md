@@ -7,11 +7,11 @@
 | What | Where |
 |---|---|
 | Recordings | `game/public/audio/turing-town/narration/<key>.mp3` |
-| The list (key, category, file, title, transcript, duration) | `game/src/narration/manifest.json`, embedded by the server too |
+| The list (key, category, file, title, transcript, duration) | Turing Town's lines in `game/src/minigames/turing-town/data/narration.json`, the night's goodbye lines in `game/src/narration/manifest.json`; both embedded by the server too, and a key used twice stops it |
 | Client lookup | `game/src/narration/registry.js` |
 | Playback queue, timeouts, de-duplication | `game/src/core/narration/service.js` |
 | Phaser wiring and ducking | `game/src/core/narration/index.js` |
-| Which line goes with which server state | `game/src/core/narration/scopes.js` |
+| Which line goes with which server state | `game/src/core/narration/scopes.js`, with Turing Town's own rule (`narrationScope`, `endingKey`, `truthKey`) in `game/src/minigames/turing-town/narration.js` |
 | How each transition looks | `game/src/minigames/turing-town/data/transitions.js` |
 
 `square.mp3`, `vote.mp3` and `stakes.mp3` in the same folder belong to the old tutorial and are no longer loaded.

@@ -3,6 +3,7 @@ import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {roundTitle} from '../../rounds.js';
 import {COLORS} from '../../../../core/theme.js';
+import {submitRapidAnswer} from '../../api.js';
 
 // The five public questions, one at a time. Each answer is sent as it is typed, so nothing is lost when time runs out.
 export class TuringTownPlayerRapidFire extends PlayerStage {
@@ -74,7 +75,7 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         this.sent[index] = text;
         const visit = this.visit;
         try {
-            await this.session.invoke('SubmitRapidAnswer', `q${index + 1}`, text);
+            await submitRapidAnswer(this.session, `q${index + 1}`, text);
         } catch (err) {
             if (!this.isCurrent(visit)) return;
             this.sent[index] = '';

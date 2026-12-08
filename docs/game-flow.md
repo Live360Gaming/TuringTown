@@ -339,7 +339,8 @@ character picker scrolls once there are more characters than two rows hold.
   once a second, once a minute after 5 silent minutes in Chrome, not at all when frozen), and every TV acknowledgement
   has a server deadline, so the game always moves on.
 - `core/director.js`: on each `state`, starts the scene named `<GameId><Role><Stage>`, e.g. `TuringTownPlayerVoting`. It
-  returns to `Host` / `PlayerLobby` on Lobby. There is no registry: the game exports its scenes and `main.js` spreads them in.
+  returns to `Host` / `PlayerLobby` on Lobby. There is no registry: the game exports its scenes (`SCENES` in its `index.js`)
+  and `main.js` finds them by folder.
 - `core/stage/HostStage.js` and `PlayerStage.js`: base screens (fixed 16:9 TV, and the phone card). Subclasses implement `build()`
   and, on phones, `layout(m)`.
 - `core/tutorial/TutorialPlayer.js`: plays an ordered list of steps on the TV. A step is plain data:

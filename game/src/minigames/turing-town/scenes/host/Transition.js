@@ -7,6 +7,7 @@ import {createPlatedText} from '../../../../core/ui/Plate.js';
 import {TutorialPlayer} from '../../../../core/tutorial/TutorialPlayer.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {TRANSITIONS} from '../../data/transitions.js';
+import {transitionDone} from '../../api.js';
 
 // The announcer explains the next part. The TV plays the line, then tells the server to move on.
 export class TuringTownHostTransition extends HostStage {
@@ -49,7 +50,7 @@ export class TuringTownHostTransition extends HostStage {
             id: beat, type: 'animation', animation: hasCard ? 'blank' : step.animation, narration: beat,
             caption: step.caption, durationMs: step.durationMs,
         }], {
-            onDone: () => this.session.invoke('TransitionDone', beat).catch(err => console.warn(hubErrorMessage(err))),
+            onDone: () => transitionDone(this.session, beat).catch(err => console.warn(hubErrorMessage(err))),
         });
         this.player.dots.forEach(dot => dot.setVisible(false));
         this.player.start(0);

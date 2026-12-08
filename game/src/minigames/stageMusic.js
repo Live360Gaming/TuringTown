@@ -1,22 +1,12 @@
 import {playTrack} from '../core/music.js';
-import {trackFor as turingTown} from './turing-town/music.js';
-import {trackFor as wittyBits} from './witty-bits/music.js';
-import {trackFor as shoutOut} from './shout-out/music.js';
-import {trackFor as gameNight} from './game-night/music.js';
+import {gameFor, NIGHT_ID} from './games.js';
 
 // Music that follows the stage, for whichever game the state belongs to. Each game says which track goes with each of
-// its stages (its own music.js); the tracks themselves are loaded by the Preloader and Host (core/music.js).
-
-const TRACK_FOR = {
-    'turing-town': turingTown,
-    'witty-bits': wittyBits,
-    'shout-out': shoutOut,
-    'game-night': gameNight,
-};
+// its stages (its game.js trackFor); the tracks themselves are loaded by the Preloader and Host (core/music.js).
 
 /** The track for a server state, or null for silence. */
 export function trackForState(state) {
-    return (TRACK_FOR[state?.gameId] ?? gameNight)(state);
+    return (gameFor(state?.gameId) ?? gameFor(NIGHT_ID)).trackFor(state);
 }
 
 /** Music that follows the session's stage. Returns a function that stops following. */

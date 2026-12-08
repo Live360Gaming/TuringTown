@@ -104,8 +104,11 @@ served under a sub-path).
 
 **Client** (`game/src/`):
 - One Phaser `Game` (`main.js`) with all scenes registered up front: `Boot` → `Preloader` → `MainMenu` → `Host` (the TV
-  lobby), or `Player` (join) → `PlayerLobby`. The game's own screens, one per stage and role, come from
-  `minigames/<game>/index.js` (`turing-town`, `witty-bits`, and `game-night` for Planning/Scoreboard/Finale). `HostSettings` and
+  lobby), or `Player` (join) → `PlayerLobby`. The game's own screens, one per stage and role, come from each
+  `minigames/<game>/index.js` (its `SCENES`; `game-night` is Planning/Scoreboard/Finale), which `main.js` finds by folder
+  (`import.meta.glob`), so no core file names a game. What core needs to know about a game without its scenes (id, music,
+  narration and secret-card hooks) is its `game.js`, found the same way by `minigames/games.js`. A game's actions are
+  in its `api.js`, over `GameSession.act` (the hub's `Act`). `HostSettings` and
   `QuitConfirm` are overlay scenes registered after `Host` so they draw on top.
 - `core/session.js` `GameSession` owns the hub connection, roster, state and chat, and lives on `game.registry`. Scenes
   read and listen to it; they **never create or stop the connection** (only `leaveToMenu` does). `core/director.js`
@@ -159,12 +162,12 @@ served under a sub-path).
   `main.js`) makes every `add.text` use the UI font. Player names on the TV use `core/ui/Nameplate.js`.
 - `core/hostSettings.js` stores the host volume in `localStorage` and applies it as Phaser's global sound volume.
 - Music is **TV only**: `core/music.js` (`getMusic(game)`, one crossfading player per game, not tied to a scene) plays
-  the track each game's `music.js` picks for its stages (`trackFor`, looked up by `gameId` in `minigames/stageMusic.js`). The host session follows the stage
+  the track each game's `music.js` picks for its stages (`trackFor`, from its `game.js`, found by `gameId` in `minigames/stageMusic.js`). The host session follows the stage
   (`GameSession.attachDirector`); phones never play music. The Preloader loads only the lobby track, and `Host` loads
   the rest in the background. Files are in `game/public/audio/turing-town/music/`. The TV tutorial's announcer lines
   (`game/public/audio/turing-town/narration/`) load with them; the music ducks under the voice (`MusicPlayer.duck`), and
-  the mix is `AUDIO_MIX` in `core/music.js`. All recorded narration (listed in `game/src/narration/manifest.json`, shared
-  with the server) plays through `core/narration/`, see [docs/narration.md](docs/narration.md); `npm test` in `game/`
+  the mix is `AUDIO_MIX` in `core/music.js`. All recorded narration (the night's lines in `game/src/narration/manifest.json`,
+  each game's in `minigames/<id>/data/narration.json`, all shared with the server) plays through `core/narration/`, see [docs/narration.md](docs/narration.md); `npm test` in `game/`
   covers it.
 
 **Content policy.** Anything that produces game content for a room must take a `ContentPolicy` (Family Friendly,

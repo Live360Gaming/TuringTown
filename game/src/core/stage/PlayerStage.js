@@ -12,6 +12,7 @@ import {COLORS, HEX, textStyle} from '../theme.js';
 import {measure, regions} from './playerMetrics.js';
 import {ScrollArea} from './ScrollArea.js';
 import {visibleArea, watchViewport} from '../viewport.js';
+import {gameFor} from '../../minigames/games.js';
 
 /**
  * Base for a screen on a player's phone, tablet or laptop during a game. It fills the window and draws the card every
@@ -205,7 +206,8 @@ export class PlayerStage extends Scene {
 
     showSecret() {
         const secret = this.session.secret;
-        const here = secret && this.session.state?.gameId === secret.gameId && this.session.state?.stage !== 'Results';
+        const state = this.session.state;
+        const here = secret && state?.gameId === secret.gameId && (gameFor(state.gameId)?.showsSecret?.(state) ?? true);
         this.secretPill.setText(here ? `★ ${secret.title}` : '').setVisible(!!here && this.session.secretSeen);
         if (!here || this.session.secretSeen || this.secretCard) return;
 

@@ -4,6 +4,7 @@ import {COLORS, HEX, readableOn} from '../../../../core/theme.js';
 import {createPlatedText} from '../../../../core/ui/Plate.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {TRANSITIONS} from '../../data/transitions.js';
+import {transitionDone} from '../../api.js';
 
 // The same words as the TV while the announcer explains the next part. The first player can skip.
 export class TuringTownPlayerTransition extends PlayerStage {
@@ -44,7 +45,7 @@ export class TuringTownPlayerTransition extends PlayerStage {
     }
 
     skip() {
-        this.session.invoke('TransitionDone', this.session.state.data?.beat).catch(err => console.warn(hubErrorMessage(err)));
+        transitionDone(this.session, this.session.state.data?.beat).catch(err => console.warn(hubErrorMessage(err)));
     }
 
     layout(m) {

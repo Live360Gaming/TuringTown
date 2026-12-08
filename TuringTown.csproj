@@ -26,8 +26,9 @@
         <EmbeddedResource Include="Services\Games\*\Prompts\*.md" />
         <!-- Each minigame's definition (game/src/minigames/<id>/data/game.json): the server reads its "enabled" flag. -->
         <EmbeddedResource Include="game\src\minigames\*\data\game.json" />
-        <!-- The recorded narration list, shared with the client. -->
+        <!-- The recorded narration lists, shared with the client: the night's own, and each game's. -->
         <EmbeddedResource Include="game\src\narration\manifest.json" />
+        <EmbeddedResource Include="game\src\minigames\*\data\narration.json" />
     </ItemGroup>
 
     <!-- The test project lives in a subfolder, so keep its sources out of this project's globbing. -->

@@ -3,6 +3,7 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {gridColumns} from '../../../../core/stage/playerMetrics.js';
 import {COLORS} from '../../../../core/theme.js';
+import {chooseCategories} from '../../api.js';
 
 // Pick up to two categories. Each tap toggles one; the picks are sent as they change.
 export class ShoutOutPlayerCategories extends PlayerStage {
@@ -43,7 +44,7 @@ export class ShoutOutPlayerCategories extends PlayerStage {
         const visit = this.visit;
         const request = this.request = (this.request ?? 0) + 1;
         const current = () => this.isCurrent(visit) && request === this.request;
-        this.session.invoke('ShoutOutCategories', [...this.picked])
+        chooseCategories(this.session, [...this.picked])
             .then(() => { if (current()) this.setStatus('Got it! You can change your picks until time is up.', COLORS.green); })
             .catch(err => { if (current()) this.setStatus(hubErrorMessage(err), COLORS.danger); });
     }

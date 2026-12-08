@@ -2,6 +2,7 @@ import {createTextButton} from '../../../../core/ui/Button.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {COLORS} from '../../../../core/theme.js';
+import {submitHotTopic} from '../../api.js';
 
 // One short answer to the hot topic. It stays hidden unless it is the one shown on the hot seat.
 export class TuringTownPlayerHotTopic extends PlayerStage {
@@ -41,7 +42,7 @@ export class TuringTownPlayerHotTopic extends PlayerStage {
         this.sending = true;
         const visit = this.visit;
         try {
-            await this.session.invoke('SubmitHotTopic', text);
+            await submitHotTopic(this.session, text);
             if (this.isCurrent(visit)) this.statusText.setText('Locked in. You can change it until time is up.').setColor(COLORS.green);
         } catch (err) {
             if (this.isCurrent(visit)) this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);

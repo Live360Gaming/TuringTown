@@ -148,7 +148,12 @@ The optional `GameNight` section (`GameNightOptions`):
    declares the id (`public const string Id`), and a stages class in the game's folder declares its stages as string
    constants (`ShoutOutStages.Question`), so no core file names them. Put the stage data records in the game's folder
    too (no role in any of them). Keep everything in `Services/Games/<Game>/`.
-4. Add `minigames/<id>/` on the client: `index.js` with the scenes (`<GameId>Host<Stage>`, `<GameId>Player<Stage>`),
-   `music.js` (`trackFor`, registered in `minigames/stageMusic.js`) and `data/`. Spread the scenes in `main.js`.
+4. Add `minigames/<id>/` on the client; core finds it by folder, so no core file changes:
+   - `index.js` exporting `SCENES`, the scenes keyed `<GameId>Host<Stage>` and `<GameId>Player<Stage>`;
+   - `game.js` exporting `GAME = {id, trackFor}` (the music for each stage, from its `music.js`), plus the optional hooks
+     `narrationScope(state)` and `showsSecret(state)` (see `minigames/games.js`);
+   - `api.js` with one function per action, over `session.act(action, payload)`;
+   - `data/game.json`, and `data/narration.json` for recorded lines (the same entries as `narration/manifest.json`;
+     keys must be unique across games). `game/test/games.test.js` checks the folder.
 5. Run the tests: `GameModuleContractTests` plays every registered game on the app's own settings (to the end with
    nobody acting and a player dropping, paused, cancelled) and checks no role field is ever broadcast.

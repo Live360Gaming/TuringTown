@@ -2,6 +2,7 @@ import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
+import {answer, buzz} from '../../api.js';
 
 const BUZZ_READY = 0xff2d6f;
 const BUZZ_WAIT = 0x55597d;
@@ -49,7 +50,7 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
         this.sent = true;
         navigator.vibrate?.(60);
         const visit = this.visit;
-        this.session.invoke('Buzz')
+        buzz(this.session)
             .then(() => { if (this.isCurrent(visit)) this.statusText.setText('You buzzed first!'); })
             .catch(err => {
                 if (!this.isCurrent(visit)) return;
@@ -113,7 +114,7 @@ export class ShoutOutPlayerBuzzed extends PlayerStage {
         this.answered = true;
         card.setPicked(true);
         const visit = this.visit;
-        this.session.invoke('ShoutOutAnswer', id)
+        answer(this.session, id)
             .then(() => { if (this.isCurrent(visit)) this.setStatus('Locked in! Look at the TV.'); })
             .catch(err => {
                 if (!this.isCurrent(visit)) return;

@@ -5,7 +5,7 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {getNarration} from '../../../../core/narration/index.js';
-import {truthKey} from '../../../../core/narration/scopes.js';
+import {truthKey} from '../../narration.js';
 import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {narrationEntry} from '../../../../narration/registry.js';
 

@@ -4,6 +4,7 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {roundTitle} from '../../rounds.js';
+import {castVote} from '../../api.js';
 
 const SELECTED = 0x39ff14;
 
@@ -68,7 +69,7 @@ export class TuringTownPlayerVoting extends PlayerStage {
             block.addEventListener('click', async () => {
                 const visit = this.visit;
                 try {
-                    await this.session.invoke('CastVote', entry.playerId);
+                    await castVote(this.session, entry.playerId);
                     if (!this.isCurrent(visit)) return;
                     mark();
                 } catch (err) {
@@ -103,7 +104,7 @@ export class TuringTownPlayerVoting extends PlayerStage {
     async vote(player, bg) {
         const visit = this.visit;
         try {
-            await this.session.invoke('CastVote', player.id);
+            await castVote(this.session, player.id);
             if (!this.isCurrent(visit)) return;
             this.markVote(player, bg);
         } catch (err) {

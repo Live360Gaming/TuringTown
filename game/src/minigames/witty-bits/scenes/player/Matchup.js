@@ -3,6 +3,7 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {COLORS} from '../../../../core/theme.js';
 import {myAnswers} from './Writing.js';
+import {castVote} from '../../api.js';
 
 
 // Vote for the funnier answer. You can change your vote until time is up. Authors sit their own matchup out.
@@ -40,7 +41,7 @@ export class WittyBitsPlayerMatchup extends PlayerStage {
     async vote(answer, card) {
         const visit = this.visit;
         try {
-            await this.session.invoke('CastWittyVote', answer.id);
+            await castVote(this.session, answer.id);
             if (!this.isCurrent(visit)) return;
             this.markVote(card);
         } catch (err) {

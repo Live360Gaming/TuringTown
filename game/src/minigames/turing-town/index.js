@@ -18,8 +18,9 @@ import {TuringTownPlayerReveal} from './scenes/player/Reveal.js';
 import {TuringTownPlayerResults} from './scenes/player/Results.js';
 
 // Every scene of the game. Their keys follow `<GameId><Role><Stage>` (see core/director.js), which is how the
-// director finds the screen for each stage the server announces. main.js spreads this list into the Phaser config.
-export const TURING_TOWN_SCENES = [
+// director finds the screen for each stage the server announces. main.js finds this list by folder and spreads it into
+// the Phaser config.
+export const SCENES = [
     TuringTownHostTutorial,
     TuringTownHostOnboarding,
     TuringTownHostTransition,
