@@ -4,6 +4,8 @@ export const BTN = HEX.blue;
 export const BTN_HOVER = 0x5272d6;
 export const BTN_DISABLED = HEX.surfaceRaised;
 export const PANEL = HEX.surface;
+// How far a button's drawing shrinks while it is held down.
+const PRESSED_SCALE = 0.94;
 
 /** Lights up a rectangle while the pointer is over it. For cards and chips that are not full buttons. */
 export function addHoverFill(rect) {
@@ -47,12 +49,23 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
             .strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
     };
 
+    // Held down: the drawing and the label squash a little (not the hit zone, which stays put), so a tap is felt at
+    // once. It is a state, not an animation, so it shows under reduced motion too. The action still waits for release.
+    const press = on => {
+        const scale = on ? PRESSED_SCALE : 1;
+        gfx.setScale(scale);
+        text.setScale(scale);
+    };
     // The hit area is a zone, so it stays rectangular and at least as big as the drawn button.
     const hit = scene.add.zone(0, 0, width, height)
         .setInteractive({useHandCursor: true})
         .on('pointerover', () => { hover = true; draw(); })
-        .on('pointerout', () => { hover = false; draw(); })
-        .on('pointerup', () => enabled && button.visible && onClick());
+        .on('pointerout', () => { hover = false; press(false); draw(); })
+        .on('pointerdown', () => { if (enabled) press(true); })
+        .on('pointerup', () => {
+            press(false);
+            if (enabled && button.visible) onClick();
+        });
     const text = scene.add.text(0, 0, label, textStyle(look.role, {fontSize, color: look.label})).setOrigin(0.5)
         .setResolution(window.devicePixelRatio || 1);
     const button = scene.add.container(x, y, [gfx, hit, text]);
@@ -104,6 +117,7 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
         hit.setSize(size.width, size.height);
         hit.input.hitArea.setTo(0, 0, size.width, size.height);
         button.setScale(1);
+        press(false);
         restyle();
         return button;
     };

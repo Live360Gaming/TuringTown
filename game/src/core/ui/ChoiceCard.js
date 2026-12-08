@@ -1,7 +1,10 @@
 import {addHoverFill, BTN} from './Button.js';
 import {COLORS, textStyle} from '../theme.js';
+import {pulse} from './motion.js';
 
 const PICKED = 0x39ff14;
+// The card's fill while a finger is on it.
+const PRESSED = 0x2c4bb0;
 
 /**
  * A tappable card with a wrapped label: a category, a trivia answer, a funny answer to vote for. One container
@@ -21,6 +24,8 @@ export function createChoiceCard(scene, label, onTap, {dim = false, align = 'cen
     if (onTap && !dim) {
         bg.setInteractive({useHandCursor: true});
         addHoverFill(bg);
+        // Darker while held, so the tap is felt before the server answers.
+        bg.on('pointerdown', () => bg.setFillStyle(PRESSED)).on('pointerup', () => bg.setFillStyle(BTN));
         (scene.scroller ? scene.scroller.tap(bg, onTap) : bg.on('pointerup', onTap));
     } else if (dim) {
         bg.setAlpha(0.5);
@@ -36,8 +41,12 @@ export function createChoiceCard(scene, label, onTap, {dim = false, align = 'cen
         card.layoutHeight = h;
         return card;
     };
+    let picked = false;
     card.setPicked = on => {
         bg.setStrokeStyle(on ? 6 : 3, on ? PICKED : 0xffffff);
+        // A small pop when it becomes the pick (not on every redraw that keeps it picked).
+        if (on && !picked) pulse(scene, card, {scale: 1.05});
+        picked = on;
         return card;
     };
     return card;
