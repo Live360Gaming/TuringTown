@@ -340,7 +340,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// Changes the state only if the room is still in <paramref name="expected"/>, so a late call can never
     /// overwrite a stage the game has already moved on from.
     /// </summary>
-    internal bool TryUpdateState(Stage expected, Func<GameState, GameState> change, out GameState state)
+    internal bool TryUpdateState(string expected, Func<GameState, GameState> change, out GameState state)
     {
         lock (this)
         {

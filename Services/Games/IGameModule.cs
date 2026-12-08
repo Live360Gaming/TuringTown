@@ -11,7 +11,7 @@ namespace TuringTown.Services.Games;
 /// </summary>
 public interface IGameModule
 {
-    /// <summary>The <see cref="GameState.GameId"/> the game's engine broadcasts (see <see cref="GameIds"/>).</summary>
+    /// <summary>The <see cref="GameState.GameId"/> the game's engine broadcasts (its module's <c>Id</c>; the night's own is <see cref="GameIds.Night"/>).</summary>
     string GameId { get; }
 
     /// <summary>How many seats, and how many of them bots, the game needs.</summary>

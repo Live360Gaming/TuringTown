@@ -28,7 +28,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
     private sealed class TuringTownFirst : IGameNightPlanner
     {
         public Task<GameNightPlan> PlanAsync(GameNightPlanRequest request, CancellationToken ct) =>
-            Task.FromResult(new GameNightPlan([GameIds.TuringTown, GameIds.WittyBits, GameIds.ShoutOut], "Bring it on."));
+            Task.FromResult(new GameNightPlan([TuringTownModule.Id, WittyBitsModule.Id, ShoutOutModule.Id], "Bring it on."));
     }
 
     private readonly WebApplicationFactory<Program> _factory;

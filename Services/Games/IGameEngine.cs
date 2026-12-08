@@ -12,7 +12,7 @@ namespace TuringTown.Services.Games;
 /// </summary>
 public interface IGameEngine : IDisposable
 {
-    /// <summary>The <see cref="GameState.GameId"/> this engine broadcasts (see <see cref="GameIds"/>).</summary>
+    /// <summary>The <see cref="GameState.GameId"/> this engine broadcasts (its module's <c>Id</c>; the night's own is <see cref="GameIds.Night"/>).</summary>
     string GameKey { get; }
 
     /// <summary>

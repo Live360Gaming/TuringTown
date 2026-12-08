@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Tests;
 
@@ -112,7 +113,7 @@ public class GameLineupTests
 
         string[] offered = created.GetProperty("state").GetProperty("availableGames").EnumerateArray()
             .Select(g => g.GetProperty("id").GetString()!).ToArray();
-        Assert.Equal([GameIds.TuringTown, GameIds.WittyBits, GameIds.ShoutOut], offered);
+        Assert.Equal([TuringTownModule.Id, WittyBitsModule.Id, ShoutOutModule.Id], offered);
 
         async Task<HttpResponseMessage> PutAsync(object body, string? hostToken)
         {
@@ -121,13 +122,13 @@ public class GameLineupTests
             return await http.SendAsync(put);
         }
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await PutAsync(new { games = new[] { GameIds.ShoutOut } }, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PutAsync(new { games = new[] { ShoutOutModule.Id } }, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await PutAsync(new { games = new[] { "not-a-game" } }, token)).StatusCode);
 
-        HttpResponseMessage ok = await PutAsync(new { games = new[] { GameIds.ShoutOut }, finalReveal = false }, token);
+        HttpResponseMessage ok = await PutAsync(new { games = new[] { ShoutOutModule.Id }, finalReveal = false }, token);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         JsonElement settings = (await ok.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("settings");
-        Assert.Equal([GameIds.ShoutOut], settings.GetProperty("games").EnumerateArray().Select(g => g.GetString()));
+        Assert.Equal([ShoutOutModule.Id], settings.GetProperty("games").EnumerateArray().Select(g => g.GetString()));
         Assert.False(settings.GetProperty("finalReveal").GetBoolean());
     }
 }

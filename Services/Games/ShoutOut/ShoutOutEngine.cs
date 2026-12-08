@@ -69,7 +69,7 @@ public sealed class ShoutOutEngine : IGameEngine
         _broadcaster = broadcaster;
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
-        _stages = new GameStages(room, broadcaster, _clock, GameIds.ShoutOut, _cts.Token);
+        _stages = new GameStages(room, broadcaster, _clock, ShoutOutModule.Id, _cts.Token);
         _bots = new ShoutOutBotPolicy(options, random);
         _logger = logger;
         _night = night;
@@ -81,7 +81,7 @@ public sealed class ShoutOutEngine : IGameEngine
     {
     }
 
-    public string GameKey => GameIds.ShoutOut;
+    public string GameKey => ShoutOutModule.Id;
 
     public void Cancel()
     {

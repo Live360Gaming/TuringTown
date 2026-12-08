@@ -76,7 +76,8 @@ public sealed class BoundaryTests
             Put("game/src/minigames/beta-game/data/game.json", """{"id":"beta-game"}""");
             Put("game/src/narration/manifest.json", """[{"key":"hello","category":"intro"},{"key":"bye","category":"goodbye"}]""");
 
-            Put("Services/Games/AlphaGame/AlphaEngine.cs", "namespace X;\npublic sealed class AlphaEngine { BetaThing b; string p = \"alpha-task\"; }\n");
+            Put("Services/Games/AlphaGame/AlphaEngine.cs", "namespace X;\npublic sealed class AlphaEngine { BetaThing b; string p = \"alpha-task\"; string s = \"Spin\"; }\n");
+            Put("Services/Games/AlphaGame/AlphaGameStages.cs", "namespace X;\npublic static class AlphaGameStages { public const string Spin = \"Spin\"; }\n");
             Put("Services/Games/AlphaGame/Prompts/alpha-task.md", "version: 1");
             Put("Services/Ai/Prompts/beta-task.md", "version: 1");
             Put("Services/Games/BetaGameEngine.cs", "namespace X;\npublic sealed class BetaThing { string p = \"beta-task\"; }\n");
@@ -90,7 +91,7 @@ public sealed class BoundaryTests
                     Declared d;
                     string s = $"{(true ? "alpha-game" : "x")}";
                     int AlphaGameLimit;
-                    object st = Stage.Spin;
+                    string st = "Spin";
                 }
                 """);
             Put("Program.cs", "using X;\nservices.AddGames(c, g => g\n    .Add<AlphaGameModule, AlphaGameOptions>(AlphaGameOptions.SectionName));\npublic partial class Program { }\n");
@@ -118,6 +119,7 @@ public sealed class BoundaryTests
                 "id Core alpha-game",
                 "name Core AlphaGameLimit",
                 "stage Core Spin",
+                "literal AlphaEngine Spin",
                 "import core/a.js minigames/alpha-game/index.js",
                 "stage core/a.js Spin",
                 "invoke core/a.js Buzz",
@@ -129,7 +131,8 @@ public sealed class BoundaryTests
             Assert.Empty(expected.Except(found));
             Assert.True(scan.StillMisplaced("Declared", "beta-game"));
             // Comments, the registration line and a prompt in its own game's folder are not couplings.
-            Assert.DoesNotContain(found, f => f.StartsWith("ref Program") || f.StartsWith("name Program") || f.Contains("alpha-task") || f.Contains("narration bye"));
+            Assert.DoesNotContain(found, f => f.StartsWith("ref Program") || f.StartsWith("name Program") || f.Contains("alpha-task")
+                || f.Contains("narration bye") || f.Contains("AlphaGameStages"));
             Assert.Single(found, f => f == "id core/a.js alpha-game");
         }
         finally

@@ -33,6 +33,12 @@ internal sealed partial class Boundaries
     /// <summary>Stages core may name: the night's own and the shared tutorial's.</summary>
     public static readonly string[] CoreStages = ["Lobby", "Planning", "Scoreboard", "Finale", "Tutorial"];
 
+    /// <summary>String literals that spell a stage's name but mean something else (type, literal).</summary>
+    public static readonly (string Type, string Literal)[] NotStages =
+    [
+        ("FoundryBotAgent", "Onboarding") // the AI call kind Ai:Calls:Onboarding
+    ];
+
     /// <summary>The narration categories the night itself owns (the Finale's goodbye). Every other line belongs to a game.</summary>
     public static readonly string[] CoreNarrationCategories = ["goodbye"];
 
@@ -107,9 +113,6 @@ internal sealed partial class Boundaries
     [GeneratedRegex(@"\b[A-Za-z_]\w*\b")]
     private static partial Regex Identifier { get; }
 
-    [GeneratedRegex(@"\bStage\.([A-Z]\w*)")]
-    private static partial Regex StageMember { get; }
-
     private string? GameOfPath(string path)
     {
         Match m = Regex.Match(path, "^Services/Games/([A-Za-z0-9]+)/");
@@ -151,7 +154,7 @@ internal sealed partial class Boundaries
             if (GameOfPath(unit.File) != owner && _declaredPlaces.ContainsKey(unit.Name)) _misplaced.Add($"{unit.Name} {owner}");
         }
 
-        foreach (string member in StageEnumMembers(units).Except(CoreStages)) Add("stage", "Stage", member);
+        string[] allStages = GameStageNames().Concat(NightStageNames()).Distinct().ToArray();
         string[] gameStages = GameStageNames().Except(CoreStages).ToArray();
 
         foreach (Unit unit in units)
@@ -163,10 +166,14 @@ internal sealed partial class Boundaries
                 if (game == owner || type == unit.Name || !Regex.IsMatch(code, $@"\b{type}\b")) continue;
                 Add(owner is null ? "ref" : "cross", unit.Name, type);
             }
-            if (owner is not null) continue;
 
-            foreach (Match m in StageMember.Matches(code))
-                if (gameStages.Contains(m.Groups[1].Value)) Add("stage", unit.Name, m.Groups[1].Value);
+            // A stage is named through its stages class, never spelled out elsewhere; core never spells a game's.
+            foreach (string literal in unit.Literals.Where(allStages.Contains).Where(l => !NotStages.Contains((unit.Name, l))))
+            {
+                if (owner is null && gameStages.Contains(literal)) Add("stage", unit.Name, literal);
+                else if (!unit.Name.EndsWith("Stages", StringComparison.Ordinal)) Add("literal", unit.Name, literal);
+            }
+            if (owner is not null) continue;
 
             string names = ProductNamespace.Replace(UsingOrNamespace.Replace(code, ""), "");
             foreach (Match m in Identifier.Matches(names))
@@ -211,14 +218,6 @@ internal sealed partial class Boundaries
 
         Unit MakeUnit(string name, int from, int to) => new(name, file, text.Code[from..to],
             text.Literals.Where(l => l.Position >= from && l.Position < to).Select(l => l.Text).ToArray());
-    }
-
-    private static IEnumerable<string> StageEnumMembers(IEnumerable<Unit> units)
-    {
-        Unit? stage = units.FirstOrDefault(u => u.Name == "Stage" && Regex.IsMatch(u.Code, @"\benum\s+Stage\b"));
-        if (stage is null) return [];
-        string body = stage.Code[(stage.Code.IndexOf('{') + 1)..stage.Code.LastIndexOf('}')];
-        return Regex.Matches(body, @"\b([A-Z]\w*)\b").Select(m => m.Groups[1].Value);
     }
 
     /// <summary>A prompt belongs to the one game whose code names it; it should then live in that game's folder.</summary>
@@ -315,11 +314,14 @@ internal sealed partial class Boundaries
     }
 
     /// <summary>The stages the games send (not the night's), from the wire baseline <c>Baselines/stages.txt</c>.</summary>
-    private IEnumerable<string> GameStageNames() =>
+    private IEnumerable<string> GameStageNames() => WireStages().Where(p => _games.Contains(p.GameId)).Select(p => p.Stage).Distinct();
+
+    /// <summary>The night's own stages, from the same baseline.</summary>
+    private IEnumerable<string> NightStageNames() => WireStages().Where(p => !_games.Contains(p.GameId)).Select(p => p.Stage).Distinct();
+
+    private IEnumerable<(string GameId, string Stage)> WireStages() =>
         File.ReadAllLines(Path.Combine(_root, "TuringTown.Tests", "Baselines", "stages.txt"))
             .Where(l => l.Length > 0 && !l.StartsWith('#'))
             .Select(l => l.Split(' '))
-            .Where(p => _games.Contains(p[0]))
-            .Select(p => p[1])
-            .Distinct();
+            .Select(p => (p[0], p[1]));
 }

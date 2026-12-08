@@ -36,7 +36,7 @@ internal sealed class WittyHarness : IRoomBroadcaster
     public Task<GameOutcome> Outcome { get; }
     public List<Player> Humans { get; } = [];
     public List<GameState> States { get; } = [];
-    public List<(Stage Stage, string Json)> Messages { get; } = [];
+    public List<(string Stage, string Json)> Messages { get; } = [];
 
     public WittyBitsOptions Options { get; } = new()
     {
@@ -69,7 +69,7 @@ internal sealed class WittyHarness : IRoomBroadcaster
         Outcome = Task.Run(Engine.PlayAsync);
     }
 
-    public Stage Stage => Room.State.Stage;
+    public string Stage => Room.State.Stage;
     public IReadOnlyList<PlayerSeat> Seats => Room.GetSeats();
     public Guid BotId => Seats.First(s => s.IsBot).Id;
     public WritingData Writing => (WritingData)Room.State.Data!;
@@ -86,7 +86,7 @@ internal sealed class WittyHarness : IRoomBroadcaster
         throw new TimeoutException($"Never reached: {what} (stuck in {Room.State.Stage} {Room.State.Round}/{Room.State.Step})");
     }
 
-    public Task ToAsync(Stage stage, int? round = null, int? step = null) =>
+    public Task ToAsync(string stage, int? round = null, int? step = null) =>
         UntilAsync(() => Stage == stage && (round is null || Room.State.Round == round) && (step is null || Room.State.Step == step), $"{stage} {round} {step}");
 
     public async Task ToWritingAsync(int round = 1)

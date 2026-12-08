@@ -1,5 +1,3 @@
-using TuringTown.Models;
-
 namespace TuringTown.Tests;
 
 /// <summary>
@@ -8,6 +6,6 @@ namespace TuringTown.Tests;
 /// </summary>
 public static class CommonStages
 {
-    public const Stage Tutorial = Stage.Tutorial;
-    public const Stage Results = Stage.Results;
+    public const string Tutorial = "Tutorial";
+    public const string Results = "Results";
 }

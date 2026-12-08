@@ -22,8 +22,6 @@
 #
 # Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
 @S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
-@S2 Every game's stages are in the core Stage enum. Removed by StageId and game-local stage constants (D1).
-@S4 Core spells the game ids (GameIds). Each module owns its id (D1).
 @S5 Turing Town's scoring rules are in the night (GameOutcome.Winner/Imposter/BonusSeatPoints, GameNightOptions.TuringTownWinPoints). Removed by GameResult and INightScoring (D3).
 @S6 The night waits on the Results stage by name. Removed by IAwaitsContinue (D2).
 @S7 NightContext has a typed field one game writes and another reads (RoomEras). Removed by declared night facts (D4).
@@ -47,29 +45,6 @@ S1 ref GameHub OnboardingAnswer
 S1 ref GameHub ShoutOutEngine
 S1 ref GameHub TuringTownEngine
 S1 ref GameHub WittyBitsEngine
-
-S2 stage Stage AnswerReveal
-S2 stage Stage Buzzed
-S2 stage Stage Categories
-S2 stage Stage Discussion
-S2 stage Stage HotTopic
-S2 stage Stage Matchup
-S2 stage Stage MatchupResult
-S2 stage Stage Onboarding
-S2 stage Stage Question
-S2 stage Stage RapidFire
-S2 stage Stage Results
-S2 stage Stage Reveal
-S2 stage Stage Transition
-S2 stage Stage Voting
-S2 stage Stage Writing
-
-S4 id GameIds shout-out
-S4 id GameIds turing-town
-S4 id GameIds witty-bits
-S4 name GameIds ShoutOut
-S4 name GameIds TuringTown
-S4 name GameIds WittyBits
 
 S5 member GameOutcome.BonusSeatPoints
 S5 member GameOutcome.Imposter

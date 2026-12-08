@@ -86,7 +86,7 @@ internal sealed class Harness : IRoomBroadcaster
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public record Sent(string Kind, Stage StageAtSend, string Json);
+    public record Sent(string Kind, string StageAtSend, string Json);
 
     public Room Room { get; }
     public FakeTimeProvider Time { get; } = new();
@@ -148,12 +148,12 @@ internal sealed class Harness : IRoomBroadcaster
         Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, familyFriendly));
         Assert.Equal(RoomStartError.None, Room.TryStart(TuringTownEngine.BotCountFor));
         // Outside a game night the engine is the whole game, so the room goes straight to its first stage.
-        Room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Tutorial, 0, 0, null, null));
+        Room.SetState(new GameState(TuringTownModule.Id, TuringTownStages.Tutorial, 0, 0, null, null));
         Engine = new TuringTownEngine(Room, agent ?? Agent, questions ?? new TestQuestionGenerator(), Memory, archive ?? Archive, contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, host: host);
         Engine.Start();
     }
 
-    public Stage Stage => Room.State.Stage;
+    public string Stage => Room.State.Stage;
 
     public Guid BotId => Room.GetSeats().First(s => s.IsBot).Id;
 
@@ -187,7 +187,7 @@ internal sealed class Harness : IRoomBroadcaster
         throw new TimeoutException($"Never reached: {what} (stuck in {Stage})");
     }
 
-    public Task ToAsync(Stage stage, int? round = null) =>
+    public Task ToAsync(string stage, int? round = null) =>
         UntilAsync(() => Stage == stage && (round is null || Room.State.Round == round), $"{stage} {round}");
 
     /// <summary>

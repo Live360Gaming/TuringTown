@@ -3,66 +3,13 @@ using System.Text.Json.Serialization;
 namespace TuringTown.Models;
 
 /// <summary>
-/// The ids clients use to pick the scenes for a state (<c>&lt;GameId&gt;&lt;Role&gt;&lt;Stage&gt;</c>, see core/director.js).
+/// The id of the game night's own screens. Clients pick the scenes for a state by its id
+/// (<c>&lt;GameId&gt;&lt;Role&gt;&lt;Stage&gt;</c>, see core/director.js); each game's id is its module's <c>Id</c>.
 /// </summary>
 public static class GameIds
 {
     /// <summary>The game night itself: the lobby, Planning, the Scoreboard between games and the Finale.</summary>
     public const string Night = "game-night";
-
-    public const string TuringTown = "turing-town";
-
-    public const string WittyBits = "witty-bits";
-
-    public const string ShoutOut = "shout-out";
-}
-
-/// <summary>
-/// Every stage any game can be in. The game night owns Lobby, Planning, Scoreboard and Finale; each game uses its own
-/// stages in between (Turing Town: Tutorial to Results). See docs/game-night.md and docs/game-flow.md.
-/// </summary>
-public enum Stage
-{
-    Lobby,
-    Tutorial,
-    Onboarding,
-    Discussion,
-    Voting,
-    Reveal,
-    Results,
-    Planning,
-    Scoreboard,
-    Finale,
-
-    /// <summary>Turing Town: five public questions.</summary>
-    RapidFire,
-
-    /// <summary>Turing Town: everyone answers the hot topic; only the drawn answer is ever shown.</summary>
-    HotTopic,
-
-    /// <summary>Turing Town: the TV explains the next part.</summary>
-    Transition,
-
-    /// <summary>Witty Bits: players write their answers to the prompts they were given.</summary>
-    Writing,
-
-    /// <summary>Witty Bits: the answers to one prompt, with no authors, and everyone else votes.</summary>
-    Matchup,
-
-    /// <summary>Witty Bits: who wrote which answer, the votes and the points.</summary>
-    MatchupResult,
-
-    /// <summary>Shout Out: everyone picks the trivia categories they like.</summary>
-    Categories,
-
-    /// <summary>Shout Out: a trivia question is up and anyone may buzz in.</summary>
-    Question,
-
-    /// <summary>Shout Out: one player buzzed and is answering.</summary>
-    Buzzed,
-
-    /// <summary>Shout Out: the right answer, who got it and the points.</summary>
-    AnswerReveal
 }
 
 /// <summary>
@@ -71,6 +18,8 @@ public enum Stage
 /// role before the reveal.
 /// </summary>
 /// <param name="GameId">Which game is running (lets the client pick the right scenes).</param>
+/// <param name="Stage">The stage, one of the night's (<see cref="NightStages"/>) or one the game declares in its own
+/// stages class. Clients pick the scene <c>&lt;GameId&gt;&lt;Role&gt;&lt;Stage&gt;</c>.</param>
 /// <param name="Round">Discussion/vote round, starting at 1. 0 before the first round.</param>
 /// <param name="Step">Free-form step within a stage (e.g. the tutorial step).</param>
 /// <param name="EndsAtUtcMs">Unix milliseconds when the stage ends, or null if it has no deadline.</param>
@@ -78,7 +27,7 @@ public enum Stage
 /// Unix milliseconds when the host paused the game, or null while it runs. While paused the time left is
 /// <c>EndsAtUtcMs - PausedAtUtcMs</c>; on resume the server pushes <paramref name="EndsAtUtcMs"/> back by the pause.
 /// </param>
-public sealed record GameState(string GameId, Stage Stage, int Round, int Step, long? EndsAtUtcMs, object? Data, long? PausedAtUtcMs = null)
+public sealed record GameState(string GameId, string Stage, int Round, int Step, long? EndsAtUtcMs, object? Data, long? PausedAtUtcMs = null)
 {
     public static GameState InLobby(string gameId) => new(gameId, NightStages.Lobby, 0, 0, null, null);
 

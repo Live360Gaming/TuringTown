@@ -118,7 +118,7 @@ public class IntegrityTests
         Assert.True(planning.Seq > lobby.Seq);
         Assert.True(planning.StageSeq > lobby.StageSeq);
 
-        GameState tutorial = room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Tutorial, 0, 0, null, null));
+        GameState tutorial = room.SetState(new GameState(TuringTownModule.Id, TuringTownStages.Tutorial, 0, 0, null, null));
         Assert.True(room.TryUpdateState(TuringTownStages.Tutorial, s => s with { Step = 2 }, out GameState step));
         Assert.Equal(tutorial.Seq + 1, step.Seq);
         Assert.Equal(tutorial.StageSeq, step.StageSeq);
@@ -127,7 +127,7 @@ public class IntegrityTests
         Assert.False(room.RecordProgress(new ProgressInfo(planning.StageSeq, 1, 2)));
         Assert.True(room.RecordProgress(new ProgressInfo(step.StageSeq, 1, 3)));
         Assert.Equal(new ProgressInfo(step.StageSeq, 1, 3), room.Snapshot().Progress);
-        room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Onboarding, 0, 0, null, null));
+        room.SetState(new GameState(TuringTownModule.Id, TuringTownStages.Onboarding, 0, 0, null, null));
         Assert.Null(room.Snapshot().Progress);
     }
 
@@ -137,10 +137,10 @@ public class IntegrityTests
         Room room = LobbyWith(2);
         Assert.Equal(RoomStartError.None, room.TryStart(_ => 1));
         Guid bot = room.GetSeats().Single(s => s.IsBot).Id;
-        room.SetState(new GameState(GameIds.TuringTown, TuringTownStages.Transition, 3, 0, null, null));
+        room.SetState(new GameState(TuringTownModule.Id, TuringTownStages.Transition, 3, 0, null, null));
 
         GameClock clock = new(new FakeTimeProvider(), CancellationToken.None);
-        GameStages stages = new(room, new Quiet(), clock, GameIds.TuringTown, CancellationToken.None);
+        GameStages stages = new(room, new Quiet(), clock, TuringTownModule.Id, CancellationToken.None);
         Assert.True(clock.Pause());
         long before = room.State.Seq;
 
@@ -212,7 +212,7 @@ public class IntegrityTests
         Harness.Sent[] beforeResults = all.TakeWhile(m => m.StageAtSend != TuringTownStages.Results).ToArray();
 
         // Every part of the show was checked, not just the discussion and the votes.
-        foreach (Stage stage in new[] { TuringTownStages.Onboarding, TuringTownStages.RapidFire, TuringTownStages.HotTopic, TuringTownStages.Transition, TuringTownStages.Discussion, TuringTownStages.Voting })
+        foreach (string stage in new[] { TuringTownStages.Onboarding, TuringTownStages.RapidFire, TuringTownStages.HotTopic, TuringTownStages.Transition, TuringTownStages.Discussion, TuringTownStages.Voting })
             Assert.True(beforeReveal.Any(m => m.StageAtSend == stage), $"nothing sent during {stage}: {string.Join(",", beforeReveal.Select(m => m.StageAtSend).Distinct())}");
 
         // (The first vote's Reveal names the "wasBot" field, empty; it is checked per bot below.)

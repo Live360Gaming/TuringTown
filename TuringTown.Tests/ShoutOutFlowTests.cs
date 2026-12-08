@@ -30,7 +30,7 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
     public Task<GameOutcome> Outcome { get; }
     public List<Player> Humans { get; } = [];
     public List<GameState> States { get; } = [];
-    public List<(Stage Stage, string Json)> Messages { get; } = [];
+    public List<(string Stage, string Json)> Messages { get; } = [];
     public List<(int Done, int Total)> ProgressEvents { get; } = [];
 
     public ShoutOutOptions Options { get; } = new()
@@ -68,7 +68,7 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
         Outcome = Task.Run(Engine.PlayAsync);
     }
 
-    public Stage Stage => Room.State.Stage;
+    public string Stage => Room.State.Stage;
     public IReadOnlyList<PlayerSeat> Seats => Room.GetSeats();
     public TriviaQuestionData Question => (TriviaQuestionData)Room.State.Data!;
 
@@ -83,7 +83,7 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
         throw new TimeoutException($"Never reached: {what} (stuck in {Room.State.Stage} {Room.State.Round}/{Room.State.Step})");
     }
 
-    public Task ToAsync(Stage stage, int? round = null) =>
+    public Task ToAsync(string stage, int? round = null) =>
         UntilAsync(() => Stage == stage && (round is null || Room.State.Round == round), $"{stage} {round}");
 
     /// <summary>Through the tutorial and the category vote (every human picks the first category) to question 1.</summary>

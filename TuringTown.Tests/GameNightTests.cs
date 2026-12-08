@@ -111,7 +111,7 @@ public class GameNightTests
             throw new TimeoutException($"Never reached: {what} (stuck in {Room.State.GameId} {Room.State.Stage})");
         }
 
-        public Task AtAsync(string gameId, Stage stage) => UntilAsync(() => Room.State.GameId == gameId && Room.State.Stage == stage, $"{gameId} {stage}");
+        public Task AtAsync(string gameId, string stage) => UntilAsync(() => Room.State.GameId == gameId && Room.State.Stage == stage, $"{gameId} {stage}");
 
         /// <summary>Ends the current game's Results (or the Scoreboard / Finale) the way the host's button does.</summary>
         public void Continue() => Assert.Null(Night.Continue(Room.State.StageSeq));
@@ -127,7 +127,7 @@ public class GameNightTests
             await AtAsync(GameIds.Night, NightStages.Finale);
         }
 
-        public T Last<T>(Stage stage)
+        public T Last<T>(string stage)
         {
             lock (States) return (T)States.Last(s => s.Stage == stage && s.GameId == GameIds.Night).Data!;
         }

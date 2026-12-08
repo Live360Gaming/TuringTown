@@ -1,5 +1,3 @@
-using TuringTown.Models;
-
 namespace TuringTown.Services.Games;
 
 /// <summary>
@@ -7,9 +5,9 @@ namespace TuringTown.Services.Games;
 /// </summary>
 public static class WittyBitsStages
 {
-    public const Stage Tutorial = Stage.Tutorial;
-    public const Stage Writing = Stage.Writing;
-    public const Stage Matchup = Stage.Matchup;
-    public const Stage MatchupResult = Stage.MatchupResult;
-    public const Stage Results = Stage.Results;
+    public const string Tutorial = "Tutorial";
+    public const string Writing = "Writing";
+    public const string Matchup = "Matchup";
+    public const string MatchupResult = "MatchupResult";
+    public const string Results = "Results";
 }

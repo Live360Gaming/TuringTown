@@ -13,8 +13,8 @@ public class GameNightAiTests
 {
     private static readonly IReadOnlyList<PlannableGame> Games =
     [
-        new(GameIds.TuringTown, "Turing Town", "social deduction"),
-        new(GameIds.WittyBits, "Witty Bits", "comedy writing")
+        new(TuringTownModule.Id, "Turing Town", "social deduction"),
+        new(WittyBitsModule.Id, "Witty Bits", "comedy writing")
     ];
 
     private static WittyAnswerRequest Answer(string prompt = "A bad name for a goldfish", TeamContext? night = null, ContentPolicy? policy = null) =>

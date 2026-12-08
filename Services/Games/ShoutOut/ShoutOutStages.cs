@@ -1,5 +1,3 @@
-using TuringTown.Models;
-
 namespace TuringTown.Services.Games;
 
 /// <summary>
@@ -7,10 +5,10 @@ namespace TuringTown.Services.Games;
 /// </summary>
 public static class ShoutOutStages
 {
-    public const Stage Tutorial = Stage.Tutorial;
-    public const Stage Categories = Stage.Categories;
-    public const Stage Question = Stage.Question;
-    public const Stage Buzzed = Stage.Buzzed;
-    public const Stage AnswerReveal = Stage.AnswerReveal;
-    public const Stage Results = Stage.Results;
+    public const string Tutorial = "Tutorial";
+    public const string Categories = "Categories";
+    public const string Question = "Question";
+    public const string Buzzed = "Buzzed";
+    public const string AnswerReveal = "AnswerReveal";
+    public const string Results = "Results";
 }

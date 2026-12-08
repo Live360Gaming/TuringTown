@@ -18,7 +18,10 @@ public sealed class TuringTownModule(
     /// <summary>1 bot for up to 4 humans, 2 for more (see <see cref="TuringTownEngine.BotCountFor"/>).</summary>
     public static SeatRules SeatRules { get; } = new(0, TuringTownEngine.BotCountFor);
 
-    public string GameId => GameIds.TuringTown;
+    /// <summary>The game's id: its folder under game/src/minigames and the <c>id</c> in its game.json.</summary>
+    public const string Id = "turing-town";
+
+    public string GameId => Id;
 
     public SeatRules Seats => SeatRules;
 

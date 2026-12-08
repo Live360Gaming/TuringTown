@@ -5,8 +5,8 @@ namespace TuringTown.Models;
 /// </summary>
 public static class NightStages
 {
-    public const Stage Lobby = Stage.Lobby;
-    public const Stage Planning = Stage.Planning;
-    public const Stage Scoreboard = Stage.Scoreboard;
-    public const Stage Finale = Stage.Finale;
+    public const string Lobby = "Lobby";
+    public const string Planning = "Planning";
+    public const string Scoreboard = "Scoreboard";
+    public const string Finale = "Finale";
 }

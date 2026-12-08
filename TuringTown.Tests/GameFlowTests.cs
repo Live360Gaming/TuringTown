@@ -16,7 +16,7 @@ public class GameFlowTests
         await h.ToAsync(TuringTownStages.Reveal, 1);
 
         // Collapse repeats (tutorial steps etc.) and compare the order the clients were told about.
-        List<Stage> order = h.States.Select(s => s.Stage).Aggregate(new List<Stage>(), (list, s) =>
+        List<string> order = h.States.Select(s => s.Stage).Aggregate(new List<string>(), (list, s) =>
         {
             if (list.Count == 0 || list[^1] != s) list.Add(s);
             return list;

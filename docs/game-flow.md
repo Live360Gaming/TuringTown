@@ -327,7 +327,7 @@ character picker scrolls once there are more characters than two rows hold.
 
 ### Add a stage or a game
 
-- **New stage:** add it to `Stage` and the engine's flow, then add `<GameId>Host<Stage>` and `<GameId>Player<Stage>` scenes.
+- **New stage:** add it to `TuringTownStages` and the engine's flow, then add `<GameId>Host<Stage>` and `<GameId>Player<Stage>` scenes.
 - **New game:** see [game-night.md](game-night.md#adding-a-game). Engines share `GameClock` (time and pause),
   `GameStages` (entering a stage, pausing) and implement `IGameEngine`.
 

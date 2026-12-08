@@ -16,7 +16,10 @@ public sealed class ShoutOutModule(
     /// <summary>Plays with whoever is seated.</summary>
     public static SeatRules SeatRules => SeatRules.Any;
 
-    public string GameId => GameIds.ShoutOut;
+    /// <summary>The game's id: its folder under game/src/minigames and the <c>id</c> in its game.json.</summary>
+    public const string Id = "shout-out";
+
+    public string GameId => Id;
 
     public SeatRules Seats => SeatRules;
 

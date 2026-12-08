@@ -1,5 +1,3 @@
-using TuringTown.Models;
-
 namespace TuringTown.Services.Games;
 
 /// <summary>
@@ -8,13 +6,13 @@ namespace TuringTown.Services.Games;
 /// </summary>
 public static class TuringTownStages
 {
-    public const Stage Tutorial = Stage.Tutorial;
-    public const Stage Onboarding = Stage.Onboarding;
-    public const Stage RapidFire = Stage.RapidFire;
-    public const Stage HotTopic = Stage.HotTopic;
-    public const Stage Transition = Stage.Transition;
-    public const Stage Discussion = Stage.Discussion;
-    public const Stage Voting = Stage.Voting;
-    public const Stage Reveal = Stage.Reveal;
-    public const Stage Results = Stage.Results;
+    public const string Tutorial = "Tutorial";
+    public const string Onboarding = "Onboarding";
+    public const string RapidFire = "RapidFire";
+    public const string HotTopic = "HotTopic";
+    public const string Transition = "Transition";
+    public const string Discussion = "Discussion";
+    public const string Voting = "Voting";
+    public const string Reveal = "Reveal";
+    public const string Results = "Results";
 }

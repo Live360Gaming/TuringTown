@@ -15,7 +15,10 @@ public sealed class WittyBitsModule(
     /// <summary>At least four players, so every matchup has someone to vote on it; bots fill the gap.</summary>
     public static SeatRules SeatRules { get; } = new(4, _ => 0);
 
-    public string GameId => GameIds.WittyBits;
+    /// <summary>The game's id: its folder under game/src/minigames and the <c>id</c> in its game.json.</summary>
+    public const string Id = "witty-bits";
+
+    public string GameId => Id;
 
     public SeatRules Seats => SeatRules;
 

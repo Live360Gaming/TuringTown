@@ -67,12 +67,12 @@ public sealed class WittyBitsEngine : IGameEngine
         _broadcaster = broadcaster;
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
-        _stages = new GameStages(room, broadcaster, _clock, GameIds.WittyBits, _cts.Token);
+        _stages = new GameStages(room, broadcaster, _clock, WittyBitsModule.Id, _cts.Token);
         _logger = logger;
         _night = night;
     }
 
-    public string GameKey => GameIds.WittyBits;
+    public string GameKey => WittyBitsModule.Id;
 
     public void Cancel()
     {
@@ -458,9 +458,9 @@ public sealed class WittyBitsEngine : IGameEngine
         return await _contentFilter.IsAllowedAsync(clean, _room.ContentPolicy, ct) ? clean : null;
     }
 
-    private (Stage Stage, int Done, int Total) ComputeProgress()
+    private (string Stage, int Done, int Total) ComputeProgress()
     {
-        Stage stage = _room.State.Stage;
+        string stage = _room.State.Stage;
         Dictionary<Guid, PlayerSeat> seats = _room.GetSeats().ToDictionary(s => s.Id);
         bool Required(Guid id) => seats.TryGetValue(id, out PlayerSeat s) && (s.IsBot || s.Connected);
 
@@ -484,7 +484,7 @@ public sealed class WittyBitsEngine : IGameEngine
     /// <summary>Tells the room how far along the stage is, and ends it early once everyone required is done.</summary>
     private async Task UpdateProgressAsync()
     {
-        (Stage Stage, int Done, int Total) progress;
+        (string Stage, int Done, int Total) progress;
         TaskCompletionSource signal;
         long stageSeq;
         lock (_gate)

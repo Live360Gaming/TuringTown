@@ -23,6 +23,12 @@ public sealed record NightLineup(IReadOnlyList<NightGameEntry> Order, bool Final
 /// </summary>
 public sealed class GameNight : IDisposable
 {
+    /// <summary>
+    /// The stage every game holds for the host or leader to continue. The night should not know it (audit item S6):
+    /// it goes when games tell the night what they hold (IAwaitsContinue, phase D2).
+    /// </summary>
+    private const string ResultsStage = "Results";
+
     private readonly Room _room;
     private readonly IReadOnlyList<NightGameEntry> _catalog;
     private readonly IGameNightPlanner _planner;
@@ -369,7 +375,7 @@ public sealed class GameNight : IDisposable
         _onFinished?.Invoke(this);
     }
 
-    private async Task EnterStageAsync(Stage stage, TimeSpan duration, object data, IEnumerable<Guid>? unmask = null)
+    private async Task EnterStageAsync(string stage, TimeSpan duration, object data, IEnumerable<Guid>? unmask = null)
     {
         _cts.Token.ThrowIfCancellationRequested();
         GameState state = _room.SetState(new GameState(GameIds.Night, stage, 0, 0, _clock.EndsAt(duration), data), unmask);
@@ -403,7 +409,7 @@ public sealed class GameNight : IDisposable
             if (state.StageSeq != stageSeq) return "That part is already over.";
             if (_continuedSeq == stageSeq) return null;
 
-            if (state.Stage == Stage.Results && _current is { } engine)
+            if (state.Stage == ResultsStage && _current is { } engine)
             {
                 string? error = engine.EndResults();
                 if (error is null) _continuedSeq = stageSeq;

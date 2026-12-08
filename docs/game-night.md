@@ -124,8 +124,10 @@ The optional `GameNight` section (`GameNightOptions`):
    engine from the night's room, agents and `NightContext` (pass that to its bots). Register it with its options section
    in `Program.cs`: `games.Add<MyGameModule, MyGameOptions>(MyGameOptions.SectionName)`.
 3. Give it a `data/game.json` with `"id"`, `"name"`, `"planner"` (what the AI planner is told: the rules and how it
-   scores) and `"enabled"`. The app does not start if a registered game has no name or planner blurb. Add a `GameIds`
-   constant, any new `Stage` values and data records (no role in any of them).
+   scores) and `"enabled"`. The app does not start if a registered game has no name or planner blurb. The module
+   declares the id (`public const string Id`), and a stages class in the game's folder declares its stages as string
+   constants (`ShoutOutStages.Question`), so no core file names them. Put the stage data records in the game's folder
+   too (no role in any of them). Keep everything in `Services/Games/<Game>/`.
 4. Add `minigames/<id>/` on the client: `index.js` with the scenes (`<GameId>Host<Stage>`, `<GameId>Player<Stage>`),
    `music.js` (`trackFor`, registered in `minigames/stageMusic.js`) and `data/`. Spread the scenes in `main.js`.
 5. Run the tests: `GameModuleContractTests` plays every registered game on the app's own settings (to the end with

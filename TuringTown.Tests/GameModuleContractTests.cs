@@ -133,7 +133,7 @@ public class GameModuleContractTests
         using WebApplicationFactory<Program> factory = new();
         GameCatalog catalog = factory.Services.GetRequiredService<GameCatalog>();
 
-        Assert.Equal([GameIds.TuringTown, GameIds.WittyBits, GameIds.ShoutOut], catalog.Modules.Select(m => m.GameId));
+        Assert.Equal([TuringTownModule.Id, WittyBitsModule.Id, ShoutOutModule.Id], catalog.Modules.Select(m => m.GameId));
         for (int humans = 1; humans <= 12; humans++)
             Assert.Equal(TestSeats.BotCountFor(humans), catalog.BotCountFor(humans));
     }

@@ -105,7 +105,7 @@ public sealed partial class TuringTownEngine : IGameEngine
         _broadcaster = broadcaster;
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
-        _stages = new GameStages(room, broadcaster, _clock, GameIds.TuringTown, _cts.Token);
+        _stages = new GameStages(room, broadcaster, _clock, TuringTownModule.Id, _cts.Token);
         _chat = new ChatLog(options.TranscriptLimit, options.ChatMinIntervalMs);
         _logger = logger;
         _onFinished = onFinished;
@@ -120,7 +120,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     /// <summary>Identifies this game in the bot memory store.</summary>
     internal Guid GameId => _gameId;
 
-    public string GameKey => GameIds.TuringTown;
+    public string GameKey => TuringTownModule.Id;
 
     /// <summary>
     /// Completes when a game started with <see cref="Start"/> has ended and the room is back in the lobby.
@@ -564,7 +564,7 @@ public sealed partial class TuringTownEngine : IGameEngine
 
     // ---------------------------------------------------------------- stage helpers
 
-    private Task EnterStageAsync(Stage stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null) =>
+    private Task EnterStageAsync(string stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null) =>
         _stages.EnterAsync(stage, round, step, duration, data, unmask);
 
     private Task CurrentSignal()
@@ -575,9 +575,9 @@ public sealed partial class TuringTownEngine : IGameEngine
 
     // ---------------------------------------------------------------- progress
 
-    private (Stage Stage, int Done, int Total) ComputeProgress()
+    private (string Stage, int Done, int Total) ComputeProgress()
     {
-        Stage stage = _room.State.Stage;
+        string stage = _room.State.Stage;
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
 
         switch (stage)
@@ -618,7 +618,7 @@ public sealed partial class TuringTownEngine : IGameEngine
     /// </summary>
     private async Task UpdateProgressAsync()
     {
-        (Stage Stage, int Done, int Total) progress;
+        (string Stage, int Done, int Total) progress;
         TaskCompletionSource signal;
         long stageSeq;
         lock (_gate)

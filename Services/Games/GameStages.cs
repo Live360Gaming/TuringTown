@@ -16,7 +16,7 @@ internal sealed class GameStages(Room room, IRoomBroadcaster broadcaster, GameCl
     /// become public together with the state that announces them (see <see cref="Room.SetState"/>), so a client joining
     /// while the stage waits on a pause cannot see them early.
     /// </summary>
-    public async Task EnterAsync(Stage stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null)
+    public async Task EnterAsync(string stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null)
     {
         while (true)
         {
@@ -48,7 +48,7 @@ internal sealed class GameStages(Room room, IRoomBroadcaster broadcaster, GameCl
         await _stateSend.WaitAsync(gameToken);
         try
         {
-            Stage stage = room.State.Stage;
+            string stage = room.State.Stage;
             if (room.State.GameId != gameKey) return "The game is not running.";
 
             long now = clock.ToUnixMs(clock.UtcNow);
