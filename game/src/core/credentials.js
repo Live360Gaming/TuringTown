@@ -11,9 +11,12 @@
  *  - `clear(expected)` removes it only if it still belongs to `expected`: closing an old game never removes the seat
  *    of a newer one.
  *  - The old sessionStorage entry (before this) is moved over once.
+ *  - A seat the player quit during a game is kept apart (`keepLeft`): the server keeps it (they are only away), so
+ *    joining that room again goes back into it (`left`), but the site never reopens it by itself.
  * Storage can be missing or throw (private windows); everything then quietly does nothing.
  */
 export const CREDENTIALS_KEY = 'turingtown.player';
+export const LEFT_KEY = 'turingtown.left';
 const TAB_KEY = 'turingtown.tab';
 export const TTL_MS = 12 * 60 * 60 * 1000;
 /** A seat whose tab has not checked in for this long is free for another tab on this device. */
@@ -45,6 +48,8 @@ export function createCredentialStore({local, session, now = () => Date.now(), n
         }
     };
     const same = (a, b) => !!a && !!b && a.roomCode === b.roomCode && a.playerId === b.playerId && a.playerToken === b.playerToken;
+    // Room codes as typed: any case, with or without the dash.
+    const sameRoom = (a, b) => String(a).replace(/[^a-z0-9]/gi, '').toUpperCase() === String(b).replace(/[^a-z0-9]/gi, '').toUpperCase();
 
     function tabId() {
         let id = read(session, TAB_KEY);
@@ -73,8 +78,10 @@ export function createCredentialStore({local, session, now = () => Date.now(), n
         return value;
     }
 
+    /** Saves the seat this device plays. It replaces any seat quit earlier (see `keepLeft`). */
     function save({roomCode, playerId, playerToken}) {
         const at = now();
+        write(local, LEFT_KEY, null);
         write(local, CREDENTIALS_KEY, JSON.stringify({roomCode, playerId, playerToken, savedAt: at, lastActiveAt: at, tabId: tabId(), tabSeenAt: at}));
     }
 
@@ -105,7 +112,23 @@ export function createCredentialStore({local, session, now = () => Date.now(), n
         return true;
     }
 
-    return {load, save, touch, letGo, clear, ownedElsewhere, same};
+    /** The player quit this seat during a game: keep it so joining that room again goes back into it. */
+    function keepLeft({roomCode, playerId, playerToken}) {
+        write(local, LEFT_KEY, JSON.stringify({roomCode, playerId, playerToken, savedAt: now()}));
+    }
+
+    /** The seat quit during a game, in `roomCode` if given (as typed), unless it has expired. */
+    function left(roomCode = null) {
+        const value = parse(read(local, LEFT_KEY));
+        if (!value) return null;
+        if (!(now() - (value.savedAt ?? 0) < TTL_MS)) {
+            write(local, LEFT_KEY, null);
+            return null;
+        }
+        return roomCode == null || sameRoom(value.roomCode, roomCode) ? value : null;
+    }
+
+    return {load, save, touch, letGo, clear, ownedElsewhere, same, keepLeft, left};
 }
 
 const browserStorage = name => {

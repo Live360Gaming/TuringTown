@@ -529,14 +529,26 @@ export function loadCredentials() {
     return saved && !credentials.ownedElsewhere(saved) ? saved : null;
 }
 
-/** Leave the room for good and go back to the main menu. Safe to call twice (see core/leave.js). */
+/** The seat this device quit during a game in `roomCode` (as typed), or any such seat; see core/credentials.js. */
+export function leftSeat(roomCode = null) {
+    return credentials.left(roomCode);
+}
+
+/**
+ * Leave the room and go back to the main menu. Safe to call twice (see core/leave.js). In a game the server keeps the
+ * seat (the player is only away), so it is kept aside: joining that room again goes back into it.
+ */
 export function leaveToMenu(scene) {
     const game = scene.game;
     return leaveSession(getSession(scene), {
         stopReconnecting: session => session.reconnector?.stop(),
         invoke: (session, method) => session.invoke(method),
         close: session => closeSession(game, session),
-        clear: session => { if (session.seat) credentials.clear(session.seat); },
+        clear: session => {
+            if (!session.seat) return;
+            credentials.clear(session.seat);
+            if (session.state && session.state.stage !== 'Lobby') credentials.keepLeft(session.seat);
+        },
         toMenu: () => backToMenu(game, null),
         wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
     });

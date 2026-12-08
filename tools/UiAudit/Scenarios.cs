@@ -350,6 +350,23 @@ public sealed class Scenarios(Audit audit)
         bool joinedLate = await Audit.WaitAsync(async () => (await Audit.SessionAsync(offlineStart))?.Joined == true, 30000);
         audit.Check(waitingToJoin && joinedLate, "starting while the server cannot be reached keeps trying (and the seat), then joins");
 
+        // Quit during the game, then join the same room again: back into the same seat (the server kept it).
+        string p1Id = (await Audit.SessionAsync(p1))!.YouId;
+        string playing = (await Audit.ScenesAsync(p1)).First(s => s.StartsWith("TuringTownPlayer"));
+        await Night.Tap(p1, playing, "quitBtn", touch: true);
+        bool quit = await Audit.WaitAsync(() => OnMenuAsync(p1), 10000) && !await HasCredentialsAsync(p1);
+        await Night.Tap(p1, "MainMenu", "playerBtn", touch: true);
+        await Audit.WaitForSceneAsync(p1, "Player");
+        string offered = await p1.Locator("input").First.InputValueAsync();
+        // Joining a game that has started is refused (409) before the phone goes back into its kept seat.
+        audit.ExpectedConsole["status of 409 (Conflict)"] = 1;
+        await Night.Tap(p1, "Player", "joinBtn", touch: true);
+        bool sameSeat = await Audit.WaitAsync(async () => (await Audit.SessionAsync(p1)) is { Joined: true } v && v.YouId == p1Id, 20000);
+        string status = sameSeat ? "" : await p1.EvaluateAsync<string>("() => window.__ttAudit?.game.scene.getScene('Player')?.statusText?.text ?? ''");
+        bool backInGame = sameSeat && await Audit.WaitAsync(async () => (await Audit.ScenesAsync(p1)).Any(s => s.StartsWith("TuringTownPlayer")), 10000);
+        audit.Check(quit && offered == code && backInGame,
+            $"Quit during a game, then Join the same room: back in the same seat (menu after quit: {quit}, code offered: {offered == code}, same seat: {sameSeat}{(status == "" ? "" : $", form says: {status}")})");
+
         // The night still finishes.
         bool finished = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() is "Results" or "Finale" or "Lobby"), 400000);
         audit.Check(finished, "the game still reaches its results");

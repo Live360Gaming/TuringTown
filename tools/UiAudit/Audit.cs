@@ -310,6 +310,12 @@ public sealed class Audit(IPlaywright playwright, Options options, string outDir
     /// </summary>
     public bool ExpectOfflineErrors { get; set; }
 
+    /// <summary>
+    /// Other console lines a scenario causes on purpose (a refused request it sends to test the answer), each counted
+    /// as expected the given number of times.
+    /// </summary>
+    public Dictionary<string, int> ExpectedConsole { get; } = [];
+
     private static bool IsOfflineNoise(string line) =>
         line.Contains("Failed to complete negotiation with the server") || line.Contains("Failed to start the connection")
         || line.Contains("ERR_INTERNET_DISCONNECTED") || line.Contains("ERR_FAILED");
@@ -324,6 +330,15 @@ public sealed class Audit(IPlaywright playwright, Options options, string outDir
             ConsoleErrors.Clear();
             foreach (string line in rest) ConsoleErrors.Add(line);
             Log($"{noise.Count} console lines from the deliberate offline periods, listed in console-offline-expected.txt");
+        }
+        if (ExpectedConsole.Count > 0)
+        {
+            var kept = ConsoleErrors.ToList();
+            foreach ((string expected, int times) in ExpectedConsole)
+                for (int i = 0; i < times; i++)
+                    if (kept.FindIndex(l => l.Contains(expected)) is var at and >= 0) kept.RemoveAt(at);
+            ConsoleErrors.Clear();
+            foreach (string line in kept) ConsoleErrors.Add(line);
         }
         WriteReport("console-errors.txt", ConsoleErrors.Distinct().Order());
         WriteReport("checks.txt", Passes.Select(p => "PASS " + p).Concat(Failures.Select(f => "FAIL " + f)));

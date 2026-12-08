@@ -7,7 +7,7 @@ import {drawPanel} from "../../core/ui/Panel.js";
 import {COLORS, textStyle} from "../../core/theme.js";
 import {measure} from "../../core/stage/playerMetrics.js";
 import {visibleArea, watchViewport} from "../../core/viewport.js";
-import {loadCredentials, saveCredentials} from "../../core/session.js";
+import {leftSeat, loadCredentials, saveCredentials} from "../../core/session.js";
 import {beginVisit} from "../../core/stage/visit.js";
 
 // Players can be on a phone or a laptop, so unlike the Host this scene fills the whole window
@@ -72,6 +72,13 @@ export class Player extends Scene {
         this.quitBtn = createTextButton(this, 0, 0, 'Back', () => this.quit(), {variant: 'ghost'});
 
         this.input.keyboard.on('keydown-ESC', () => this.quit());
+
+        // Quit a game that is still on: offer that room, whose seat is still there.
+        const left = leftSeat();
+        if (left) {
+            input.value = left.roomCode;
+            this.statusText.setText('Your game is still on. Tap Join to go back in.');
+        }
 
         this.layout();
         this.scale.on('resize', this.layout, this);
@@ -157,7 +164,15 @@ export class Player extends Scene {
             saveCredentials(credentials);
             this.scene.start('PlayerLobby', credentials);
         } catch (err) {
-            if (visit.live) this.setStatus(err.message);
+            if (!visit.live) return;
+            // The game has started: if this device quit it, the seat is still there, so go back into it.
+            const left = err.data?.code === 'game_started' ? leftSeat(roomCode) : null;
+            if (left) {
+                saveCredentials(left);
+                this.scene.start('PlayerLobby', left);
+                return;
+            }
+            this.setStatus(err.message);
         } finally {
             if (visit.live) this.joining = false;
         }

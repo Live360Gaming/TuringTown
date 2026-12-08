@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createCredentialStore, CREDENTIALS_KEY, TTL_MS, ACTIVE_MS} from '../src/core/credentials.js';
+import {createCredentialStore, CREDENTIALS_KEY, LEFT_KEY, TTL_MS, ACTIVE_MS} from '../src/core/credentials.js';
 
 const memory = () => {
     const items = new Map();
@@ -106,4 +106,30 @@ test('a refreshed tab keeps its tab id, so it is not shut out of its own seat', 
     first.save(seat);
     const refreshed = createCredentialStore({local, session, now: () => clock.t, newId: () => 'two'});
     assert.equal(refreshed.ownedElsewhere(refreshed.load()), false);
+});
+
+test('a seat quit during a game is kept apart: never reopened by itself, found by its room code as typed', () => {
+    const {local, store} = setup();
+    const game = {roomCode: 'ABCD-EFGH', playerId: 'p1', playerToken: 't1'};
+    store.save(game);
+    store.clear(game);
+    store.keepLeft(game);
+    assert.equal(store.load(), null);
+    assert.ok(local.items.has(LEFT_KEY));
+    assert.equal(store.left('abcdefgh').playerToken, 't1');
+    assert.equal(store.left(' ABCD-EFGH ').playerId, 'p1');
+    assert.equal(store.left('WXYZ-1234'), null);
+    assert.equal(store.left().roomCode, 'ABCD-EFGH');
+});
+
+test('a seat quit during a game expires, and saving any seat (joining again) replaces it', () => {
+    const {clock, store} = setup();
+    store.keepLeft(seat);
+    clock.t += TTL_MS;
+    assert.equal(store.left('ABCD'), null);
+
+    store.keepLeft(seat);
+    store.save({roomCode: 'WXYZ', playerId: 'p2', playerToken: 't2'});
+    assert.equal(store.left(), null);
+    assert.equal(store.load().playerId, 'p2');
 });
