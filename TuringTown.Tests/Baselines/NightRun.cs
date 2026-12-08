@@ -1,0 +1,91 @@
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+using TuringTown.Models;
+using TuringTown.Services.Games;
+
+namespace TuringTown.Tests.Baselines;
+
+/// <summary>
+/// A whole game night started the way the hub starts one (<see cref="GameCoordinator.StartGame"/>), on the app's own
+/// registration, settings and scripted agents, with a fake clock and a recording broadcaster. Every game is enabled.
+/// Nobody acts: the host just presses on through the tutorial, the results, the scoreboard and the finale.
+/// </summary>
+internal sealed class NightRun : IAsyncDisposable
+{
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public FakeTimeProvider Time { get; } = new();
+    public GameModuleContractTests.Recorder Broadcasts { get; } = new();
+    public Room Room { get; }
+    public GameCoordinator Coordinator { get; }
+    public GameCatalog Catalog { get; }
+
+    /// <param name="games">The games the host picked, in order; empty lets the AI (the scripted planner) pick.</param>
+    public NightRun(IReadOnlyList<string> games, bool finalReveal = true, int humans = 3)
+    {
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureServices(s => s
+            .AddSingleton<TimeProvider>(Time)
+            .AddSingleton<IRoomBroadcaster>(Broadcasts)
+            .AddSingleton(GameDefinitions.AllEnabled())));
+
+        Catalog = _factory.Services.GetRequiredService<GameCatalog>();
+        Coordinator = _factory.Services.GetRequiredService<GameCoordinator>();
+        GameOptions options = _factory.Services.GetRequiredService<IOptions<GameOptions>>().Value;
+
+        Room = new Room(RoomCode.CreateRandomRoomCode(), options, Catalog.LobbyGames());
+        for (int i = 0; i < humans; i++)
+        {
+            Assert.True(Room.TryAddPlayer(out Player? p, out RoomJoinError error), $"join {i}: {error}");
+            Room.SetConnected(p!.Id, $"conn-{i}");
+            Assert.Equal(ReadyError.None, Room.TrySetReady(p.Id, true));
+        }
+
+        if (games.Count > 0)
+            Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, null, games.ToArray(), finalReveal));
+    }
+
+    /// <summary>Every state the room published, in order.</summary>
+    public GameState[] States
+    {
+        get
+        {
+            lock (Broadcasts.States) return Broadcasts.States.ToArray();
+        }
+    }
+
+    /// <summary>Starts the night and plays it until the room is back in the lobby.</summary>
+    public async Task PlayAsync()
+    {
+        Assert.Equal(RoomStartError.None, Coordinator.StartGame(Room));
+        Assert.True(Coordinator.TryGetNight(Room, out GameNight? night));
+
+        long pressed = 0;
+        for (int i = 0; i < 20000; i++)
+        {
+            if (night!.Completion.IsCompleted) break;
+
+            GameState state = Room.State;
+            if (state.StageSeq != pressed)
+            {
+                if (state.Stage == Stage.Tutorial && Coordinator.TryGetEngine(Room, out IGameEngine? engine) && engine!.TutorialDone() is null)
+                    pressed = state.StageSeq;
+                else if (state.Stage is Stage.Results or Stage.Scoreboard or Stage.Finale && night.Continue(state.StageSeq) is null)
+                    pressed = state.StageSeq;
+            }
+
+            Time.Advance(TimeSpan.FromSeconds(2));
+            await Task.Delay(1);
+        }
+
+        await night!.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Stage.Lobby, Room.State.Stage);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Coordinator.StopGame(Room);
+        await _factory.DisposeAsync();
+    }
+}

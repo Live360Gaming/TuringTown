@@ -17,7 +17,7 @@ namespace TuringTown.Tests;
 /// Plays whole games against the real app over real SignalR connections, reading the same JSON the browser
 /// client receives. This is what guards the contract between the server and game/src/core/session.js.
 /// </summary>
-public class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
+public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
 {
     private sealed class RejectContent : IContentFilter
     {

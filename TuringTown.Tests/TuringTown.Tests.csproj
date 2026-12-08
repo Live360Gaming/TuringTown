@@ -16,6 +16,11 @@
         <ProjectReference Include="..\TuringTown.csproj" />
     </ItemGroup>
 
+    <!-- The golden files of the baseline tests (see Baselines/Baseline.cs). -->
+    <ItemGroup>
+        <None Include="Baselines\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup>
       <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
       <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />

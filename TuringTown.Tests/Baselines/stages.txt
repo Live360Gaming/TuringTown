@@ -1,0 +1,27 @@
+# <gameId> <stage> <data type sent with it> ("none" when the stage has no data). Checked against a whole night where
+# nobody acts; regenerate with TURINGTOWN_UPDATE_BASELINES=1, which keeps every line already here.
+# witty-bits Matchup is added by hand: it needs two players to answer one prompt, which a night where nobody acts never has.
+game-night Finale FinaleData
+game-night Lobby none
+game-night Planning PlanningData
+game-night Scoreboard ScoreboardData
+shout-out AnswerReveal AnswerRevealData
+shout-out Buzzed TriviaQuestionData
+shout-out Categories CategoriesData
+shout-out Question TriviaQuestionData
+shout-out Results ShoutOutResultsData
+shout-out Tutorial none
+turing-town Discussion RoundData
+turing-town HotTopic RoundData
+turing-town Onboarding OnboardingData
+turing-town RapidFire RoundData
+turing-town Results ResultsData
+turing-town Reveal RevealData
+turing-town Transition TransitionData
+turing-town Tutorial none
+turing-town Voting RoundData
+witty-bits Matchup MatchupData
+witty-bits MatchupResult MatchupResultData
+witty-bits Results WittyResultsData
+witty-bits Tutorial none
+witty-bits Writing WritingData

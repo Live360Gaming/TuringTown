@@ -16,7 +16,7 @@ namespace TuringTown.Tests;
 public class GameModuleContractTests
 {
     /// <summary>Records every broadcast as the JSON SignalR would send.</summary>
-    private sealed class Recorder : IRoomBroadcaster
+    internal sealed class Recorder : IRoomBroadcaster
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -61,7 +61,7 @@ public class GameModuleContractTests
     }
 
     /// <summary>The app with a fake clock and a recording broadcaster; one game of <paramref name="gameId"/> in a room.</summary>
-    private sealed class ContractRun : IAsyncDisposable
+    internal sealed class ContractRun : IAsyncDisposable
     {
         private readonly WebApplicationFactory<Program> _factory;
 

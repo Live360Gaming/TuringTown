@@ -1,0 +1,1782 @@
+## AnswerRevealData
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "index": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "count": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "category": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "correctId": {
+      "type": "string"
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "points": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    },
+    "leaders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "points": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "index",
+    "count",
+    "category",
+    "text",
+    "options",
+    "correctId",
+    "attempts",
+    "leaders"
+  ]
+}
+
+## CategoriesData
+{
+  "type": "object",
+  "properties": {
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "maxPicks": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    }
+  }
+}
+
+## ChatMessage
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "playerId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "alias": {
+      "type": "string"
+    },
+    "color": {
+      "type": "string"
+    },
+    "characterId": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "sentAtUtcMs": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "mentions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  }
+}
+
+## FinaleData
+{
+  "type": "object",
+  "properties": {
+    "winner": {
+      "type": "string"
+    },
+    "teams": {
+      "type": "object",
+      "properties": {
+        "humans": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "ai": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      }
+    },
+    "standings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "points": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "wasBot": {
+            "type": "boolean"
+          },
+          "imposter": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "goodbye": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
+
+## GameState
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "gameId": {
+      "type": "string"
+    },
+    "stage": {
+      "type": "string"
+    },
+    "round": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "step": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "endsAtUtcMs": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "data": true,
+    "pausedAtUtcMs": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$",
+      "default": null
+    },
+    "seq": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "stageSeq": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    }
+  },
+  "required": [
+    "gameId",
+    "stage",
+    "round",
+    "step",
+    "endsAtUtcMs",
+    "data"
+  ]
+}
+
+## JoinResult
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "state": {
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "round": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "step": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "endsAtUtcMs": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "data": true,
+        "pausedAtUtcMs": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "default": null
+        },
+        "seq": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "stageSeq": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      },
+      "required": [
+        "gameId",
+        "stage",
+        "round",
+        "step",
+        "endsAtUtcMs",
+        "data"
+      ]
+    },
+    "roster": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "characterId": {
+            "type": "string"
+          },
+          "alive": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "leader": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "you": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "characterId": {
+          "type": "string"
+        },
+        "alive": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "leader": {
+          "type": "boolean"
+        }
+      }
+    },
+    "transcript": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "characterId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "sentAtUtcMs": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      }
+    },
+    "serverTimeUtcMs": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "unmasked": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "room": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "enum": [
+            "Lobby",
+            "InGame"
+          ]
+        },
+        "playerCount": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "maxPlayers": {
+              "type": [
+                "string",
+                "integer"
+              ],
+              "pattern": "^-?(?:0|[1-9]\\d*)$"
+            },
+            "familyFriendly": {
+              "type": "boolean"
+            },
+            "games": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "finalReveal": {
+              "type": "boolean"
+            }
+          }
+        },
+        "serverMaxPlayers": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "minPlayers": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "availableGames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "minPlayers": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "maxPlayers": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "secret": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "text"
+      ],
+      "default": null
+    },
+    "youKey": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "progress": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "stageSeq": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "done": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "total": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      }
+    },
+    "yours": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "stageSeq": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "submitted": {
+          "type": "boolean"
+        },
+        "choice": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "answers": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default": null
+        }
+      },
+      "required": [
+        "stageSeq",
+        "submitted"
+      ]
+    }
+  },
+  "required": [
+    "state",
+    "roster",
+    "you",
+    "transcript",
+    "serverTimeUtcMs",
+    "unmasked",
+    "room"
+  ]
+}
+
+## MatchupData
+{
+  "type": "object",
+  "properties": {
+    "round": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "lastBit": {
+      "type": "boolean"
+    },
+    "index": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "count": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  }
+}
+
+## MatchupResultData
+{
+  "type": "object",
+  "properties": {
+    "round": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "lastBit": {
+      "type": "boolean"
+    },
+    "index": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "count": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "boolean"
+          },
+          "authorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "votes": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "points": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "sweep": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
+
+## OnboardingData
+{
+  "type": "object",
+  "properties": {
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "Text",
+              "SingleChoice",
+              "MultiChoice"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "mature": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "mature": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "minSelect": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "maxSelect": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    }
+  }
+}
+
+## PlanningData
+{
+  "type": "object",
+  "properties": {
+    "order": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "line": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
+
+## PlayerInfo
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "alias": {
+      "type": "string"
+    },
+    "color": {
+      "type": "string"
+    },
+    "characterId": {
+      "type": "string"
+    },
+    "alive": {
+      "type": "boolean"
+    },
+    "connected": {
+      "type": "boolean"
+    },
+    "ready": {
+      "type": "boolean"
+    },
+    "leader": {
+      "type": "boolean"
+    }
+  }
+}
+
+## ProgressInfo
+{
+  "type": "object",
+  "properties": {
+    "stageSeq": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "done": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "total": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    }
+  }
+}
+
+## ResultsData
+{
+  "type": "object",
+  "properties": {
+    "winner": {
+      "type": "string"
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "wasBot": {
+            "type": "boolean"
+          },
+          "imposter": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "hotSeatWasTheirs": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  }
+}
+
+## RevealData
+{
+  "type": "object",
+  "properties": {
+    "eliminated": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "characterId": {
+          "type": "string"
+        },
+        "alive": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "leader": {
+          "type": "boolean"
+        }
+      }
+    },
+    "wasBot": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "tally": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string"
+          },
+          "votes": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    },
+    "final": {
+      "type": "boolean"
+    },
+    "meter": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "votes": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "percent": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    },
+    "hostLine": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
+
+## RoomSnapshot
+{
+  "type": "object",
+  "properties": {
+    "phase": {
+      "enum": [
+        "Lobby",
+        "InGame"
+      ]
+    },
+    "playerCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "maxPlayers": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "familyFriendly": {
+          "type": "boolean"
+        },
+        "games": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "finalReveal": {
+          "type": "boolean"
+        }
+      }
+    },
+    "serverMaxPlayers": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "minPlayers": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "availableGames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "minPlayers": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "maxPlayers": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    }
+  }
+}
+
+## RoundData
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "kind": {
+      "enum": [
+        "RapidFire",
+        "HotSeat",
+        "Final"
+      ]
+    },
+    "meter": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "votes": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "percent": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    },
+    "hotSeat": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "characterId": {
+          "type": "string"
+        },
+        "alive": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "leader": {
+          "type": "boolean"
+        }
+      }
+    },
+    "questions": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "answers": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "playerId",
+          "alias",
+          "answers"
+        ]
+      }
+    },
+    "topic": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "shownAnswer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hostLine": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "kind",
+    "meter"
+  ]
+}
+
+## ScoreboardData
+{
+  "type": "object",
+  "properties": {
+    "played": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "gameId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "next": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "gameId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "standings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "points": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    },
+    "teams": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "humans": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "ai": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      }
+    }
+  }
+}
+
+## SecretInfo
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "title",
+    "text"
+  ]
+}
+
+## ShoutOutResultsData
+{
+  "type": "object",
+  "properties": {
+    "standings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "points": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    }
+  }
+}
+
+## TransitionData
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "beat": {
+      "type": "string"
+    },
+    "hostLine": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hotSeat": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "characterId": {
+          "type": "string"
+        },
+        "alive": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "leader": {
+          "type": "boolean"
+        }
+      }
+    },
+    "topic": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "answer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "beat",
+    "hostLine",
+    "hotSeat",
+    "topic",
+    "answer"
+  ]
+}
+
+## TriviaQuestionData
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "index": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "count": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "double": {
+      "type": "boolean"
+    },
+    "category": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "buzzOpensAtUtcMs": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "out": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "buzzerId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "default": null
+    },
+    "buzzerAlias": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "index",
+    "count",
+    "double",
+    "category",
+    "text",
+    "options",
+    "buzzOpensAtUtcMs",
+    "out"
+  ]
+}
+
+## WittyResultsData
+{
+  "type": "object",
+  "properties": {
+    "standings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "points": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+    }
+  }
+}
+
+## WritingData
+{
+  "type": "object",
+  "properties": {
+    "round": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "lastBit": {
+      "type": "boolean"
+    },
+    "assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "promptId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "playerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+## YourTurn
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "stageSeq": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "submitted": {
+      "type": "boolean"
+    },
+    "choice": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "answers": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "default": null
+    }
+  },
+  "required": [
+    "stageSeq",
+    "submitted"
+  ]
+}
+
