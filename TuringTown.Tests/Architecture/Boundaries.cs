@@ -1,0 +1,325 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using TuringTown.Hubs;
+using TuringTown.Services.Ai;
+using TuringTown.Services.Games;
+
+namespace TuringTown.Tests.Architecture;
+
+/// <summary>
+/// Finds every place where core code knows a game, or one game knows another, in the server and in the client. Each
+/// finding is one line, <c>rule subject [object]</c>, compared with the allow-list <c>boundaries.txt</c>.
+///
+/// Who owns what:
+/// <list type="bullet">
+/// <item>Server: a top-level type belongs to a game when its file is in <c>Services/Games/&lt;Game&gt;/</c>, when its file
+/// name starts with the game's name (<c>ShoutOutEngine.cs</c>), or when a <c>place</c> line of the allow-list says so
+/// (a type that has not moved into its game's folder yet). A prompt belongs to the one game whose code uses it.
+/// Everything else is core.</item>
+/// <item>Client: a file belongs to a game when it is in <c>game/src/minigames/&lt;id&gt;/</c> for a game with a
+/// <c>data/game.json</c>. Everything else is core, including <c>minigames/game-night</c> (the night's own screens).</item>
+/// </list>
+/// </summary>
+internal sealed partial class Boundaries
+{
+    /// <summary>The hub methods every game shares: lobby and night commands, joining and leaving.</summary>
+    public static readonly string[] CoreHubMethods =
+    [
+        "JoinAsHost", "JoinAsPlayer", "LeaveRoom", "CloseRoom", "OnDisconnectedAsync", "SetReady", "ChangeCharacter",
+        "StartGame", "ContinueNight", "SetPaused", "TutorialStep", "TutorialDone", "Act"
+    ];
+
+    /// <summary>Stages core may name: the night's own and the shared tutorial's.</summary>
+    public static readonly string[] CoreStages = ["Lobby", "Planning", "Scoreboard", "Finale", "Tutorial"];
+
+    /// <summary>The narration categories the night itself owns (the Finale's goodbye). Every other line belongs to a game.</summary>
+    public static readonly string[] CoreNarrationCategories = ["goodbye"];
+
+    /// <summary>The members core contracts may have that are about no game in particular. Any other member is listed.</summary>
+    public static readonly Dictionary<Type, string[]> CoreMembers = new()
+    {
+        [typeof(IGameEngine)] = ["GameKey", "GameId", "PlayAsync", "Cancel", "HandleAsync"],
+        [typeof(GameOutcome)] = ["Completed", "SeatPoints", "Unmasked", "TeamPoints", "Failed"],
+        [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot"],
+        [typeof(AiCalls)] = ["Plan", "All"]
+    };
+
+    private static readonly string[] SkippedFolders =
+        ["bin", "obj", "game", "tools", "docs", "scripts", "wwwroot", "transcripts", "TuringTown.Tests", "TuringTown.Playground"];
+
+    private readonly string _root;
+    private readonly IReadOnlyList<string> _games;
+    private readonly Dictionary<string, string> _declaredPlaces;
+    private readonly List<string> _found = [];
+
+    private Boundaries(string root, Dictionary<string, string> declaredPlaces)
+    {
+        _root = root;
+        _declaredPlaces = declaredPlaces;
+        _games = Directory.GetDirectories(Path.Combine(root, "game", "src", "minigames"))
+            .Select(d => Path.Combine(d, "data", "game.json"))
+            .Where(File.Exists)
+            .Select(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.GetProperty("id").GetString()!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public IReadOnlyList<string> Games => _games;
+
+    /// <summary>
+    /// Every finding. <paramref name="declaredPlaces"/> are the allow-list's <c>place</c> lines (subject → game), which
+    /// say what belongs to a game before it has moved.
+    /// </summary>
+    public static (IReadOnlyList<string> Found, Boundaries Scan) Run(string root, Dictionary<string, string> declaredPlaces)
+    {
+        Boundaries scan = new(root, declaredPlaces);
+        scan.Server();
+        scan.Client();
+        return (scan._found.Distinct().Order(StringComparer.Ordinal).ToArray(), scan);
+    }
+
+    /// <summary>Whether a <c>place</c> line still describes something outside its game's folder.</summary>
+    public bool StillMisplaced(string subject, string game) => _misplaced.Contains($"{subject} {game}");
+
+    private readonly HashSet<string> _misplaced = [];
+
+    private void Add(string rule, string subject, string? obj = null) => _found.Add(obj is null ? $"{rule} {subject}" : $"{rule} {subject} {obj}");
+
+    public static string Pascal(string id) => string.Concat(id.Split('-').Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
+
+    // ---- Server ----
+
+    private sealed record Unit(string Name, string File, string Code, IReadOnlyList<string> Literals);
+
+    [GeneratedRegex(@"(?m)^(?:(?:public|internal|file|static|sealed|abstract|partial|readonly|unsafe)\s+)*(?:class|interface|enum|struct|record(?:\s+(?:struct|class))?)\s+([A-Z]\w*)")]
+    private static partial Regex TopLevelType { get; }
+
+    [GeneratedRegex(@"(?m)^\s*\.Add<\w+, \w+>\(\w+\.SectionName\)\)?;?[ \t\r]*$")]
+    private static partial Regex RegistrationLine { get; }
+
+    [GeneratedRegex(@"(?m)^\s*(?:using|namespace)\b[^\n]*$")]
+    private static partial Regex UsingOrNamespace { get; }
+
+    [GeneratedRegex(@"\b(?:global::)?TuringTown\.(?:Models|Services|Hubs|Controllers)\b")]
+    private static partial Regex ProductNamespace { get; }
+
+    [GeneratedRegex(@"\b[A-Za-z_]\w*\b")]
+    private static partial Regex Identifier { get; }
+
+    [GeneratedRegex(@"\bStage\.([A-Z]\w*)")]
+    private static partial Regex StageMember { get; }
+
+    private string? GameOfPath(string path)
+    {
+        Match m = Regex.Match(path, "^Services/Games/([A-Za-z0-9]+)/");
+        return m.Success ? _games.FirstOrDefault(g => Pascal(g) == m.Groups[1].Value) : null;
+    }
+
+    private string? GameOfFileName(string path)
+    {
+        string name = Path.GetFileName(path);
+        return _games.FirstOrDefault(g => name.StartsWith(Pascal(g), StringComparison.Ordinal));
+    }
+
+    private void Server()
+    {
+        List<Unit> units = [];
+        Dictionary<string, string> fileOwner = [];
+        foreach (string path in ServerFiles("*.cs"))
+        {
+            string rel = Path.GetRelativePath(_root, path).Replace('\\', '/');
+            SourceText text = SourceText.CSharp(File.ReadAllText(path));
+            units.AddRange(SplitUnits(rel, text));
+
+            string? owner = GameOfPath(rel) ?? GameOfFileName(rel) ?? _declaredPlaces.GetValueOrDefault(rel);
+            if (owner is null) continue;
+            fileOwner[rel] = owner;
+            if (GameOfPath(rel) != owner)
+            {
+                _misplaced.Add($"{rel} {owner}");
+                if (GameOfFileName(rel) == owner) Add("place", rel, owner);
+            }
+        }
+
+        Dictionary<string, string> typeOwner = [];
+        foreach (Unit unit in units)
+        {
+            string? owner = fileOwner.GetValueOrDefault(unit.File) ?? _declaredPlaces.GetValueOrDefault(unit.Name);
+            if (owner is null) continue;
+            typeOwner[unit.Name] = owner;
+            if (GameOfPath(unit.File) != owner && _declaredPlaces.ContainsKey(unit.Name)) _misplaced.Add($"{unit.Name} {owner}");
+        }
+
+        foreach (string member in StageEnumMembers(units).Except(CoreStages)) Add("stage", "Stage", member);
+        string[] gameStages = GameStageNames().Except(CoreStages).ToArray();
+
+        foreach (Unit unit in units)
+        {
+            string? owner = typeOwner.GetValueOrDefault(unit.Name);
+            string code = unit.Name == "Program" ? RegistrationLine.Replace(unit.Code, "") : unit.Code;
+            foreach ((string type, string game) in typeOwner)
+            {
+                if (game == owner || type == unit.Name || !Regex.IsMatch(code, $@"\b{type}\b")) continue;
+                Add(owner is null ? "ref" : "cross", unit.Name, type);
+            }
+            if (owner is not null) continue;
+
+            foreach (Match m in StageMember.Matches(code))
+                if (gameStages.Contains(m.Groups[1].Value)) Add("stage", unit.Name, m.Groups[1].Value);
+
+            string names = ProductNamespace.Replace(UsingOrNamespace.Replace(code, ""), "");
+            foreach (Match m in Identifier.Matches(names))
+                if (_games.Any(g => m.Value.Contains(Pascal(g), StringComparison.Ordinal)) && !typeOwner.ContainsKey(m.Value))
+                    Add("name", unit.Name, m.Value);
+
+            foreach (string literal in unit.Literals)
+                if (_games.Contains(literal)) Add("id", unit.Name, literal);
+        }
+
+        Prompts(units, typeOwner);
+        Members();
+    }
+
+    private IEnumerable<string> ServerFiles(string pattern) =>
+        Directory.EnumerateFiles(_root, pattern, SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(_root, f).Split(Path.DirectorySeparatorChar)
+                .Any(part => SkippedFolders.Contains(part) || part.StartsWith('.')));
+
+    private static IEnumerable<Unit> SplitUnits(string file, SourceText text)
+    {
+        List<(int Start, string Name)> starts = [];
+        foreach (Match m in TopLevelType.Matches(text.Code))
+        {
+            int start = m.Index;
+            // Attributes on the lines just above belong to the type.
+            while (start > 0)
+            {
+                int lineStart = text.Code.LastIndexOf('\n', start - 2) + 1;
+                if (text.Code[lineStart] != '[') break;
+                start = lineStart;
+            }
+            starts.Add((start, m.Groups[1].Value));
+        }
+
+        // Top-level statements (Program.cs) belong to Program.
+        if (Path.GetFileName(file) == "Program.cs" && starts.Count > 0)
+            yield return MakeUnit("Program", 0, starts[0].Start);
+
+        for (int i = 0; i < starts.Count; i++)
+            yield return MakeUnit(starts[i].Name, starts[i].Start, i + 1 < starts.Count ? starts[i + 1].Start : text.Code.Length);
+
+        Unit MakeUnit(string name, int from, int to) => new(name, file, text.Code[from..to],
+            text.Literals.Where(l => l.Position >= from && l.Position < to).Select(l => l.Text).ToArray());
+    }
+
+    private static IEnumerable<string> StageEnumMembers(IEnumerable<Unit> units)
+    {
+        Unit? stage = units.FirstOrDefault(u => u.Name == "Stage" && Regex.IsMatch(u.Code, @"\benum\s+Stage\b"));
+        if (stage is null) return [];
+        string body = stage.Code[(stage.Code.IndexOf('{') + 1)..stage.Code.LastIndexOf('}')];
+        return Regex.Matches(body, @"\b([A-Z]\w*)\b").Select(m => m.Groups[1].Value);
+    }
+
+    /// <summary>A prompt belongs to the one game whose code names it; it should then live in that game's folder.</summary>
+    private void Prompts(IReadOnlyList<Unit> units, Dictionary<string, string> typeOwner)
+    {
+        foreach (string path in ServerFiles("*.md").Where(p => Path.GetFileName(Path.GetDirectoryName(p)) == "Prompts"))
+        {
+            string rel = Path.GetRelativePath(_root, path).Replace('\\', '/');
+            string name = Path.GetFileNameWithoutExtension(path);
+            string?[] users = units.Where(u => u.Literals.Contains(name)).Select(u => typeOwner.GetValueOrDefault(u.Name)).Distinct().ToArray();
+            if (users is [{ } game] && GameOfPath(rel) != game)
+            {
+                Add("place", rel, game);
+                _misplaced.Add($"{rel} {game}");
+            }
+        }
+    }
+
+    private void Members()
+    {
+        foreach ((Type type, string[] allowed) in CoreMembers)
+        {
+            IEnumerable<string> names = type
+                .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(m => m is not MethodInfo { IsSpecialName: true } and not ConstructorInfo)
+                .Select(m => m.Name)
+                .Where(n => !n.Contains('<') && n is not ("Equals" or "GetHashCode" or "ToString" or "Deconstruct"));
+            foreach (string name in names.Distinct().Except(allowed)) Add("member", $"{type.Name}.{name}");
+        }
+    }
+
+    // ---- Client ----
+
+    [GeneratedRegex(@"(?:\bfrom\s*|\bimport\s*\(?\s*)(['""])([^'""]+)\1")]
+    private static partial Regex ImportPath { get; }
+
+    [GeneratedRegex(@"\binvoke\(\s*['""](\w+)['""]")]
+    private static partial Regex Invoke { get; }
+
+    [GeneratedRegex(@"(?m)^\s*([a-z][a-z0-9_]*)\s*:\s*\{\s*file\s*:")]
+    private static partial Regex TrackKey { get; }
+
+    private string? GameOfClient(string rel)
+    {
+        Match m = Regex.Match(rel, "^minigames/([a-z0-9-]+)/");
+        return m.Success && _games.Contains(m.Groups[1].Value) ? m.Groups[1].Value : null;
+    }
+
+    private void Client()
+    {
+        string src = Path.Combine(_root, "game", "src");
+        var files = Directory.EnumerateFiles(src, "*.js", SearchOption.AllDirectories)
+            .Select(f => (Rel: Path.GetRelativePath(src, f).Replace('\\', '/'), Text: SourceText.JavaScript(File.ReadAllText(f))))
+            .OrderBy(f => f.Rel, StringComparer.Ordinal)
+            .ToArray();
+
+        string[] gameStages = GameStageNames().Except(CoreStages).ToArray();
+        string[] gameHubMethods = typeof(GameHub).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Select(m => m.Name).Except(CoreHubMethods).ToArray();
+
+        Dictionary<string, string> keyOwner = [];
+        foreach ((string rel, SourceText text) in files)
+            if (GameOfClient(rel) is { } game)
+                foreach (Match m in TrackKey.Matches(text.NoComments))
+                    keyOwner[m.Groups[1].Value] = game;
+
+        foreach ((string rel, SourceText text) in files)
+        {
+            string? owner = GameOfClient(rel);
+            foreach (Match m in ImportPath.Matches(text.NoComments))
+            {
+                string target = m.Groups[2].Value;
+                if (!target.StartsWith('.')) continue;
+                string resolved = Path.GetRelativePath(src, Path.GetFullPath(Path.Combine(src, Path.GetDirectoryName(rel)!, target))).Replace('\\', '/');
+                if (GameOfClient(resolved) is { } game && game != owner) Add(owner is null ? "import" : "cross", rel, resolved);
+            }
+
+            foreach (Match m in Invoke.Matches(text.NoComments))
+                if (gameHubMethods.Contains(m.Groups[1].Value)) Add("invoke", rel, m.Groups[1].Value);
+
+            foreach ((_, string literal) in text.Literals)
+            {
+                if (keyOwner.TryGetValue(literal, out string? keyGame) && keyGame != owner) Add("borrow", rel, literal);
+                if (owner is not null) continue;
+                if (_games.Contains(literal)) Add("id", rel, literal);
+                if (gameStages.Contains(literal)) Add("stage", rel, literal);
+            }
+        }
+
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(src, "narration", "manifest.json")));
+        foreach (JsonElement entry in manifest.RootElement.EnumerateArray())
+            if (!CoreNarrationCategories.Contains(entry.GetProperty("category").GetString()))
+                Add("narration", entry.GetProperty("key").GetString()!);
+    }
+
+    /// <summary>The stages the games send (not the night's), from the wire baseline <c>Baselines/stages.txt</c>.</summary>
+    private IEnumerable<string> GameStageNames() =>
+        File.ReadAllLines(Path.Combine(_root, "TuringTown.Tests", "Baselines", "stages.txt"))
+            .Where(l => l.Length > 0 && !l.StartsWith('#'))
+            .Select(l => l.Split(' '))
+            .Where(p => _games.Contains(p[0]))
+            .Select(p => p[1])
+            .Distinct();
+}

@@ -1,0 +1,307 @@
+# Where core code still knows a game, or a game knows another game. Checked by BoundaryTests.
+#
+# This list may only shrink. A new coupling fails the test: reach the game through a core contract instead. When a
+# coupling is gone the test fails until its line is removed (TURINGTOWN_UPDATE_BASELINES=1 removes gone lines and
+# legend items with no line left; it never adds one).
+#
+# A line is "<tag> <rule> <subject> [<object>]". The tag is the audit item (legend below) whose fix removes it.
+# Server subjects are top-level type names (Program is Program.cs's top-level code); client subjects are paths under
+# game/src. The rules:
+#   place   <file or type> <game>  belongs to <game> but is not in its folder (Services/Games/<Game>/). For a file or
+#                                  type the scan cannot tell on its own, this line is also what says it is the game's.
+#   ref     <core type> <type>     core code names a game's type
+#   cross   <type|file> <other>    a game names another game's type, or imports another game's file
+#   stage   <core> <stage>         core names a game's stage (the Stage enum itself lists them as "stage Stage <name>")
+#   name    <core type> <name>     a core identifier carries a game's name
+#   id      <core> <game id>       core spells a game's id
+#   member  <Type.Member>          a core contract has a member only some games need
+#   import  <core file> <file>     client core imports a game's file
+#   borrow  <file> <key>           a file uses an asset key another game declares
+#   invoke  <file> <hub method>    the client calls a game's own hub method by name
+#   narration <key>                a game's narration line is in the shared manifest
+#
+# Legend: the audit items of the game-independence plan (v2), with the phase that removes them.
+@S1 The hub names game engines and casts to them (per-game methods, RequireEngine<T>, SecretFor). Removed by the Act command (E) and capabilities (D2).
+@S2 Every game's stages are in the core Stage enum. Removed by StageId and game-local stage constants (D1).
+@S3 Every game's stage DTOs are in Models. Moved into each game's folder (C).
+@S4 Core spells the game ids (GameIds). Each module owns its id (D1).
+@S5 Turing Town's scoring rules are in the night (GameOutcome.Winner/Imposter/BonusSeatPoints, GameNightOptions.TuringTownWinPoints). Removed by GameResult and INightScoring (D3).
+@S6 The night waits on the Results stage by name. Removed by IAwaitsContinue (D2).
+@S7 NightContext has a typed field one game writes and another reads (RoomEras). Removed by declared night facts (D4).
+@S8 One AgentSet field, one Program.cs wiring block and one AiCalls setting per game agent. Removed by per-game AiAgent<T> selectors and game-declared call settings (D5).
+@S9 Game code outside its game's folder: the per-game AI (ports, adapters, fallbacks, prompts) in Services/Ai, and each game's engine, module, options and helpers loose in Services/Games. Moved (C).
+@S10 Chat is a Turing Town feature in the core contract (IGameEngine.GetTranscript, hub SendChat/SetTyping). Removed by the opt-in chat component and chat.* actions (D2, E).
+@S11 Conventional gameplay forced on every engine (tutorial, pause, results, presence, unmasking, YourTurn on IGameEngine). Removed by optional capabilities (D2).
+@S14 Found by this test, not in the first audit: the Turing Town and Witty Bits AI adapters call each other's helpers (FoundryBotAgent.Canary, FoundryWittyBotAgent.Night). The shared helpers move to core AI code (C).
+@S15 Found by this test: shared AI helpers take Turing Town's types (BotOutputGuard and PromptJson take ChatLine; QuestionValidator takes onboarding questions). ChatLine joins the chat component, and the onboarding checks split from the shared text checks (D2).
+@S16 Found by this test: the transcript archive (Services/Storage) records Turing Town's questions and rounds. It is Turing Town's own archive and moves with it (C, D5).
+@C1 Client core imports each game by name (main.js, minigames/stageMusic.js). Removed by manifest discovery (F).
+@C2 The Preloader and Host import Turing Town's music. Shared tracks move to core (C).
+@C3 Witty Bits and Shout Out borrow Turing Town's track keys. Allowed only from core shared tracks once they move (C).
+@C4 Narration scopes name Turing Town's stages (Transition, final Reveal, Results). Removed by a manifest narrationScope hook (F).
+@C5 Turing Town's narration lines are in the shared manifest. Per-game narration json (F).
+@C6 PlayerStage shows the secret card only for gameId 'turing-town'. Removed by SecretInfo.gameId (D2, F).
+@C7 Scenes call game hub methods by name. Removed by per-game api.js over session.act (F).
+@C10 Found by this test: GameSession (core/session.js) reads Turing Town's Reveal and Results data to learn which bots are unmasked. Removed by publishing the unmasked seats with the state (D2, F).
+
+# Turing Town code outside its folder.
+S9 place Services/Games/HotSeatDraw.cs turing-town
+S9 place Services/Games/OnboardingAnswerValidator.cs turing-town
+S9 place Services/Games/QuickFirePrompts.cs turing-town
+S9 place Services/Games/VoteTally.cs turing-town
+S9 place Services/Ai/BotPersonality.cs turing-town
+S9 place Services/Ai/BotVoice.cs turing-town
+S9 place Services/Ai/FallbackBotAgent.cs turing-town
+S9 place Services/Ai/FoundryQuestionGenerator.cs turing-town
+S9 place Services/Ai/FoundryShowHost.cs turing-town
+S9 place Services/Ai/IBotAgent.cs turing-town
+S9 place Services/Ai/IQuestionGenerator.cs turing-town
+S9 place Services/Ai/IShowHost.cs turing-town
+S9 place Services/Ai/ScriptedBotAgent.cs turing-town
+S9 place Services/Ai/VoteChoice.cs turing-town
+S9 place FoundryBotAgent turing-town
+S9 place BotContext turing-town
+S9 place ChoiceStyle turing-town
+S9 place PersonaAnswer turing-town
+S9 place QuestionSamples turing-town
+S9 place RoundOutcome turing-town
+S9 place StyleProfile turing-town
+S3 place OnboardingAnswer turing-town
+S3 place OnboardingData turing-town
+S3 place OnboardingQuestion turing-town
+S3 place PublicAnswers turing-town
+S3 place QuestionKind turing-town
+S3 place QuestionMix turing-town
+S3 place QuestionOption turing-town
+S3 place ResultsData turing-town
+S3 place RevealData turing-town
+S3 place RoundData turing-town
+S3 place RoundKind turing-town
+S3 place SuspicionLevel turing-town
+S3 place TransitionData turing-town
+S3 place VoteCount turing-town
+
+# Witty Bits code outside its folder.
+S9 place FoundryWittyBotAgent witty-bits
+S9 place FoundryWittyPromptGenerator witty-bits
+S3 place MatchupData witty-bits
+S3 place MatchupResultData witty-bits
+S3 place WittyAssignment witty-bits
+S3 place WittyEntry witty-bits
+S3 place WittyEntryResult witty-bits
+S3 place WittyResultsData witty-bits
+S3 place WritingData witty-bits
+
+# Shout Out code outside its folder.
+S9 place Services/Ai/FoundryTrivia.cs shout-out
+S9 place Services/Ai/Trivia.cs shout-out
+
+# Everything else the scan finds, by audit item.
+S1 name GameHub ShoutOutAnswer
+S1 name GameHub ShoutOutCategories
+S1 ref GameHub OnboardingAnswer
+S1 ref GameHub ShoutOutEngine
+S1 ref GameHub TuringTownEngine
+S1 ref GameHub WittyBitsEngine
+
+S2 stage Stage AnswerReveal
+S2 stage Stage Buzzed
+S2 stage Stage Categories
+S2 stage Stage Discussion
+S2 stage Stage HotTopic
+S2 stage Stage Matchup
+S2 stage Stage MatchupResult
+S2 stage Stage Onboarding
+S2 stage Stage Question
+S2 stage Stage RapidFire
+S2 stage Stage Results
+S2 stage Stage Reveal
+S2 stage Stage Transition
+S2 stage Stage Voting
+S2 stage Stage Writing
+
+S3 place Models/ShoutOutData.cs shout-out
+
+S4 id GameIds shout-out
+S4 id GameIds turing-town
+S4 id GameIds witty-bits
+S4 name GameIds ShoutOut
+S4 name GameIds TuringTown
+S4 name GameIds WittyBits
+
+S5 member GameOutcome.BonusSeatPoints
+S5 member GameOutcome.Imposter
+S5 member GameOutcome.Winner
+S5 name GameNight TuringTownWinPoints
+S5 name GameNightOptions TuringTownWinPoints
+
+S6 stage GameNight Results
+
+S7 member NightContext.RoomEras
+S7 member NightContext.SetRoomEras
+
+S8 member AiCalls.Chat
+S8 member AiCalls.Onboarding
+S8 member AiCalls.Questions
+S8 member AiCalls.RoundNotes
+S8 member AiCalls.Show
+S8 member AiCalls.ShowTopic
+S8 member AiCalls.Trivia
+S8 member AiCalls.TriviaCheck
+S8 member AiCalls.Vote
+S8 member AiCalls.WittyAnswer
+S8 member AiCalls.WittyPrompts
+S8 member AiCalls.WittyVote
+S8 ref AgentSet IBotAgent
+S8 ref AgentSet IQuestionGenerator
+S8 ref AgentSet IShowHost
+S8 ref AgentSet ITriviaGenerator
+S8 ref AgentSet IWittyBotAgent
+S8 ref AgentSet IWittyPromptGenerator
+S8 ref Program AgentTimeouts
+S8 ref Program BuiltInQuestionGenerator
+S8 ref Program BuiltInTrivia
+S8 ref Program BuiltInWittyPrompts
+S8 ref Program FallbackBotAgent
+S8 ref Program FallbackQuestionGenerator
+S8 ref Program FallbackShowHost
+S8 ref Program FallbackTriviaGenerator
+S8 ref Program FallbackWittyBotAgent
+S8 ref Program FallbackWittyPromptGenerator
+S8 ref Program FoundryBotAgent
+S8 ref Program FoundryQuestionGenerator
+S8 ref Program FoundryShowHost
+S8 ref Program FoundryTriviaGenerator
+S8 ref Program FoundryWittyBotAgent
+S8 ref Program FoundryWittyPromptGenerator
+S8 ref Program IBotAgent
+S8 ref Program IQuestionGenerator
+S8 ref Program IShowHost
+S8 ref Program ITriviaGenerator
+S8 ref Program IWittyBotAgent
+S8 ref Program IWittyPromptGenerator
+S8 ref Program ScriptedBotAgent
+S8 ref Program ScriptedWittyBotAgent
+
+S9 place Services/Ai/Prompts/bot-system.md turing-town
+S9 place Services/Ai/Prompts/chat-task.md turing-town
+S9 place Services/Ai/Prompts/onboarding-task.md turing-town
+S9 place Services/Ai/Prompts/public-answer-task.md turing-town
+S9 place Services/Ai/Prompts/questions-system.md turing-town
+S9 place Services/Ai/Prompts/questions-task.md turing-town
+S9 place Services/Ai/Prompts/round-notes-task.md turing-town
+S9 place Services/Ai/Prompts/show-system.md turing-town
+S9 place Services/Ai/Prompts/show-task.md turing-town
+S9 place Services/Ai/Prompts/show-topic-task.md turing-town
+S9 place Services/Ai/Prompts/trivia-check-task.md shout-out
+S9 place Services/Ai/Prompts/trivia-system.md shout-out
+S9 place Services/Ai/Prompts/trivia-task.md shout-out
+S9 place Services/Ai/Prompts/vote-task.md turing-town
+S9 place Services/Ai/Prompts/witty-answer-task.md witty-bits
+S9 place Services/Ai/Prompts/witty-prompts-system.md witty-bits
+S9 place Services/Ai/Prompts/witty-prompts-task.md witty-bits
+S9 place Services/Ai/Prompts/witty-system.md witty-bits
+S9 place Services/Ai/Prompts/witty-vote-task.md witty-bits
+S9 place Services/Ai/WittyBitsAi.cs witty-bits
+S9 place Services/Games/ShoutOutBotPolicy.cs shout-out
+S9 place Services/Games/ShoutOutEngine.cs shout-out
+S9 place Services/Games/ShoutOutModule.cs shout-out
+S9 place Services/Games/ShoutOutOptions.cs shout-out
+S9 place Services/Games/TuringTownEngine.Show.cs turing-town
+S9 place Services/Games/TuringTownEngine.cs turing-town
+S9 place Services/Games/TuringTownModule.cs turing-town
+S9 place Services/Games/TuringTownOptions.cs turing-town
+S9 place Services/Games/WittyBitsEngine.cs witty-bits
+S9 place Services/Games/WittyBitsModule.cs witty-bits
+S9 place Services/Games/WittyBitsOptions.cs witty-bits
+
+S10 member IGameEngine.GetTranscript
+
+S11 member IGameEngine.EndResults
+S11 member IGameEngine.GetUnmasked
+S11 member IGameEngine.IsPaused
+S11 member IGameEngine.NotifyPresenceChangedAsync
+S11 member IGameEngine.SetPausedAsync
+S11 member IGameEngine.TutorialDone
+S11 member IGameEngine.TutorialStepAsync
+S11 member IGameEngine.YourTurn
+
+S14 cross FoundryBotAgent FoundryWittyBotAgent
+S14 cross FoundryWittyBotAgent FoundryBotAgent
+
+S15 ref BotOutputGuard ChatLine
+S15 ref GuardInput ChatLine
+S15 ref PromptJson ChatLine
+S15 ref QuestionValidator OnboardingQuestion
+S15 ref QuestionValidator QuestionKind
+S15 ref QuestionValidator QuestionMix
+S15 ref QuestionValidator QuestionOption
+
+S16 ref ArchivedQuestion QuestionKind
+S16 ref GameArchive RoundOutcome
+
+C1 id minigames/stageMusic.js shout-out
+C1 id minigames/stageMusic.js turing-town
+C1 id minigames/stageMusic.js witty-bits
+C1 import main.js minigames/shout-out/index.js
+C1 import main.js minigames/turing-town/index.js
+C1 import main.js minigames/witty-bits/index.js
+C1 import minigames/stageMusic.js minigames/shout-out/music.js
+C1 import minigames/stageMusic.js minigames/turing-town/music.js
+C1 import minigames/stageMusic.js minigames/witty-bits/music.js
+
+C2 borrow minigames/game-night/music.js tt_music_defeat
+C2 borrow minigames/game-night/music.js tt_music_lobby
+C2 borrow minigames/game-night/music.js tt_music_victory
+C2 import scenes/boot/Preloader.js minigames/turing-town/music.js
+C2 import scenes/host/Host.js minigames/turing-town/music.js
+
+C3 borrow minigames/shout-out/music.js tt_music_lobby
+C3 borrow minigames/shout-out/music.js tt_music_questionnaire
+C3 borrow minigames/shout-out/music.js tt_music_victory
+C3 borrow minigames/witty-bits/music.js tt_music_chat
+C3 borrow minigames/witty-bits/music.js tt_music_lobby
+C3 borrow minigames/witty-bits/music.js tt_music_questionnaire
+C3 borrow minigames/witty-bits/music.js tt_music_victory
+
+C4 stage core/narration/scopes.js Results
+C4 stage core/narration/scopes.js Reveal
+C4 stage core/narration/scopes.js Transition
+
+C5 narration answer
+C5 narration bots_win
+C5 narration discussion
+C5 narration final
+C5 narration hotseat
+C5 narration humans_win
+C5 narration infiltration
+C5 narration meter
+C5 narration no_verdict
+C5 narration rapid
+C5 narration survey
+C5 narration tap
+C5 narration topic
+C5 narration truth_not_theirs
+C5 narration truth_theirs
+C5 narration verdict
+C5 narration welcome
+
+C6 id core/stage/PlayerStage.js turing-town
+C6 stage core/stage/PlayerStage.js Results
+
+C7 invoke core/session.js SetTyping
+C7 invoke minigames/shout-out/scenes/player/Categories.js ShoutOutCategories
+C7 invoke minigames/shout-out/scenes/player/Question.js Buzz
+C7 invoke minigames/shout-out/scenes/player/Question.js ShoutOutAnswer
+C7 invoke minigames/turing-town/scenes/host/Transition.js TransitionDone
+C7 invoke minigames/turing-town/scenes/player/Discussion.js SendChat
+C7 invoke minigames/turing-town/scenes/player/HotTopic.js SubmitHotTopic
+C7 invoke minigames/turing-town/scenes/player/Onboarding.js SubmitOnboarding
+C7 invoke minigames/turing-town/scenes/player/RapidFire.js SubmitRapidAnswer
+C7 invoke minigames/turing-town/scenes/player/Transition.js TransitionDone
+C7 invoke minigames/turing-town/scenes/player/Voting.js CastVote
+C7 invoke minigames/witty-bits/scenes/player/Matchup.js CastWittyVote
+C7 invoke minigames/witty-bits/scenes/player/Writing.js SubmitWittyAnswer
+
+C10 stage core/session.js Results
+C10 stage core/session.js Reveal
