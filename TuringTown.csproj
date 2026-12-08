@@ -22,6 +22,8 @@
 
     <ItemGroup>
         <EmbeddedResource Include="Services\Ai\Prompts\*.md" />
+        <!-- Each game's own prompts (Services/Games/<Game>/Prompts). BotPrompts names a template by its file name. -->
+        <EmbeddedResource Include="Services\Games\*\Prompts\*.md" />
         <!-- Each minigame's definition (game/src/minigames/<id>/data/game.json): the server reads its "enabled" flag. -->
         <EmbeddedResource Include="game\src\minigames\*\data\game.json" />
         <!-- The recorded narration list, shared with the client. -->

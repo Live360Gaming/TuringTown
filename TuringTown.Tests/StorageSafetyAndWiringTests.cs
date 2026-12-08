@@ -475,10 +475,18 @@ public class StorageSafetyAndWiringTests
     [Fact]
     public void Every_template_in_the_prompts_folder_is_embedded()
     {
-        string folder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Services", "Ai", "Prompts"));
+        string services = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Services"));
+        string folder = Path.Combine(services, "Ai", "Prompts");
         if (!Directory.Exists(folder)) return; // the source tree is not next to the test output (for example on a build agent)
 
-        string[] files = Directory.GetFiles(folder, "*.md").Select(f => Path.GetFileNameWithoutExtension(f)).Order().ToArray();
+        // The shared prompts, and each game's own (Services/Games/<Game>/Prompts). A name is unique across all of them.
+        string[] files = Directory.GetFiles(folder, "*.md")
+            .Concat(Directory.GetDirectories(Path.Combine(services, "Games"))
+                .Select(game => Path.Combine(game, "Prompts"))
+                .Where(Directory.Exists)
+                .SelectMany(prompts => Directory.GetFiles(prompts, "*.md")))
+            .Select(f => Path.GetFileNameWithoutExtension(f)).Order().ToArray();
+        Assert.Equal(24, files.Length);
         Assert.Equal(files, new BotPrompts().All.Select(t => t.Name).Order());
         Assert.All(files, f => Assert.Matches(new Regex(@"^[a-z-]+$"), f));
     }

@@ -5,7 +5,7 @@ question shows on the TV with four answers. The first player to buzz in on their
 wrong costs points and the question opens up for everyone else. The last questions are worth double. Bots play on
 hidden seats like everyone else.
 
-The server runs it (`Services/Games/ShoutOutEngine`); the client screens are in `game/src/minigames/shout-out/`.
+The server runs it (`Services/Games/ShoutOut/ShoutOutEngine`); the client screens are in `game/src/minigames/shout-out/`.
 
 ## Stages
 
@@ -82,4 +82,4 @@ The optional `ShoutOut` section (`ShoutOutOptions`):
   then four answer buttons for the buzzer only.
 - TV: the question on a plate, the answers in a 2x2 grid, the buzzer's avatar, then the right answer in green and wrong
   picks in red.
-- Music borrows Turing Town's tracks for now (`minigames/shout-out/music.js`).
+- Music uses the shared tracks (`core/music.js`) for now (`minigames/shout-out/music.js`).

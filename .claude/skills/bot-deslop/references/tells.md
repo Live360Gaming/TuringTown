@@ -3,7 +3,7 @@
 Each tell has a tag (used when scoring), what it looks like, and where it is fixed today. A single occurrence is often
 human; a **habit** (the same tell in several lines of one bot) is the tell. Score habits, not accidents.
 
-The exact phrase blacklist lives in `Services/Ai/Prompts/bot-system.md` ("Never use these overused lines"). Add to it
+The exact phrase blacklist lives in `Services/Games/TuringTown/Prompts/bot-system.md` ("Never use these overused lines"). Add to it
 there, not here.
 
 ## Chat lines

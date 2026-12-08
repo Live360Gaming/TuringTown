@@ -1,10 +1,11 @@
-import {playTrack, trackFor as turingTown} from './turing-town/music.js';
+import {playTrack} from '../core/music.js';
+import {trackFor as turingTown} from './turing-town/music.js';
 import {trackFor as wittyBits} from './witty-bits/music.js';
 import {trackFor as shoutOut} from './shout-out/music.js';
 import {trackFor as gameNight} from './game-night/music.js';
 
 // Music that follows the stage, for whichever game the state belongs to. Each game says which track goes with each of
-// its stages (its own music.js); the tracks themselves are loaded by the Preloader and Host (minigames/turing-town/music.js).
+// its stages (its own music.js); the tracks themselves are loaded by the Preloader and Host (core/music.js).
 
 const TRACK_FOR = {
     'turing-town': turingTown,

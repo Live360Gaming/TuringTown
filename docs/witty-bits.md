@@ -4,7 +4,7 @@ A comedy-writing game played as part of the [game night](game-night.md). Everyon
 alike, writes short funny answers to prompts. The answers to a prompt go head to head with no names shown, and everyone
 who did not write them votes for the funnier one. Points go to each player, and through them to their team.
 
-The server runs it (`Services/Games/WittyBitsEngine`); the client screens are in `game/src/minigames/witty-bits/`.
+The server runs it (`Services/Games/WittyBits/WittyBitsEngine`); the client screens are in `game/src/minigames/witty-bits/`.
 
 ## Stages
 
@@ -87,4 +87,4 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 - Phones: the Writing form is a real HTML form (like Turing Town's onboarding); each answer is sent on its own. The phone
   remembers what it wrote so it can mark "(yours)" in the Last Bit; the server enforces it anyway.
 - TV: the prompt on a plate, answer cards (two side by side, or a grid for the Last Bit), then authors, votes and points.
-- Music borrows Turing Town's tracks for now (`minigames/witty-bits/music.js`).
+- Music uses the shared tracks (`core/music.js`) for now (`minigames/witty-bits/music.js`).

@@ -7,12 +7,12 @@ still in the transcript.
 
 | Layer | Where | Good for |
 |---|---|---|
-| Prompt rule | `Services/Ai/Prompts/bot-system.md` (every call), `chat-task.md` (each line), `vote-task.md`, `onboarding-task.md`, `witty-*.md` | voice, judgement, anything that needs reading the chat |
+| Prompt rule | `Services/Games/TuringTown/Prompts/bot-system.md` (every call), `chat-task.md` (each line), `vote-task.md`, `onboarding-task.md`, `Services/Games/WittyBits/Prompts/witty-*.md` | voice, judgement, anything that needs reading the chat |
 | Idea pool | `Services/Ai/Prompts/small-talk.md` | opener and small-talk variety |
 | Per-line hint | `FoundryBotAgent` (`SmallTalkIdea`, `SinceLastLine`, `TargetLength`, mood) | a fact about this moment the model gets wrong without being told |
 | Guard | `Services/Ai/BotOutputGuard.cs` (`CheckChat`) | a tell you can detect in the text: a word, a count, a share |
-| Engine | `Services/Games/TuringTownEngine.cs` (pacing, delays), `TuringTownOptions` | when and how often a bot speaks |
-| Scripted bot | `Services/Ai/ScriptedBotAgent.cs`, `BotVoice.cs` | the offline bot and the vote and form fallbacks |
+| Engine | `Services/Games/TuringTown/TuringTownEngine.cs` (pacing, delays), `TuringTownOptions` | when and how often a bot speaks |
+| Scripted bot | `Services/Games/TuringTown/Ai/ScriptedBotAgent.cs`, `BotVoice.cs` | the offline bot and the vote and form fallbacks |
 
 A guard rejection is not retried: the bot just stays quiet that turn. So a guard rule that fires often makes a quiet bot,
 which is a tell of its own. Prefer stripping (as `LimitMentions` drops the `@`) to rejecting when the line can be saved.

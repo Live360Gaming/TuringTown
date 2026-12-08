@@ -1,5 +1,5 @@
-// Which track goes with each Shout Out stage. Shout Out has no music of its own yet, so it borrows Turing Town's
-// tracks (see minigames/turing-town/music.js). Played on the TV only.
+// Which track goes with each Shout Out stage. Shout Out has no music of its own yet, so it uses the shared
+// tracks (see core/music.js). Played on the TV only.
 
 /** The track key for a Shout Out state, or null for silence. */
 export function trackFor(state) {

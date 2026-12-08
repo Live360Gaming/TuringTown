@@ -33,7 +33,8 @@ player's action. Clients never reach it, never see a prompt, a key or a role.
 
 ### The game night agents
 
-The [game night](game-night.md) adds three, all in `Services/Ai/FoundryWittyBits.cs`, each with an offline version that is
+The [game night](game-night.md) adds three (the planner in `Services/Ai/FoundryGameNightPlanner.cs`, the Witty Bits agents in
+`Services/Games/WittyBits/Ai/FoundryWittyBits.cs`), each with an offline version that is
 also its fallback:
 
 | Role | Real | Offline / fallback | When |
@@ -124,7 +125,8 @@ account identifiers and private form answers are excluded. Set `Storage:ArchiveT
 
 ## Prompts
 
-Templates are embedded files in `Services/Ai/Prompts/*.md`, so they are versioned with the code and reviewed like it. Each starts with
+Templates are embedded files, shared ones in `Services/Ai/Prompts/*.md` and each game's own in
+`Services/Games/<Game>/Prompts/*.md` (a name is unique across all of them), so they are versioned with the code and reviewed like it. Each starts with
 `version: N` (log it, and bump it when you change one) and uses `{{placeholders}}`; rendering fails if a placeholder is missing or a value is
 unused. Family Friendly picks `tone-family.md` or `tone-mature.md`; the safety rules are in the system prompt for both.
 
@@ -245,7 +247,7 @@ fallbacks, latency and token counts; do not enable transcript archiving or live-
 
 ## The show host
 
-`IShowHost` (`Services/Ai/IShowHost.cs`) runs Turing Town's show. It is not a player: it is never given a role or an
+`IShowHost` (`Services/Games/TuringTown/Ai/IShowHost.cs`) runs Turing Town's show. It is not a player: it is never given a role or an
 onboarding answer. `ScriptedShowHost` is the offline version, `FoundryShowHost` the model-backed one, and
 `FallbackShowHost` answers with built-in content on a timeout or error. Two calls per game: `Ai:Calls:Show` (the run
 sheet, during the tutorial) and `Ai:Calls:ShowTopic` (the hot topic, from the room's public answers). Prompts:

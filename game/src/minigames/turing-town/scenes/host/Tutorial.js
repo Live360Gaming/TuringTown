@@ -5,7 +5,7 @@ import {createTextButton} from '../../../../core/ui/Button.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
 import {TUTORIAL_STEPS} from '../../data/tutorial.js';
-import {loadStageMusic} from '../../music.js';
+import {loadStageMusic} from '../../../../core/music.js';
 
 // How to play, on the TV. The host reports each step so the phones follow along, and says when it is over.
 export class TuringTownHostTutorial extends HostStage {

@@ -5,12 +5,6 @@ using TuringTown.Models;
 namespace TuringTown.Services.Ai;
 
 /// <summary>
-/// Identifies one bot in one game, so each bot has its own memory and nothing is shared between two bots. It is only
-/// a storage key: it is never put into a prompt and never sent to a client.
-/// </summary>
-public readonly record struct BotKey(Guid GameId, Guid BotId);
-
-/// <summary>
 /// One of the bot's own onboarding answers, written out so a prompt can read it ("picked: Pizza, Tacos").
 /// </summary>
 public sealed record PersonaAnswer(string Question, QuestionKind Kind, string? Text, IReadOnlyList<string> ChosenOptions)
@@ -28,11 +22,6 @@ public sealed record RoundOutcome(int Round, string? EliminatedAlias, bool? WasB
 /// <param name="Counts">How many humans picked each option.</param>
 /// <param name="MedianPicked">The typical number of options picked (1 for a single choice).</param>
 public sealed record ChoiceStyle(string Question, IReadOnlyList<OptionCount> Counts, int MedianPicked);
-
-public readonly record struct OptionCount(string Option, int Count);
-
-/// <summary>How many humans' era answers point to <paramref name="Era"/> (see <see cref="Eras"/>).</summary>
-public readonly record struct EraCount(string Era, int Count);
 
 /// <summary>What the humans wrote for one free-text question: sanitised, capped quoted samples (untrusted player text).</summary>
 public sealed record QuestionSamples(string Question, IReadOnlyList<string> Answers);

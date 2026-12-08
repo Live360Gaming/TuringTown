@@ -1,6 +1,6 @@
 ---
 name: bot-deslop
-description: Find and remove the tells that give Turing Town's AI bots away, so their chat lines, form answers and Witty Bits answers read like a person on a phone at a party. Use when changing a bot prompt (Services/Ai/Prompts), BotOutputGuard or a bot agent, when reviewing a playground transcript, or when bots "sound fake", "sound like AI" or "seem dumb".
+description: Find and remove the tells that give Turing Town's AI bots away, so their chat lines, form answers and Witty Bits answers read like a person on a phone at a party. Use when changing a bot prompt (Services/Games/<Game>/Prompts), BotOutputGuard or a bot agent, when reviewing a playground transcript, or when bots "sound fake", "sound like AI" or "seem dumb".
 ---
 
 # Bot deslop

@@ -6,7 +6,8 @@ using TuringTown.Models;
 namespace TuringTown.Services.Ai;
 
 /// <summary>
-/// The prompt templates, which are embedded files in <c>Services/Ai/Prompts</c> so they are versioned with the code and
+/// The prompt templates, which are embedded files in <c>Services/Ai/Prompts</c> (shared) and
+/// <c>Services/Games/&lt;Game&gt;/Prompts</c> (each game's own) so they are versioned with the code and
 /// reviewed like it. Each starts with a <c>version: N</c> line (logged with every call) and uses <c>{{placeholders}}</c>.
 /// The Family Friendly setting picks the tone text; the mandatory safety rules are in every prompt.
 /// </summary>

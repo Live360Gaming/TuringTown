@@ -1,4 +1,4 @@
-// Which track goes with each of the game night's own stages (it borrows Turing Town's tracks). Played on the TV only.
+// Which track goes with each of the game night's own stages (the shared tracks in core/music.js). Played on the TV only.
 
 /** The track key for a game-night state, or null for silence. */
 export function trackFor(state) {

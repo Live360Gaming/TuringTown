@@ -5,7 +5,7 @@ import { LoadingIndicator } from '../../core/ui/LoadingIndicator.js';
 import { CHARACTER_KEYS, PLACEHOLDER_KEYS, PLACEHOLDER_ROBOT_KEY, ROBOT_KEYS } from '../../constants.js';
 import { loadFonts } from '../../core/theme.js';
 import { assetPath } from '../../core/season.js';
-import { LOBBY_TRACK, TRACKS } from '../../minigames/turing-town/music.js';
+import { LOBBY_TRACK, TRACKS } from '../../core/music.js';
 import { loadCredentials } from '../../core/session.js';
 
 // Loading screen to download all the assets before starting the game.

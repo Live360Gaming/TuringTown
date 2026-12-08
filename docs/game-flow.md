@@ -4,7 +4,7 @@ Turing Town is a social-deduction game. One or two **AI bots** hide among the hu
 private form, answers five public questions and taps who seems off, watches one player take the hot seat, argues it
 out, and votes once. An AI **show host** writes the content. **The final vote alone decides the game.**
 
-The **server runs the game** (`Services/Games/TuringTownEngine`, one per game). Clients only render the state it
+The **server runs the game** (`Services/Games/TuringTown/TuringTownEngine`, one per game). Clients only render the state it
 broadcasts and send their own answers, chat lines and votes. For per-game content and AI generation see
 [game-data.md](game-data.md); for the Family Friendly toggle see [content-policy.md](content-policy.md).
 
@@ -183,7 +183,7 @@ a sure one, and two bots draw independently. A bot never votes back at whoever a
 accusing, so that would pick out the humans. The scripted bot rates by how much the room has accused each player. Check
 it in the playground with `/votes` (`scripts/votes-neutral.txt` should land near chance).
 
-Every request carries a `BotContext` (`Services/Ai/BotContext.cs`): the bot's `BotKey` (a storage key, never put in a
+Every request carries a `BotContext` (`Services/Games/TuringTown/Ai/BotContext.cs`): the bot's `BotKey` (a storage key, never put in a
 prompt), the bot count, its own persona (its onboarding answers) and latest lines, the other living players by alias, the
 finished rounds as the Reveal showed them (`RoundOutcome`, which includes the role of a player who was already voted out,
 as every player saw), and a `StyleProfile` of how the humans wrote. For the bot's own form (round 0) the profile also holds
@@ -217,7 +217,7 @@ server finds them (`TuringTownEngine.FindMentions`) and puts their ids in the me
 
 ## AI boundary
 
-Two roles, both in `Services/Ai/`, and every call takes the room's `ContentPolicy`:
+Two roles, both in `Services/Games/TuringTown/Ai/`, and every call takes the room's `ContentPolicy`:
 
 - `IBotAgent` is a **player**: answer the onboarding form (as text or option ids), say the next chat line, cast a vote.
 - `IQuestionGenerator` is **not a player**: it writes the onboarding form (the mix of `Text`, `SingleChoice` and

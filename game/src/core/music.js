@@ -1,3 +1,5 @@
+import {NARRATION_FILES} from '../narration/registry.js';
+
 // Background music for the TV: one track at a time, crossfaded, never restarted by a repeat request.
 //
 // There is one MusicPlayer per Phaser game (getMusic). It is not tied to a scene, so a track keeps playing while the
@@ -199,4 +201,43 @@ export function getMusic(game) {
         game.registry.set(REGISTRY_KEY, music);
     }
     return music;
+}
+
+// The shared soundtrack (written for Turing Town, used by every game and the night): which file each track key is,
+// and playing and loading them. Each game's music.js says which of these tracks goes with each of its stages.
+
+/** Audio key -> file (under public/audio), whether it loops, and its level under the master volume. */
+export const TRACKS = {
+    tt_music_lobby: {file: 'turing-town/music/turingtown_lobby.mp3', loop: true, volume: 0.30},
+    tt_music_questionnaire: {file: 'turing-town/music/turingtown_questionnaire.mp3', loop: true, volume: 0.22},
+    tt_music_chat: {file: 'turing-town/music/turingtown_chat.mp3', loop: true, volume: 0.18},
+    tt_music_victory: {file: 'turing-town/music/turingtown_victory.mp3', loop: false, volume: 0.45},
+    tt_music_defeat: {file: 'turing-town/music/turingtown_defeat.mp3', loop: false, volume: 0.40},
+};
+
+export const LOBBY_TRACK = 'tt_music_lobby';
+
+/** Plays `key` with its settings from TRACKS. Result tracks fade in quickly over the outgoing music. */
+export function playTrack(game, key) {
+    const music = getMusic(game);
+    const track = TRACKS[key];
+    if (!track) {
+        music.stop();
+        return;
+    }
+    music.play(key, {loop: track.loop, volume: track.volume, fadeInMs: track.loop ? undefined : 300});
+}
+
+/**
+ * Starts loading the tracks the Preloader skipped (it only loads the lobby track, since phones never play music), and
+ * the tutorial's announcer lines. Safe to call again: only what is missing is loaded. A file that fails to load is
+ * simply not played (the tutorial keeps its visual timing).
+ */
+export function loadStageMusic(scene) {
+    const files = [...Object.entries(TRACKS).map(([key, {file}]) => [key, file]), ...Object.entries(NARRATION_FILES)];
+    const missing = files.filter(([key]) => !scene.cache.audio.exists(key));
+    if (missing.length === 0) return;
+    scene.load.setPath('audio');
+    missing.forEach(([key, file]) => scene.load.audio(key, file));
+    scene.load.start();
 }

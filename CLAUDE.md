@@ -74,18 +74,18 @@ served under a sub-path).
   (`RoomSettings.Games` and `FinalReveal`), and the room's player limits follow the games picked. The night keeps the
   score and hides the team totals until every bot is unmasked. Details in [docs/game-night.md](docs/game-night.md).
 - **The games.** Turing Town (a social-deduction game: AI bots hide among humans, then chat and vote) is run by
-  `Services/Games/TuringTownEngine`. It walks the stages
+  `Services/Games/TuringTown/TuringTownEngine`. It walks the stages
   Tutorial → Onboarding → RapidFire → Voting → HotTopic → Discussion (hot seat) → Discussion → Voting → Reveal →
   Results (an AI show host, `IShowHost`, writes the content; `Transition` stages explain each part; only the last vote
   decides) and broadcasts a full `GameState` on every
-  change. Witty Bits (prompts, funny answers, head-to-head votes) is `Services/Games/WittyBitsEngine`, see
+  change. Witty Bits (prompts, funny answers, head-to-head votes) is `Services/Games/WittyBits/WittyBitsEngine`, see
   [docs/witty-bits.md](docs/witty-bits.md). Shout Out (buzz-in trivia written for the room's decades) is
-  `Services/Games/ShoutOutEngine`, see [docs/shout-out.md](docs/shout-out.md). All share `GameClock` and `GameStages`. **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`, and
+  `Services/Games/ShoutOut/ShoutOutEngine`, see [docs/shout-out.md](docs/shout-out.md). All share `GameClock` and `GameStages`. **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`, and
   `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster is
   anonymous (`PlayerSeat.ToLobbyInfo`: bots join at the start, so a lobby name would mark the bots), bots and humans get
   the same defaults (ready, faces picked the same way), and unmasking is published together with the stage that
   reveals it (`Room.SetState(state, unmask)`). See "The secret" in docs/game-flow.md. Bots use `IBotAgent`
-  (`Services/Ai/`); `ScriptedBotAgent` works offline and is the fallback when the real AI is not available.
+  (`Services/Games/TuringTown/Ai/`); `ScriptedBotAgent` works offline and is the fallback when the real AI is not available.
   Timings are the `TuringTown`, `WittyBits` and `GameNight` config sections (all optional). Full details, hub contract
   and win rules are in [docs/game-flow.md](docs/game-flow.md). The bots of a night are one team: every bot request carries
   the night's public `TeamContext` (`NightContext`), which never names a bot.
