@@ -9,23 +9,38 @@ namespace TuringTown.Services;
 /// </summary>
 internal static class RoomCleanup
 {
-    /// <summary>Frees a seat taken over HTTP whose phone never connected (see <see cref="GameOptions.JoinConnectGraceSeconds"/>).</summary>
+    /// <summary>
+    /// Frees a seat in the lobby once <paramref name="grace"/> is over, unless its player came back meanwhile:
+    /// <paramref name="disconnectCount"/> is the drop the timer was started for (0 for a seat taken over HTTP whose phone
+    /// never connected, see <see cref="GameOptions.JoinConnectGraceSeconds"/>). The TV owns the room, so it stays open;
+    /// if the leader left, the next player to have joined leads now.
+    /// </summary>
     /// <returns>True if the seat was freed.</returns>
-    public static async Task<bool> RemoveUnconnectedSeatAsync(Room room, Guid playerId, TimeSpan grace, TimeProvider time, IRoomBroadcaster broadcaster)
+    public static async Task<bool> RemoveSeatAfterGraceAsync(Room room, Guid playerId, int disconnectCount, TimeSpan grace, TimeProvider time,
+        IRoomBroadcaster broadcaster)
     {
         try
         {
             await Task.Delay(grace, time);
-            // A drop count of 0 and not connected: the seat has never been used.
-            if (!room.TryRemoveDisconnected(playerId, disconnectCount: 0)) return false;
+            if (!room.TryRemoveDisconnected(playerId, disconnectCount)) return false;
             await broadcaster.RosterChanged(room);
             return true;
         }
         catch (Exception)
         {
-            // Nothing to do: the seat stays until the room closes.
+            // Nothing to do: the seat stays, and is cleared the next time the player drops or the room closes.
             return false;
         }
+    }
+
+    /// <summary>
+    /// A night just ended: every human who is away (a dead phone, or a player who quit mid-game) gets the lobby's grace
+    /// to come back, as if they had dropped in the lobby. Otherwise their seat, never ready, would block the next Start.
+    /// </summary>
+    public static void ClearAwaySeatsAfterNight(Room room, TimeProvider time, IRoomBroadcaster broadcaster)
+    {
+        foreach ((Guid playerId, int disconnectCount) in room.AwaySeats())
+            _ = RemoveSeatAfterGraceAsync(room, playerId, disconnectCount, room.LobbyDisconnectGrace, time, broadcaster);
     }
 
     /// <summary>Removes a room no TV ever joined as the host (see <see cref="GameOptions.HostClaimGraceSeconds"/>).</summary>

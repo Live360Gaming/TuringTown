@@ -527,6 +527,13 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
             return _players.FirstOrDefault(p => p.Id == playerId)?.DisconnectCount ?? 0;
     }
 
+    /// <summary>The humans who are not connected, with their drop counts (see <see cref="TryRemoveDisconnected"/>).</summary>
+    public IReadOnlyList<(Guid PlayerId, int DisconnectCount)> AwaySeats()
+    {
+        lock (this)
+            return _players.Where(p => !p.IsBot && !p.Connected).Select(p => (p.Id, p.DisconnectCount)).ToArray();
+    }
+
     /// <summary>
     /// Frees the seat of a human who dropped out in the lobby and has not come back since
     /// (<paramref name="disconnectCount"/> is the drop the timer was started for). With a count of 0 it frees a seat that

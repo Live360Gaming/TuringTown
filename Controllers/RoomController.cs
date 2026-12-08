@@ -86,7 +86,7 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
         }
 
         // A join the phone never follows up with a connection must not hold a seat (and block Start) for ever.
-        _ = RoomCleanup.RemoveUnconnectedSeatAsync(room, player.Id, TimeSpan.FromSeconds(options.Value.JoinConnectGraceSeconds), time, broadcaster);
+        _ = RoomCleanup.RemoveSeatAfterGraceAsync(room, player.Id, disconnectCount: 0, TimeSpan.FromSeconds(options.Value.JoinConnectGraceSeconds), time, broadcaster);
 
         // Return the player id to the client.
         return Ok(new JoinRoomResp

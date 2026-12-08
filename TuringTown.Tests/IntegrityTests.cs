@@ -3,6 +3,7 @@ using Microsoft.Extensions.Time.Testing;
 using TuringTown.Models;
 using TuringTown.Services;
 using TuringTown.Services.Games;
+using TuringTown.Tests.Baselines;
 
 namespace TuringTown.Tests;
 
@@ -284,8 +285,8 @@ public class IntegrityTests
         room.SetConnected(here!.Id, "conn");
         FakeTimeProvider time = new();
 
-        Task<bool> first = RoomCleanup.RemoveUnconnectedSeatAsync(room, abandoned!.Id, TimeSpan.FromSeconds(60), time, new Quiet());
-        Task<bool> second = RoomCleanup.RemoveUnconnectedSeatAsync(room, here.Id, TimeSpan.FromSeconds(60), time, new Quiet());
+        Task<bool> first = RoomCleanup.RemoveSeatAfterGraceAsync(room, abandoned!.Id, 0, TimeSpan.FromSeconds(60), time, new Quiet());
+        Task<bool> second = RoomCleanup.RemoveSeatAfterGraceAsync(room, here.Id, 0, TimeSpan.FromSeconds(60), time, new Quiet());
         time.Advance(TimeSpan.FromSeconds(59));
         Assert.False(first.IsCompleted);
         time.Advance(TimeSpan.FromSeconds(2));
@@ -316,6 +317,33 @@ public class IntegrityTests
         Assert.True(await a.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.False(await b.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal([orphan], removed);
+    }
+
+    [Fact]
+    public async Task A_seat_that_is_away_when_the_night_ends_gets_the_lobby_grace_then_is_freed_so_the_next_night_can_start()
+    {
+        // A phone that died mid-game, or a player who quit mid-game and never came back: back in the lobby the seat is
+        // never ready, so without this it would block Start until the TV closed the room.
+        await using NightRun run = new(["close-call"]);
+        Guid away = run.Room.GetSeats()[1].Id;
+        Guid back = run.Room.GetSeats()[2].Id;
+        Assert.True(run.Room.SetDisconnected(away, run.Room.ConnectionOf(away)!));
+        Assert.True(run.Room.SetDisconnected(back, run.Room.ConnectionOf(back)!));
+        await run.PlayAsync();
+
+        // One comes back within the grace; the other does not.
+        run.Room.SetConnected(back, "conn-2b");
+        run.Time.Advance(run.Room.LobbyDisconnectGrace - TimeSpan.FromSeconds(1));
+        await Task.Delay(50);
+        Assert.Contains(run.Room.GetSeats(), s => s.Id == away);
+        run.Time.Advance(TimeSpan.FromSeconds(2));
+        for (int i = 0; i < 100 && run.Room.GetSeats().Any(s => s.Id == away); i++) await Task.Delay(20);
+
+        Guid[] seats = run.Room.GetSeats().Select(s => s.Id).ToArray();
+        Assert.DoesNotContain(away, seats);
+        Assert.Contains(back, seats);
+        foreach (Guid seat in seats) Assert.Equal(ReadyError.None, run.Room.TrySetReady(seat, true));
+        Assert.Equal(RoomStartError.None, run.Coordinator.StartGame(run.Room));
     }
 
     // ---------------------------------------------------------------- seat ownership

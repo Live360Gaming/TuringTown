@@ -102,7 +102,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
 
             // In the lobby the seat is only held for a short while (a refresh comes straight back).
             if (room.State.Stage == NightStages.Lobby)
-                _ = ClearFromLobbyAfterGraceAsync(room, playerId, room.GetDisconnectCount(playerId));
+                _ = RoomCleanup.RemoveSeatAfterGraceAsync(room, playerId, room.GetDisconnectCount(playerId), room.LobbyDisconnectGrace, time, broadcaster);
         }
         else if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host"
                  && Context.Items.TryGetValue(RoomKey, out object? hr) && hr is Room hostRoom
@@ -113,22 +113,6 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         }
 
         await base.OnDisconnectedAsync(exception);
-    }
-
-    private async Task ClearFromLobbyAfterGraceAsync(Room room, Guid playerId, int disconnectCount)
-    {
-        try
-        {
-            await Task.Delay(room.LobbyDisconnectGrace, time);
-            if (!room.TryRemoveDisconnected(playerId, disconnectCount)) return;
-
-            // The TV owns the room, so it stays open; if the leader left, the next player to have joined leads now.
-            await broadcaster.RosterChanged(room);
-        }
-        catch (Exception)
-        {
-            // Nothing to do: the seat stays and is cleared the next time the player drops.
-        }
     }
 
     // A form or vote must not wait for a player who left.

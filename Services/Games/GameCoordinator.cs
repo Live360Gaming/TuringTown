@@ -75,6 +75,7 @@ public sealed class GameCoordinator(
     private void Finished(Room room, GameNight gameNight)
     {
         _nights.TryRemove(new KeyValuePair<RoomCode, GameNight>(room.Code, gameNight));
+        RoomCleanup.ClearAwaySeatsAfterNight(room, time, broadcaster);
         if (_leases.TryRemove(gameNight, out IDisposable? lease)) lease.Dispose();
         gameNight.Dispose();
     }
