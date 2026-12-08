@@ -316,6 +316,18 @@ Thanks for playing. Goodbye!`);
         this.emit('secret', secret);
     }
 
+    /** Back in the lobby: nothing of the night that ended carries over to the next one on this session. */
+    resetForLobby() {
+        // A new game gets a new seating order, and nobody has been found out yet.
+        this.seatOrder = null;
+        this.unmasked.clear();
+        this.secret = null;
+        this.secretSeen = false;
+        this.transcript = [];
+        this.joinYours = null;
+        this.clearTyping();
+    }
+
     setRoom(room) {
         this.room = room;
         this.emit('room', room);
@@ -331,12 +343,7 @@ Thanks for playing. Goodbye!`);
         // A count that arrived for this stage before the state did is kept.
         if (newStage && this.progress.stageSeq !== state.stageSeq) this.progress = {stageSeq: state.stageSeq, done: 0, total: 0};
 
-        if (state.stage === 'Lobby') {
-            // A new game gets a new seating order, and nobody has been found out yet.
-            this.seatOrder = null;
-            this.unmasked.clear();
-            this.secret = null;
-        }
+        if (state.stage === 'Lobby') this.resetForLobby();
         // The server lists every bot revealed so far on each state, starting with the state that announces it.
         state.unmasked?.forEach(id => this.unmasked.add(id));
 

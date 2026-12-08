@@ -98,6 +98,9 @@ public sealed class Night(Audit audit, bool capture)
         await Task.Delay(1200);
         if (capture) await ShootStaticAsync("lobby-two-ready", [Tv, Leader, One(2)]);
         await Try(() => Audit.InvokeAsync(_players[2], "SetReady", true), "ready");
+        // Each phone's session is marked, to check after the night that the same one is still in use.
+        for (int i = 0; i < 3; i++)
+            await _players[i].EvaluateAsync($"() => {{ window.__ttAudit.game.registry.get('session').auditMark = 'p{i}'; }}");
 
         // The games panel: a custom order, then one game with the final reveal off, then the full night.
         await api.PutSettingsAsync(new { games = new[] { "shout-out", "turing-town" } });
@@ -154,6 +157,13 @@ public sealed class Night(Audit audit, bool capture)
         await Task.WhenAll(pending);
         await Task.Delay(3000);
         Require(_watch.Latest.GetProperty("stage").GetString() == "Lobby", "the night ended back in the lobby");
+        // Back in the lobby the phones keep the session they had (no second connection), with nothing of the night left.
+        var kept = new List<string>();
+        for (int i = 0; i < 3; i++)
+            kept.Add(await _players[i].EvaluateAsync<string>(
+                "() => { const s = window.__ttAudit.game.registry.get('session'); return `${s?.auditMark ?? 'new'}/${s?.joined}/${s?.transcript.length}/${s?.secret ? 'secret' : 'none'}`; }"));
+        Require(kept.Select((k, i) => k == $"p{i}/true/0/none").All(ok => ok),
+            $"back in the lobby each phone keeps its session, with no chat or secret from the night ({string.Join(", ", kept)})");
         if (capture) await ShootStaticAsync("back-in-lobby", [Tv, Leader]);
 
         WriteTimings();

@@ -62,6 +62,8 @@ export class GameDirector {
         const previous = this.current;
         this.current = key;
         this.game.scene.stop(previous);
-        this.game.scene.start(key);
+        // Always with fresh data: Phaser keeps a scene's last data when started without any, so the lobby would see
+        // the join data of its first visit again (and open a second connection).
+        this.game.scene.start(key, {});
     }
 }

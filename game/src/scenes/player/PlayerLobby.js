@@ -26,7 +26,8 @@ export class PlayerLobby extends Scene {
     }
 
     init(data) {
-        // From the Player (join) scene: {roomCode, playerId, playerToken}. Empty when the director returns us here.
+        // From the Player (join) scene or the Preloader: {roomCode, playerId, playerToken}. Empty when the director
+        // returns us here (it always starts scenes with fresh data).
         this.joinData = data?.roomCode ? data : null;
     }
 
@@ -76,7 +77,10 @@ export class PlayerLobby extends Scene {
         const visit = this.visit;
         let session = getSession(this);
 
-        if (this.joinData) {
+        // A live session for this very seat is kept, never replaced by a second connection.
+        const sameSeat = session && !session.closed && session.role === 'player' && this.joinData
+            && session.playerId === this.joinData.playerId && session.roomCode === this.joinData.roomCode;
+        if (this.joinData && !sameSeat) {
             const {roomCode, playerId, playerToken} = this.joinData;
             session = new GameSession(this.game, {role: 'player', roomCode, playerId, playerToken, lobbyKey: 'PlayerLobby'});
             setSession(this.game, session);

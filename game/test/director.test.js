@@ -6,11 +6,16 @@ import {GameDirector} from '../src/core/director.js';
 // The director only needs Phaser's scene manager (start, stop, getScene) and the session's state events.
 function fakeGame(keys) {
     const calls = [];
+    const starts = [];
     return {
         calls,
+        starts,
         scene: {
             getScene: key => (keys.includes(key) ? {key} : null),
-            start: key => calls.push(`start ${key}`),
+            start: (key, data) => {
+                calls.push(`start ${key}`);
+                starts.push(data);
+            },
             stop: key => calls.push(`stop ${key}`),
         },
     };
@@ -113,4 +118,16 @@ test('after stop the director no longer follows the session', () => {
     session.emit('state', state('turing-town', 'Voting'));
 
     assert.deepEqual(game.calls, []);
+});
+
+test('every scene starts with fresh data, so a scene never sees the data of an earlier visit', () => {
+    const game = fakeGame(['PlayerLobby', 'TuringTownPlayerVoting']);
+    const session = fakeSession('player');
+    new GameDirector(game, session, 'PlayerLobby').start();
+
+    session.emit('state', state('turing-town', 'Voting'));
+    session.emit('state', state('game-night', 'Lobby'));
+
+    assert.deepEqual(game.calls, ['stop PlayerLobby', 'start TuringTownPlayerVoting', 'stop TuringTownPlayerVoting', 'start PlayerLobby']);
+    assert.deepEqual(game.starts, [{}, {}]);
 });
