@@ -13,7 +13,8 @@ Frontend (run from `game/`):
 - `npm run dev` : Vite dev server. It has **no API proxy** and the client calls `window.location.origin`, so under
   `vite` alone the `/api/*` calls will not reach the server.
 - `npm run build` : outputs straight into the repo-root `wwwroot/` (`outDir: '../wwwroot'`, `emptyOutDir`). `wwwroot/`
-  is git-ignored.
+  is git-ignored. Each build gets an id (`version.json`); a page that loads with an older one reloads once
+  (`core/version.js`). Open pages do not reload, but the build empties the `wwwroot/` a running server serves.
 - `npm test` : the frontend tests (`node --test`, `game/test/`). There is no lint script, and CI does not run these.
 
 Full stack: `cd game && npm run build`, then from the repo root `dotnet run` (http://localhost:5278, profile `http`).
@@ -38,6 +39,8 @@ plays real nights in real browsers. `capture` pauses at every stage and shoots e
 `tools/UiAudit/coverage.json`; it also has `plain`, `scenarios` (lifecycle, reconnect) and `background` (the TV out of
 focus) modes. Run `dotnet run --project tools/UiAudit -- <mode> --start-server`. See its README for the prerequisites.
 Output goes to `tools/UiAudit/out/` (git-ignored). Its folder is excluded from the root project's globbing too.
+Run one mode at a time: runs share port 5299, and each deletes its `out/<mode>` first (on Windows that fails while a
+shell sits inside it).
 
 CI (`.github/workflows/ci.yml`) also builds the Docker image and smoke-tests `/` and `/api/test` with
 `scripts/verify-endpoints.sh`. Deploys happen only when a stable GitHub Release is published. See
@@ -144,7 +147,9 @@ served under a sub-path).
   under reduced motion or in a scene that is not running it draws the final state and makes no tween, every helper
   writes its final state itself, only scale and alpha move, and no game logic waits for an animation. Entrances settle
   within 1.2 s and reveals within 2 s (`core/ui/motionMath.js`); UiAudit `capture` runs under reduced motion and checks
-  for no animation, `plain` checks the 2 s budget. Bots and humans always get the same animation.
+  for no animation, `plain` checks the 2 s budget. `motion.js` imports Phaser (through `theme.js`), so `npm test`
+  covers only `motionMath.js`: after changing `motion.js`, run UiAudit `plain` (motion on). Bots and humans always get
+  the same animation.
 - **TV text** goes on a plate when it sits on the art: `HostStage.platedText` or `drawPlate` (`core/ui/Plate.js`). Screens
   lay content out between `headerBottom` and `narrationTop` (the top of the narration caption while it shows), so
   nothing hides under the header or the caption.
@@ -193,6 +198,7 @@ and the evaluation tests are in [docs/ai-agents.md](docs/ai-agents.md). `AllowAl
 
 - Keep each file's own line endings: most `game/src` files are **CRLF**, but some (e.g. `scenes/boot/Preloader.js`,
   `scenes/host/overlays/HostSettings.js`) and all of `game/test/` and the server's C# are LF. Never normalize a file you only touch.
+  Git Bash `sed -i` rewrites CRLF as LF without saying so: use `sed -b` or the Edit tool on CRLF files.
 - When asked to reorganize or restructure, only **move existing files** (`git mv`) and fix imports. Do not scaffold
   files from a target layout and do not rename files unless asked.
 - API testing requests live in `Turing Town Bruno/` (a Bruno collection) and `TuringTown.http`.

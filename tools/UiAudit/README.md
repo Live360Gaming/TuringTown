@@ -89,6 +89,7 @@ button positions.
 **Scenarios:**
 - A join answered after the player went Back opens no lobby and saves no seat, and the server frees the seat.
 - A room created after the TV left is never claimed and goes away. Hosting again gives one live room.
+- A refreshed TV goes back into its room.
 - Three drops in a row bring the phone back to the same seat each time.
 - While offline, a tap fails at once ("Reconnecting...") and the banner shows.
 - Quit while reconnecting leaves for good.
@@ -121,4 +122,3 @@ server's deadlines keep the game moving.
 ## Not covered
 
 - A server restart: rooms live in memory, so a restart ends every game, and the phones are told so.
-- A refresh of the TV page starts a new room.
