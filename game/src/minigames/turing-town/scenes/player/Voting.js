@@ -41,7 +41,11 @@ export class TuringTownPlayerVoting extends PlayerStage {
         if (voted) this.markVote(voted.player, voted.bg);
     }
 
-    /** Everyone else's five answers as a scrolling list; tapping a player's block suspects them. */
+    /**
+     * Everyone else's five answers as a scrolling list; tapping a player's block suspects them. The block is a card,
+     * not one big button: five long answers can be taller than a short screen, so the control is the "Suspect" bar
+     * across its top, which always fits, and a tap anywhere else on the card does the same.
+     */
     showAnswerList({answers = []}) {
         this.statusText.setText('Tap who seems off. Nobody leaves yet.');
         const list = document.createElement('div');
@@ -49,21 +53,30 @@ export class TuringTownPlayerVoting extends PlayerStage {
 
         answers.filter(entry => entry.playerId !== this.session.you.id).forEach(entry => {
             const player = this.session.roster.find(p => p.id === entry.playerId);
-            const block = document.createElement('button');
-            block.type = 'button';
+            const block = document.createElement('div');
             block.className = 'tt-input tt-answer';
+            const pick = document.createElement('button');
+            pick.type = 'button';
+            pick.className = 'tt-answer-pick';
             // textContent only: aliases and answers are player text.
             const name = document.createElement('strong');
             name.textContent = entry.alias;
             name.style.color = readableOn(player?.color ?? '#ffffff');
-            block.append(name, ...entry.answers.map((answer, i) => {
+            const label = document.createElement('span');
+            label.textContent = 'Suspect';
+            pick.append(name, label);
+            block.append(pick, ...entry.answers.map((answer, i) => {
                 const line = document.createElement('div');
                 line.textContent = `${i + 1}. ${answer ?? '...'}`;
                 return line;
             }));
             const mark = () => {
-                [...list.children].forEach(child => child.classList.remove('on'));
+                [...list.children].forEach(child => {
+                    child.classList.remove('on');
+                    child.querySelector('.tt-answer-pick span').textContent = 'Suspect';
+                });
                 block.classList.add('on');
+                label.textContent = 'Suspected ✓';
                 this.statusText.setText(`You suspect ${entry.alias}. Tap another to change.`);
             };
             block.addEventListener('click', async () => {
