@@ -34,13 +34,7 @@ internal sealed class NightRun : IAsyncDisposable
         Coordinator = _factory.Services.GetRequiredService<GameCoordinator>();
         GameOptions options = _factory.Services.GetRequiredService<IOptions<GameOptions>>().Value;
 
-        Room = new Room(RoomCode.CreateRandomRoomCode(), options, Catalog.LobbyGames());
-        for (int i = 0; i < humans; i++)
-        {
-            Assert.True(Room.TryAddPlayer(out Player? p, out RoomJoinError error), $"join {i}: {error}");
-            Room.SetConnected(p!.Id, $"conn-{i}");
-            Assert.Equal(ReadyError.None, Room.TrySetReady(p.Id, true));
-        }
+        Room = TestRooms.ReadyLobby(humans, out _, options, Catalog.LobbyGames());
 
         if (games.Count > 0)
             Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, null, games.ToArray(), finalReveal));

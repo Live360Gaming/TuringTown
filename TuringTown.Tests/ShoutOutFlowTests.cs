@@ -51,14 +51,8 @@ internal sealed class ShoutOutHarness : TestBroadcaster
     public ShoutOutHarness(int humans, Action<ShoutOutOptions>? configure = null, ITriviaGenerator? trivia = null, Func<double>? random = null)
     {
         configure?.Invoke(Options);
-        Room = new Room(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
-        for (int i = 0; i < humans; i++)
-        {
-            Assert.True(Room.TryAddPlayer(out Player? p, out _));
-            Humans.Add(p!);
-            Room.SetConnected(p!.Id, $"conn-{i}");
-            Room.TrySetReady(p.Id, true);
-        }
+        Room = TestRooms.ReadyLobby(humans, out Player[] players);
+        Humans.AddRange(players);
         Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
         Engine = new ShoutOutEngine(Room, trivia ?? new FixedTrivia(10), new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance,

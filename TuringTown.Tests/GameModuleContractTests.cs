@@ -86,14 +86,8 @@ public class GameModuleContractTests
             GameCatalog catalog = _factory.Services.GetRequiredService<GameCatalog>();
             Module = catalog.Modules.Single(m => m.GameId == gameId);
 
-            Room = new Room(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
-            for (int i = 0; i < humans; i++)
-            {
-                Assert.True(Room.TryAddPlayer(out Player? p, out _));
-                Humans.Add(p!);
-                Room.SetConnected(p!.Id, $"conn-{i}");
-                Assert.Equal(ReadyError.None, Room.TrySetReady(p.Id, true));
-            }
+            Room = TestRooms.ReadyLobby(humans, out Player[] players);
+            Humans.AddRange(players);
             Assert.Equal(RoomStartError.None, Room.TryStart(catalog.BotCountFor));
 
             NightAi ai = _factory.Services.GetRequiredService<NightAiSelector>().Select();

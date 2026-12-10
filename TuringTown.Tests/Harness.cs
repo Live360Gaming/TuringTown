@@ -75,6 +75,26 @@ internal sealed class TestQuestionGenerator(IReadOnlyList<OnboardingQuestion>? q
         Task.FromResult(questions ?? BuiltInQuestions.Form(request.Policy, request.Mix));
 }
 
+/// <summary>Rooms for tests.</summary>
+internal static class TestRooms
+{
+    /// <summary>A lobby with <paramref name="humans"/> players, each connected and ready (6 seats unless <paramref name="options"/> says otherwise).</summary>
+    public static Room ReadyLobby(int humans, out Player[] players, GameOptions? options = null, IReadOnlyList<LobbyGame>? games = null,
+        Func<int, int>? random = null)
+    {
+        Room room = new(RoomCode.CreateRandomRoomCode(), options ?? new GameOptions { MaxPlayers = 6, MinPlayers = 2 }, games, random);
+        players = new Player[humans];
+        for (int i = 0; i < humans; i++)
+        {
+            Assert.True(room.TryAddPlayer(out Player? p, out RoomJoinError error), $"join {i}: {error}");
+            room.SetConnected(p!.Id, $"conn-{i}");
+            Assert.Equal(ReadyError.None, room.TrySetReady(p.Id, true));
+            players[i] = p;
+        }
+        return room;
+    }
+}
+
 /// <summary>
 /// A broadcaster for tests: keeps every published state, progress count and error, and ignores the rest. A harness
 /// derives from it and overrides only what it watches.
@@ -171,15 +191,8 @@ internal sealed class Harness : IRoomBroadcaster
     public Harness(int humans, Action<TuringTownOptions>? configure = null, GameOptions? gameOptions = null, IBotAgent? agent = null, IQuestionGenerator? questions = null, IGameArchive? archive = null, IContentFilter? contentFilter = null, bool familyFriendly = true, IShowHost? host = null)
     {
         configure?.Invoke(Options);
-        Room = new Room(RoomCode.CreateRandomRoomCode(), gameOptions ?? new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
-
-        for (int i = 0; i < humans; i++)
-        {
-            Assert.True(Room.TryAddPlayer(out Player? p, out _));
-            Humans.Add(p!);
-            Room.SetConnected(p!.Id, $"conn-{i}");
-            Assert.Equal(ReadyError.None, Room.TrySetReady(p.Id, true));
-        }
+        Room = TestRooms.ReadyLobby(humans, out Player[] players, gameOptions);
+        Humans.AddRange(players);
 
         Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, familyFriendly));
         Assert.Equal(RoomStartError.None, Room.TryStart(TuringTownEngine.BotCountFor));

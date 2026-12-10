@@ -54,14 +54,8 @@ internal sealed class WittyHarness : TestBroadcaster
     public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null)
     {
         configure?.Invoke(Options);
-        Room = new Room(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
-        for (int i = 0; i < humans; i++)
-        {
-            Assert.True(Room.TryAddPlayer(out Player? p, out _));
-            Humans.Add(p!);
-            Room.SetConnected(p!.Id, $"conn-{i}");
-            Room.TrySetReady(p.Id, true);
-        }
+        Room = TestRooms.ReadyLobby(humans, out Player[] players);
+        Humans.AddRange(players);
         Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
         Engine = new WittyBitsEngine(Room, Agent, prompts ?? new BuiltInWittyPrompts(), contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance);

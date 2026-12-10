@@ -77,14 +77,8 @@ public class GameNightTests
         public NightHarness(int humans, IGameNightPlanner planner, Func<Room, GameResult> a, Func<Room, GameResult> b,
             string[]? lineup = null, bool finalReveal = true, SaboteurMode saboteur = SaboteurMode.Off, IRandomSource? random = null)
         {
-            Room = new Room(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
+            Room = TestRooms.ReadyLobby(humans, out _);
             Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, null, saboteur: saboteur));
-            for (int i = 0; i < humans; i++)
-            {
-                Assert.True(Room.TryAddPlayer(out Player? p, out _));
-                Room.SetConnected(p!.Id, $"conn-{i}");
-                Room.TrySetReady(p.Id, true);
-            }
             Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
             NightGameEntry Entry(string id, Func<Room, GameResult> outcome) => new(new PlannableGame(id, id.ToUpperInvariant(), "a game"), () =>

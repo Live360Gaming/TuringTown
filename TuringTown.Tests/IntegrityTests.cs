@@ -14,17 +14,8 @@ namespace TuringTown.Tests;
 /// </summary>
 public class IntegrityTests
 {
-    private static Room LobbyWith(int humans, Func<int, int>? random = null)
-    {
-        Room room = new(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 8, MinPlayers = 2 }, random: random);
-        for (int i = 0; i < humans; i++)
-        {
-            Assert.True(room.TryAddPlayer(out Player? p, out _));
-            room.SetConnected(p!.Id, $"conn-{i}");
-            Assert.Equal(ReadyError.None, room.TrySetReady(p.Id, true));
-        }
-        return room;
-    }
+    private static Room LobbyWith(int humans, Func<int, int>? random = null) =>
+        TestRooms.ReadyLobby(humans, out _, new GameOptions { MaxPlayers = 8, MinPlayers = 2 }, random: random);
 
     // ---------------------------------------------------------------- the lobby gives nobody away
 
