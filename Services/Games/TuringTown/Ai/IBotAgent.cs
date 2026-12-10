@@ -25,7 +25,6 @@ public sealed record OnboardingAnswerRequest(
 /// Carries no roles: a bot is never told who is human or bot.</param>
 public sealed record ChatRequest(
     string BotAlias,
-    string Persona,
     ContentPolicy Policy,
     int Round,
     IReadOnlyList<ChatLine> Recent,
@@ -39,7 +38,6 @@ public sealed record ChatRequest(
 
 public sealed record VoteRequest(
     string BotAlias,
-    string Persona,
     ContentPolicy Policy,
     int Round,
     IReadOnlyList<VoteCandidate> Candidates,

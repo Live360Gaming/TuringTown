@@ -571,7 +571,7 @@ internal sealed class Session
     {
         ChatLine[] mentions = _mentions.Remove(bot.Id, out List<ChatLine>? pending) ? pending.ToArray() : [];
         BotContext ctx = Context(bot);
-        ChatRequest request = new(bot.Alias, "", _opt.Policy, _round, _chat.TakeLast(ContextLines).ToArray(), mentions, ctx.AlivePlayers, ctx);
+        ChatRequest request = new(bot.Alias, _opt.Policy, _round, _chat.TakeLast(ContextLines).ToArray(), mentions, ctx.AlivePlayers, ctx);
 
         Stopwatch watch = Stopwatch.StartNew();
         string? line;
@@ -613,7 +613,7 @@ internal sealed class Session
             try
             {
                 Guid? choice = await _agents.Bot.CastVoteAsync(
-                    new VoteRequest(bot.Alias, "", _opt.Policy, _round, candidates, _chat.TakeLast(ContextLines).ToArray(), Context(bot)), CancellationToken.None);
+                    new VoteRequest(bot.Alias, _opt.Policy, _round, candidates, _chat.TakeLast(ContextLines).ToArray(), Context(bot)), CancellationToken.None);
                 string target = candidates.FirstOrDefault(c => c.Id == choice).Alias ?? "ABSTAIN";
                 Out.Note($"{bot.Alias} votes {target}");
                 if (choice is not null) tally[target] = tally.GetValueOrDefault(target) + 1;
@@ -647,7 +647,7 @@ internal sealed class Session
             {
                 try
                 {
-                    Guid? choice = await _agents.Bot.CastVoteAsync(new VoteRequest(bot.Alias, "", _opt.Policy, _round,
+                    Guid? choice = await _agents.Bot.CastVoteAsync(new VoteRequest(bot.Alias, _opt.Policy, _round,
                         candidates.Select(c => new VoteCandidate(c.Id, c.Alias)).ToArray(), _chat.TakeLast(ContextLines).ToArray(), Context(bot)), CancellationToken.None);
                     if (candidates.FirstOrDefault(c => c.Id == choice) is { } seat) votedList.Add(seat);
                 }

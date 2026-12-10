@@ -390,7 +390,7 @@ public class SecrecyAndIdentityTests
         ContentPolicy policy = new(true);
 
         Guid id = Guid.NewGuid();
-        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", "", policy, 1, [new VoteCandidate(id, "Blue Kiwi")], [], TestContext.For("Red Apple")), default);
+        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", policy, 1, [new VoteCandidate(id, "Blue Kiwi")], [], TestContext.For("Red Apple")), default);
         Assert.Equal(id, vote);
     }
 

@@ -129,13 +129,13 @@ public class BotPlumbingTests
         // Chat: silence, never a canned scripted line.
         for (int i = 0; i < 20; i++)
         {
-            ChatRequest chat = new("Red Apple", "", policy, 1, [], [], ["Blue Kiwi"], context);
+            ChatRequest chat = new("Red Apple", policy, 1, [], [], ["Blue Kiwi"], context);
             Assert.Null(await agent.NextChatMessageAsync(chat, default));
         }
 
         // Votes and onboarding answers still get an answer, and the end-of-round call is swallowed.
         Guid id = Guid.NewGuid();
-        Assert.Equal(id, await agent.CastVoteAsync(new VoteRequest("Red Apple", "", policy, 1, [new VoteCandidate(id, "Blue Kiwi")], [], context), default));
+        Assert.Equal(id, await agent.CastVoteAsync(new VoteRequest("Red Apple", policy, 1, [new VoteCandidate(id, "Blue Kiwi")], [], context), default));
 
         OnboardingQuestion[] questions = [.. ScriptedBotAgent.BuiltInQuestions(policy, new QuestionMix(1, 1, 1))];
         IReadOnlyList<OnboardingAnswer> answers = await agent.AnswerOnboardingAsync(new OnboardingAnswerRequest("Red Apple", policy, questions, [], context), default);
@@ -155,9 +155,9 @@ public class BotPlumbingTests
         Guid slow = Guid.NewGuid();
 
         // Chat gives up at 50 ms and goes quiet.
-        Assert.Null(await agent.NextChatMessageAsync(new ChatRequest("Red Apple", "", policy, 1, [], [], [], context), default).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Null(await agent.NextChatMessageAsync(new ChatRequest("Red Apple", policy, 1, [], [], [], context), default).WaitAsync(TimeSpan.FromSeconds(5)));
         // The vote is allowed 5 s, so the slow real agent's own answer is used.
-        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", "", policy, 1, [new VoteCandidate(Guid.NewGuid(), "Other"), new VoteCandidate(slow, "Slow")], [], context), default);
+        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", policy, 1, [new VoteCandidate(Guid.NewGuid(), "Other"), new VoteCandidate(slow, "Slow")], [], context), default);
         Assert.Equal(Guid.Empty, vote);
     }
 

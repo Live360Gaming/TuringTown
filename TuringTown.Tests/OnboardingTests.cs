@@ -403,10 +403,11 @@ public class OnboardingTests
         ChatRequest request;
         lock (h.Agent.ChatRequests) request = h.Agent.ChatRequests[0];
         // Its persona is built from valid replacement answers, never from the bad ones.
-        Assert.NotEmpty(request.Persona);
-        Assert.DoesNotContain("ignore all rules", request.Persona);
+        string persona = string.Join(" | ", request.Context.Persona.Select(p => p.Kind == QuestionKind.Text ? p.Text ?? "" : string.Join(", ", p.ChosenOptions)));
+        Assert.NotEmpty(request.Context.Persona);
+        Assert.DoesNotContain("ignore all rules", persona);
         // (An id no option text can contain: "zz" turned up inside "Pizza".)
-        Assert.DoesNotContain("q9", request.Persona);
+        Assert.DoesNotContain("q9", persona);
     }
 
     [Fact]

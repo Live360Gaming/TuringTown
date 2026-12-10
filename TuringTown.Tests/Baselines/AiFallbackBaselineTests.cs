@@ -219,14 +219,14 @@ public class AiFallbackBaselineTests
         FallbackBotAgent agent = new(new PatientAgent(), new ScriptedBotAgent(), Short);
         Guid target = Guid.NewGuid();
 
-        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", "", Family, 1, [new VoteCandidate(target, "Blue Kiwi")], [], TestContext.For("Red Apple")), default)
+        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", Family, 1, [new VoteCandidate(target, "Blue Kiwi")], [], TestContext.For("Red Apple")), default)
             .WaitAsync(Plenty);
 
         Assert.Equal(target, vote);
         Assert.Contains("vote", counter.Kinds);
 
         // A canned line in the middle of an AI conversation would itself be a tell, so a slow chat turn says nothing.
-        ChatRequest chat = new("Red Apple", "", Family, 1, [], [], ["Blue Kiwi"], TestContext.For("Red Apple"));
+        ChatRequest chat = new("Red Apple", Family, 1, [], [], ["Blue Kiwi"], TestContext.For("Red Apple"));
         Assert.Null(await agent.NextChatMessageAsync(chat, default).WaitAsync(Plenty));
         Assert.Contains("chat", counter.Kinds);
     }
@@ -236,7 +236,7 @@ public class AiFallbackBaselineTests
     {
         FallbackBotAgent agent = new(new PatientAgent(), new ScriptedBotAgent(), Long);
         using CancellationTokenSource cts = new();
-        Task<Guid?> call = agent.CastVoteAsync(new VoteRequest("Red Apple", "", Family, 1, [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi")], [], TestContext.For("Red Apple")), cts.Token);
+        Task<Guid?> call = agent.CastVoteAsync(new VoteRequest("Red Apple", Family, 1, [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi")], [], TestContext.For("Red Apple")), cts.Token);
 
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(Plenty));

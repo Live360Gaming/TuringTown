@@ -265,14 +265,6 @@ public sealed partial class TuringTownEngine
         }).ToArray();
 
     /// <summary>
-    /// The persona as one line of text.
-    /// </summary>
-    private static string PersonaText(IReadOnlyList<PersonaAnswer> persona) =>
-        string.Join(" | ", persona
-            .Select(p => p.Kind == QuestionKind.Text ? p.Text ?? "" : string.Join(", ", p.ChosenOptions))
-            .Where(v => v.Length > 0));
-
-    /// <summary>
     /// Everything one bot is allowed to know. Call with the gate held. It carries the bot's own persona and lines and
     /// what the Reveal showed everyone: <b>never</b> a role for any other player, nor how many bots there are.
     /// </summary>
@@ -340,7 +332,7 @@ public sealed partial class TuringTownEngine
 
                     // Aliases only. A bot is never told who is human and who is a bot.
                     BotContext context = BuildContext(bot, round);
-                    request = new ChatRequest(bot.Alias, PersonaText(context.Persona), _room.ContentPolicy, round,
+                    request = new ChatRequest(bot.Alias, _room.ContentPolicy, round,
                         RecentLines(), mentions, context.AlivePlayers, context)
                     {
                         RoundNote = RoundNote(bot)
@@ -552,7 +544,7 @@ public sealed partial class TuringTownEngine
                     .Select(s => new VoteCandidate(s.Id, s.Alias))
                     .ToArray();
                 BotContext context = BuildContext(bot, round);
-                request = new VoteRequest(bot.Alias, PersonaText(context.Persona), _room.ContentPolicy, round, candidates, _roundKind == RoundKind.RapidFire ? RapidLines() : RecentLines(), context);
+                request = new VoteRequest(bot.Alias, _room.ContentPolicy, round, candidates, _roundKind == RoundKind.RapidFire ? RapidLines() : RecentLines(), context);
             }
 
             Guid? choice = await _agent.CastVoteAsync(request, ct);

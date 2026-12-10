@@ -85,10 +85,10 @@ internal static class AiKit
         };
 
     public static ChatRequest Chat(BotContext ctx, IReadOnlyList<ChatLine>? recent = null, IReadOnlyList<ChatLine>? mentions = null, ContentPolicy? policy = null) =>
-        new(ctx.BotAlias, "", policy ?? Family, ctx.Round, recent ?? [new ChatLine("Blue Kiwi", "who is the bot here?")], mentions ?? [], ctx.AlivePlayers, ctx);
+        new(ctx.BotAlias, policy ?? Family, ctx.Round, recent ?? [new ChatLine("Blue Kiwi", "who is the bot here?")], mentions ?? [], ctx.AlivePlayers, ctx);
 
     public static VoteRequest Vote(BotContext ctx, params VoteCandidate[] candidates) =>
-        new(ctx.BotAlias, "", Family, ctx.Round,
+        new(ctx.BotAlias, Family, ctx.Round,
             candidates.Length > 0 ? candidates : [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi"), new VoteCandidate(Guid.NewGuid(), "Green Pear")],
             [new ChatLine("Blue Kiwi", "I think it is you")], ctx);
 }

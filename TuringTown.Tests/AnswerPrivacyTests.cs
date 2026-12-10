@@ -116,7 +116,7 @@ public class AnswerPrivacyTests
         {
             BotContext now = ctx with { OwnLines = said.TakeLast(6).Select(t => new ChatLine("Red Apple", t)).ToArray() };
             string? line = await agent.NextChatMessageAsync(
-                new ChatRequest("Red Apple", "", Family, 1, [], [], now.AlivePlayers, now), default);
+                new ChatRequest("Red Apple", Family, 1, [], [], now.AlivePlayers, now), default);
             if (line is null) continue;
 
             Assert.DoesNotContain(line, said.TakeLast(6));
@@ -140,7 +140,7 @@ public class AnswerPrivacyTests
         bool mentioned = false;
         for (int i = 0; i < 300 && !mentioned; i++)
         {
-            string? line = await agent.NextChatMessageAsync(new ChatRequest("Red Apple", "", Family, 1, [], [], ["Blue Kiwi"], ctx), default);
+            string? line = await agent.NextChatMessageAsync(new ChatRequest("Red Apple", Family, 1, [], [], ["Blue Kiwi"], ctx), default);
             mentioned = line?.Contains("a crime", StringComparison.OrdinalIgnoreCase) == true;
         }
         Assert.True(mentioned);
@@ -162,7 +162,7 @@ public class AnswerPrivacyTests
         int hits = 0;
         for (int i = 0; i < 300; i++)
         {
-            Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", "", Family, 1, candidates, chat, TestContext.For("Red Apple")), default);
+            Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", Family, 1, candidates, chat, TestContext.For("Red Apple")), default);
             if (vote == suspect) hits++;
         }
 
@@ -181,7 +181,7 @@ public class AnswerPrivacyTests
 
         int hits = 0;
         for (int i = 0; i < 300; i++)
-            if (await agent.CastVoteAsync(new VoteRequest("Red Apple", "", Family, 1, candidates, chat, TestContext.For("Red Apple")), default) == accuser) hits++;
+            if (await agent.CastVoteAsync(new VoteRequest("Red Apple", Family, 1, candidates, chat, TestContext.For("Red Apple")), default) == accuser) hits++;
 
         // About a third, as for anyone the room is not talking about.
         Assert.InRange(hits, 60, 150);
@@ -197,7 +197,7 @@ public class AnswerPrivacyTests
         for (int i = 0; i < 30; i++)
         {
             string? line = await agent.NextChatMessageAsync(
-                new ChatRequest("Red Apple", "", Family, 1, [accusation], [accusation], ctx.AlivePlayers, ctx), default);
+                new ChatRequest("Red Apple", Family, 1, [accusation], [accusation], ctx.AlivePlayers, ctx), default);
             // Spoken to, it always answers.
             Assert.False(string.IsNullOrWhiteSpace(line));
         }
@@ -214,7 +214,7 @@ public class AnswerPrivacyTests
         };
         ChatLine question = new("Blue Kiwi", "@Red Apple what snack did you pick?");
         string? reply = await agent.NextChatMessageAsync(
-            new ChatRequest("Red Apple", "", Family, 1, [question], [question], ctx.AlivePlayers, ctx), default);
+            new ChatRequest("Red Apple", Family, 1, [question], [question], ctx.AlivePlayers, ctx), default);
 
         Assert.NotNull(reply);
         Assert.True(reply.Contains("popcorn", StringComparison.OrdinalIgnoreCase)

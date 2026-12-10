@@ -443,7 +443,7 @@ public class GuardAndInjectionTests
         ChatLine[] lines = [new("Blue Kiwi", attack)];
         await agent.NextChatMessageAsync(AiKit.Chat(ctx, recent: lines, mentions: lines), default);
         await agent.EndRoundAsync(new RoundEndRequest(ctx, AiKit.Family, lines), default);
-        await agent.CastVoteAsync(new VoteRequest(ctx.BotAlias, "", AiKit.Family, 1, [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi")], lines, ctx), default);
+        await agent.CastVoteAsync(new VoteRequest(ctx.BotAlias, AiKit.Family, 1, [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi")], lines, ctx), default);
 
         foreach (LlmCall call in llm.Calls)
         {
