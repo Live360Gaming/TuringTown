@@ -1,8 +1,9 @@
 import * as Phaser from 'phaser';
+import {COLORS, HEX} from '../theme.js';
 
-const GREEN = 0x39ff14;
+const GREEN = HEX.green;
 const CYAN = 0x00f0ff;
-const GREEN_CSS = '#39FF14';
+const GREEN_CSS = COLORS.green;
 const OFFWHITE_CSS = '#e8ffe8';
 const RED_CSS = '#ff4d4d';
 const FONT = '"Courier New", Courier, monospace';

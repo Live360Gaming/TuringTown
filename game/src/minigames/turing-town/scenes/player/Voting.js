@@ -1,12 +1,12 @@
 import {addHoverFill, BTN} from '../../../../core/ui/Button.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {COLORS, readableOn, textStyle} from '../../../../core/theme.js';
+import {COLORS, HEX, readableOn, textStyle} from '../../../../core/theme.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {roundTitle} from '../../rounds.js';
 import {castVote} from '../../api.js';
 
-const SELECTED = 0x39ff14;
+const SELECTED = HEX.green;
 
 // Tap the player you think is a bot. You can change your vote until time is up.
 export class TuringTownPlayerVoting extends PlayerStage {

@@ -1,5 +1,5 @@
 import {createAvatar} from '../../../../core/characters.js';
-import {readableOn} from '../../../../core/theme.js';
+import {COLORS, readableOn} from '../../../../core/theme.js';
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {meterLine} from '../../rounds.js';
 
@@ -21,7 +21,7 @@ export class TuringTownPlayerReveal extends PlayerStage {
         } else if (eliminated) {
             this.avatar = createAvatar(this, 0, 0, 200, eliminated);
             this.nameText = this.addText(eliminated.alias, {color: readableOn(eliminated.color)});
-            this.verdictText = this.addText(wasBot ? 'was an AI BOT!' : 'was a human...', {color: wasBot ? '#39ff14' : '#ff4d4d', fontStyle: 'bold'});
+            this.verdictText = this.addText(wasBot ? 'was an AI BOT!' : 'was a human...', {color: wasBot ? COLORS.green : '#ff4d4d', fontStyle: 'bold'});
             this.meText = this.addText(eliminated.id === this.session.you?.id ? 'That was you.' : '', {align: 'center'});
         } else {
             this.verdictText = this.addText('No verdict!\nThe bots slip away.', {align: 'center', fontStyle: 'bold'});

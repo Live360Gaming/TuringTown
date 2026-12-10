@@ -1,8 +1,8 @@
 import {addHoverFill, BTN} from './Button.js';
-import {COLORS, textStyle} from '../theme.js';
+import {COLORS, HEX, textStyle} from '../theme.js';
 import {pulse} from './motion.js';
 
-const PICKED = 0x39ff14;
+const PICKED = HEX.green;
 // The card's fill while a finger is on it.
 const PRESSED = 0x2c4bb0;
 

@@ -3,6 +3,7 @@ import {HOST_CENTER_X, HOST_CENTER_Y, HOST_HEIGHT, HOST_WIDTH} from "../../../co
 import {applyVolume, getVolume, setVolume} from "../../../core/hostSettings.js";
 import {beginVisit} from "../../../core/stage/visit.js";
 import {BTN, createTextButton, PANEL} from "../../../core/ui/Button.js";
+import {HEX} from '../../../core/theme.js';
 
 const VOLUME_STEP = 5;
 const SLIDER_WIDTH = 300;
@@ -29,7 +30,7 @@ export class HostSettings extends Scene {
 
         // Full-screen dim that also blocks clicks on the lobby underneath.
         this.add.rectangle(cx, HOST_CENTER_Y, HOST_WIDTH, HOST_HEIGHT, 0x000000, 0.6).setInteractive();
-        this.add.rectangle(cx, HOST_CENTER_Y, 760, 560, PANEL).setStrokeStyle(3, 0x54f5e6);
+        this.add.rectangle(cx, HOST_CENTER_Y, 760, 560, PANEL).setStrokeStyle(3, HEX.cyan);
         this.add.text(cx, 130, 'Settings', {fontSize: '40px', color: '#ffffff'}).setOrigin(0.5);
 
         const label = (y, text) => this.add.text(left, y, text, {fontSize: '30px', color: '#ffffff'}).setOrigin(0, 0.5);

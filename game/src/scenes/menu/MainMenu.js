@@ -2,6 +2,7 @@ import {Scene} from 'phaser'
 import {enterFullWindow, fitImageToScreen} from "../../core/scaling.js";
 import {createMenuButton} from "../../core/ui/MenuButton.js";
 import {MENU_NOTICE_KEY} from "../../core/session.js";
+import {HEX} from '../../core/theme.js';
 
 export class MainMenu extends Scene {
     constructor() {
@@ -15,7 +16,7 @@ export class MainMenu extends Scene {
         fitImageToScreen(this, 'background');
 
         // The art gives the frame and icon; the words are live text, sized for this screen (see core/ui/MenuButton.js).
-        this.hostBtn = createMenuButton(this, 'start_tv_btn', {title: 'TV', subtitle: 'START HOST CLIENT (TV SCREEN)', short: 'TV SCREEN', accent: 0x39ff14},
+        this.hostBtn = createMenuButton(this, 'start_tv_btn', {title: 'TV', subtitle: 'START HOST CLIENT (TV SCREEN)', short: 'TV SCREEN', accent: HEX.green},
             () => this.scene.start('Host'));
         this.playerBtn = createMenuButton(this, 'join_phone_btn', {title: 'JOIN', subtitle: 'JOIN A GAME (MOBILE CONTROLLER)', short: 'MOBILE CONTROLLER', accent: 0xffa630},
             () => this.scene.start('Player'));
