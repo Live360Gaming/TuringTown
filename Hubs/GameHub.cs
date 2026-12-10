@@ -109,9 +109,10 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         else if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host"
                  && Context.Items.TryGetValue(RoomKey, out object? hr) && hr is Room hostRoom)
         {
-            hostRoom.ReleaseHost(Context.ConnectionId);
-            // Only the host can resume, so a game it paused must not stay frozen after the host is gone.
-            if (games.TryGetEngine(hostRoom, out IGameEngine? engine) && engine is IHasPause { IsPaused: true } pausable)
+            // Only the host can resume, so a game it paused must not stay frozen after the host is gone. A TV that is
+            // still connected (a refresh that came back first, a second tab) keeps the game paused.
+            bool hostLeft = !hostRoom.ReleaseHost(Context.ConnectionId);
+            if (hostLeft && games.TryGetEngine(hostRoom, out IGameEngine? engine) && engine is IHasPause { IsPaused: true } pausable)
                 await pausable.SetPausedAsync(false);
         }
 

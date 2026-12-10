@@ -527,11 +527,14 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         }
     }
 
-    /// <summary>A TV's connection closed.</summary>
-    public void ReleaseHost(string connectionId)
+    /// <summary>A TV's connection closed. Returns true while another TV connection is still open.</summary>
+    public bool ReleaseHost(string connectionId)
     {
         lock (this)
+        {
             _hostConnections.Remove(connectionId);
+            return _hostConnections.Count > 0;
+        }
     }
 
     /// <summary>True while a TV or any human is connected: a room nobody is connected to for long is closed (RoomSweeper).</summary>

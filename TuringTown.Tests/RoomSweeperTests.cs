@@ -91,6 +91,17 @@ public sealed class RoomSweeperTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Releasing_one_TV_connection_says_whether_another_is_still_open()
+    {
+        // The hub resumes a paused game only when the last TV connection is gone.
+        Room room = _rooms.CreateRoom();
+        room.ClaimHost("tv-old");
+        room.ClaimHost("tv-new");
+        Assert.True(room.ReleaseHost("tv-old"));
+        Assert.False(room.ReleaseHost("tv-new"));
+    }
+
+    [Fact]
     public void New_rooms_never_share_a_code()
     {
         Room[] made = Enumerable.Range(0, 200).Select(_ => _rooms.CreateRoom()).ToArray();
