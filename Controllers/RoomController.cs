@@ -102,6 +102,7 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
     /// Current room state (phase, player count, settings). Screens get it from the hub (<c>RoomChanged</c> and the
     /// join result); this stays for tools and tests.
     /// </summary>
+    [EnableRateLimiting(Program.RoomRateLimit)]
     [HttpGet("{code}")]
     public IActionResult GetRoom(string code)
     {
