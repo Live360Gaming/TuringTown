@@ -2,7 +2,7 @@ import * as Phaser from "phaser";
 import {Scene} from "phaser";
 import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH, PLACEHOLDER_KEYS} from "../../constants.js";
 import {assetPath} from "../../core/season.js";
-import {NetworkManager} from "../../core/network.js";
+import {NetworkManager, serverBase} from "../../core/network.js";
 import {enterFixedSize, fitImageToScreen} from "../../core/scaling.js";
 import {applyVolume} from "../../core/hostSettings.js";
 import {createTextButton} from "../../core/ui/Button.js";
@@ -130,7 +130,7 @@ export class Host extends Scene {
         this.drawGames();
 
         // Initialize the network manager
-        this.network = new NetworkManager({baseUrl: window.location.origin});
+        this.network = new NetworkManager({baseUrl: serverBase()});
 
         try {
             await this.openRoom(visit);

@@ -13,7 +13,8 @@ export async function loadSeason(timeoutMs = 2500) {
             if (!res.ok) throw new Error(`${url}: ${res.status}`);
             return res.json();
         };
-        const config = await get(`${window.location.origin}/api/config`);
+        // Relative, like the manifest below: the game may be served under a sub-path.
+        const config = await get('api/config');
         if (config.season && config.season !== 'default') {
             files = await get(`assets/seasons/${config.season}/manifest.json`);
             season = config.season;

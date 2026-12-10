@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 import {Scene} from "phaser";
-import {NetworkManager} from "../../core/network.js";
+import {NetworkManager, serverBase} from "../../core/network.js";
 import {enterFullWindow, safeInsets} from "../../core/scaling.js";
 import {createTextButton} from "../../core/ui/Button.js";
 import {drawPanel} from "../../core/ui/Panel.js";
@@ -30,7 +30,7 @@ export class Player extends Scene {
         enterFullWindow(this.scale);
 
         // Initialize the network manager
-        this.network = new NetworkManager({baseUrl: window.location.origin});
+        this.network = new NetworkManager({baseUrl: serverBase()});
 
         this.background = this.add.image(0, 0, 'background');
 

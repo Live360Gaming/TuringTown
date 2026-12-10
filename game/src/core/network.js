@@ -1,3 +1,11 @@
+/**
+ * Where the server is: the folder the page was loaded from, without a trailing slash, so the game also works when it is
+ * served under a sub-path (/turing/api/..., not /api/...).
+ */
+export function serverBase() {
+    return new URL('.', document.baseURI).href.replace(/\/+$/, '');
+}
+
 export class NetworkError extends Error {
     constructor(message, {status = 0, data = null, method, path, cause} = {}) {
         super(message, {cause});

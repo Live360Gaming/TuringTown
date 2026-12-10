@@ -1,4 +1,5 @@
 import {HubConnectionBuilder, HubConnectionState, LogLevel} from '@microsoft/signalr';
+import {serverBase} from './network.js';
 
 export {HubConnectionState};
 
@@ -9,7 +10,7 @@ export {HubConnectionState};
  */
 export function buildGameHub({on = {}, onclose}) {
     const connection = new HubConnectionBuilder()
-        .withUrl(`${window.location.origin}/hubs/game`)
+        .withUrl(`${serverBase()}/hubs/game`)
         .configureLogging(LogLevel.Warning)
         .build();
 
