@@ -107,7 +107,9 @@ keys in [game-flow.md](game-flow.md). `TuringTown:BotPaceToHumans` is unset by d
 
 ### Local training transcripts
 
-Development enables `Storage:ArchiveTranscripts=true` with `Storage:Provider=LocalFile`. Each completed Turing Town game
+Development uses `Storage:Provider=LocalFile` but leaves archiving off, so a playtest writes nothing to disk unless you
+ask for it: turn it on for your machine only with `dotnet user-secrets set Storage:ArchiveTranscripts true` (from the
+repo root). Then each completed Turing Town game
 writes `transcripts/YYYY-MM-DD/<game-id>.json` under the server's content root, outside `wwwroot` and excluded from Git,
 publish output and Docker build contexts.
 The server logs the saved file's path. Local-file archiving is **Development-only**: startup validation rejects attempts
