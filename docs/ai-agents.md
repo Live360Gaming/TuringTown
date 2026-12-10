@@ -75,7 +75,7 @@ Two sections, deliberately apart:
 | Section | Holds | Where it lives |
 |---|---|---|
 | `Foundry` | `Endpoint`, `Deployment`, `ApiKey` | **User secrets** in development (they already exist under `UserSecretsId` 4295d1b4-...). **Environment variables** in production: `Foundry__Endpoint`, `Foundry__Deployment`. |
-| `Ai` | the provider switch, reasoning effort, token limits, timeouts, budget and caps | `appsettings.json` (no secrets) |
+| `Ai` | the provider switch, reasoning effort, token limits, timeouts, budget and caps | defaults in code (`AiOptions`); set a key in `appsettings.json` or an environment variable only to change it (no secrets) |
 
 - User secrets load only when `ASPNETCORE_ENVIRONMENT=Development`. In production the same keys come from App Service settings.
 - `Foundry:ApiKey` is for development. **Leave it unset in production**: the client then uses the app's managed identity
@@ -86,12 +86,13 @@ Two sections, deliberately apart:
 - The options are validated when the app starts. A message names the key that is wrong, never its value. Nothing secret goes in
   `appsettings*.json`, source or logs.
 
-`Ai` keys (defaults in `AiOptions`, mirrored in `appsettings.json`; a test keeps them equal):
+`Ai` keys (defaults in `AiOptions`; every key and the value the app ends up with is listed in
+`TuringTown.Tests/Baselines/settings.txt`):
 
 | Key | Default | Meaning |
 |---|---|---|
 | `Provider` | `Scripted` | `Scripted` or `Foundry` |
-| `Calls:<Chat\|Vote\|Onboarding\|Questions\|RoundNotes\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | see file | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
+| `Calls:<Chat\|Vote\|Onboarding\|Questions\|RoundNotes\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | `settings.txt` | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
 | `Limits:MaxConcurrentCalls` | 8 | calls in flight at once |
 | `Limits:MaxCallsPerGame` | 150 | per game |
 | `Limits:DailyTokenBudget` | 5,000,000 | input + output tokens per UTC day, from the model's own usage counts (about $5 on a small model) |
