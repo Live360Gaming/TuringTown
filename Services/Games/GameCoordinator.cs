@@ -30,19 +30,31 @@ public sealed class GameCoordinator(
         RoomStartError error = room.TryStart(catalog.BotCountFor);
         if (error != RoomStartError.None) return error;
 
-        // The real AI while the limits allow, the scripted bots otherwise. The choice is made once, for the whole night.
-        NightAi nightAi = ai.Select();
+        NightAi? nightAi = null;
+        try
+        {
+            // The real AI while the limits allow, the scripted bots otherwise. The choice is made once, for the whole night.
+            nightAi = ai.Select();
 
-        NightContext context = new();
-        // Every enabled game a night can play (see GameCatalog), each making a fresh engine on the night's AI.
-        IReadOnlyList<NightGameEntry> games = catalog.EntriesFor(new GameContext(room, nightAi, context));
-        GameNight gameNight = new(room, games, planner.For(nightAi), broadcaster, time, night.Value.Clone(),
-            loggerFactory.CreateLogger<GameNight>(), finished => Finished(room, finished), context, LineupFor(room, games), random);
+            NightContext context = new();
+            // Every enabled game a night can play (see GameCatalog), each making a fresh engine on the night's AI.
+            IReadOnlyList<NightGameEntry> games = catalog.EntriesFor(new GameContext(room, nightAi, context));
+            GameNight gameNight = new(room, games, planner.For(nightAi), broadcaster, time, night.Value.Clone(),
+                loggerFactory.CreateLogger<GameNight>(), finished => Finished(room, finished), context, LineupFor(room, games), random);
 
-        if (nightAi.Lease is not null) _leases[gameNight] = nightAi.Lease;
-        _nights[room.Code] = gameNight;
-        gameNight.Start();
-        return RoomStartError.None;
+            if (nightAi.Lease is not null) _leases[gameNight] = nightAi.Lease;
+            _nights[room.Code] = gameNight;
+            gameNight.Start();
+            return RoomStartError.None;
+        }
+        catch (Exception ex)
+        {
+            // Nothing is running yet: put the room back in the lobby (the bots leave) so it is not stuck out of it.
+            loggerFactory.CreateLogger<GameCoordinator>().LogError(ex, "Room {Room}: the night could not be set up", room.Code);
+            nightAi?.Lease?.Dispose();
+            room.ResetToLobby();
+            return RoomStartError.SetupFailed;
+        }
     }
 
     /// <summary>The games the host picked, in order, or null when the AI picks the order (see <see cref="RoomSettings.Games"/>).</summary>

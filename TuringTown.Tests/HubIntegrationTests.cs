@@ -370,6 +370,40 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await host.Connection.InvokeAsync("CloseRoom");
     }
 
+    private sealed class BrokenNightOptions : Microsoft.Extensions.Options.IOptions<GameNightOptions>
+    {
+        public GameNightOptions Value => throw new InvalidOperationException("broken setup");
+    }
+
+    [Fact]
+    public async Task A_night_that_cannot_be_set_up_puts_the_room_back_in_the_lobby()
+    {
+        await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.AddSingleton<Microsoft.Extensions.Options.IOptions<GameNightOptions>>(new BrokenNightOptions())));
+        HttpClient http = factory.CreateClient();
+        JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
+        string code = room.GetProperty("roomCode").GetString()!;
+        string token = room.GetProperty("hostToken").GetString()!;
+        JsonElement p1Join = await (await http.PostAsJsonAsync("/api/room/join", new { roomCode = code })).Content.ReadFromJsonAsync<JsonElement>();
+        JsonElement p2Join = await (await http.PostAsJsonAsync("/api/room/join", new { roomCode = code })).Content.ReadFromJsonAsync<JsonElement>();
+        await using Client host = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsHost", code, token), factory);
+        await using Client p1 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, p1Join.GetProperty("playerId").GetGuid(), p1Join.GetProperty("playerToken").GetString()), factory);
+        await using Client p2 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, p2Join.GetProperty("playerId").GetGuid(), p2Join.GetProperty("playerToken").GetString()), factory);
+        await p1.Connection.InvokeAsync("SetReady", true);
+        await p2.Connection.InvokeAsync("SetReady", true);
+
+        HubException refused = await Assert.ThrowsAsync<HubException>(() => host.Connection.InvokeAsync("StartGame"));
+        Assert.Contains("Could not start the game", refused.Message);
+
+        // The room is in the lobby with only the two humans, so it can start again once the problem is gone.
+        TuringTown.Services.RoomManager rooms = factory.Services.GetRequiredService<TuringTown.Services.RoomManager>();
+        Assert.True(RoomCode.TryFromString(code, out RoomCode roomCode));
+        Assert.True(rooms.TryGetRoom(roomCode, out Room? r));
+        Assert.Equal(NightStages.Lobby, r!.State.Stage);
+        Assert.Equal(2, r.GetSeats().Count);
+        await host.Connection.InvokeAsync("CloseRoom");
+    }
+
     [Fact]
     public async Task Turning_off_family_friendly_reaches_the_onboarding_form()
     {

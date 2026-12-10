@@ -18,7 +18,9 @@ public enum RoomStartError
     None,
     NotInLobby,
     NotEnoughPlayers,
-    NotAllReady
+    NotAllReady,
+    /// <summary>The night could not be set up; the room went back to the lobby.</summary>
+    SetupFailed
 }
 
 public enum ReadyError
