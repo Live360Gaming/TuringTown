@@ -60,9 +60,8 @@ public sealed class FoundryGameNightPlanner(ILlmClient llm, BotPrompts prompts, 
         if (request.SaboteurAllowed) properties.Add(("saboteur", AgentJson.Boolean()));
         JsonObject schema = AgentJson.Object([.. properties]);
 
-        AiCallOptions call = options.Value.Calls.Get(AiCalls.Plan);
         LlmResult result = await llm.CompleteAsync(
-            new LlmCall("Plan", system, user, new LlmJsonSchema("night_plan", schema.ToJsonString()), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);
+            options.Value.Calls.Request(AiCalls.Plan, system, user, LlmJsonSchema.Of("night_plan", schema)), ct);
 
         JsonElement root = AgentJson.Parse(result.Text);
         string[] order = root.GetProperty("order").EnumerateArray().Select(e => e.GetString() ?? "").ToArray();

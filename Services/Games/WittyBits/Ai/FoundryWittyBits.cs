@@ -27,9 +27,8 @@ public sealed class FoundryWittyPromptGenerator(ILlmClient llm, BotPrompts promp
         JsonObject prompt = AgentJson.Object(("text", AgentJson.String()), ("mature", new JsonObject { ["type"] = "boolean" }));
         JsonObject schema = AgentJson.Object(("prompts", new JsonObject { ["type"] = "array", ["items"] = prompt }));
 
-        AiCallOptions call = options.Value.Calls.Get(WittyBitsAiCalls.WittyPrompts);
         LlmResult result = await llm.CompleteAsync(
-            new LlmCall("WittyPrompts", system, user, new LlmJsonSchema("witty_prompts", schema.ToJsonString()), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);
+            options.Value.Calls.Request(WittyBitsAiCalls.WittyPrompts, system, user, LlmJsonSchema.Of("witty_prompts", schema)), ct);
 
         return Parse(result.Text);
     }
@@ -59,10 +58,8 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
             ["max_length"] = request.MaxLength.ToString()
         });
 
-        AiCallOptions call = options.Value.Calls.Get(WittyBitsAiCalls.WittyAnswer);
-        LlmResult result = await llm.CompleteAsync(new LlmCall("WittyAnswer", system, user,
-            new LlmJsonSchema("witty_answer", AgentJson.Object(("answer", AgentJson.String())).ToJsonString()),
-            call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, request.Key.GameId.ToString("N")), ct);
+        LlmResult result = await llm.CompleteAsync(options.Value.Calls.Request(WittyBitsAiCalls.WittyAnswer, system, user,
+            LlmJsonSchema.Of("witty_answer", AgentJson.Object(("answer", AgentJson.String()))), request.Key.GameId.ToString("N")), ct);
 
         string? answer = AgentJson.Parse(result.Text).GetProperty("answer").GetString();
         if (string.IsNullOrWhiteSpace(answer)) return null;
@@ -85,10 +82,8 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
             ["answers"] = PromptJson.Serialize(request.Answers.Where(a => !a.Missing).Select(a => new { id = a.Id, text = PromptText.Sanitize(a.Text, 100) }))
         });
 
-        AiCallOptions call = options.Value.Calls.Get(WittyBitsAiCalls.WittyVote);
-        LlmResult result = await llm.CompleteAsync(new LlmCall("WittyVote", system, user,
-            new LlmJsonSchema("witty_vote", AgentJson.Object(("choice", AgentJson.Enum(ids))).ToJsonString()),
-            call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, request.Key.GameId.ToString("N")), ct);
+        LlmResult result = await llm.CompleteAsync(options.Value.Calls.Request(WittyBitsAiCalls.WittyVote, system, user,
+            LlmJsonSchema.Of("witty_vote", AgentJson.Object(("choice", AgentJson.Enum(ids)))), request.Key.GameId.ToString("N")), ct);
 
         string? choice = AgentJson.Parse(result.Text).GetProperty("choice").GetString();
         return ids.Contains(choice) ? choice : null;

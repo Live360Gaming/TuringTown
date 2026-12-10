@@ -27,7 +27,7 @@ public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions
             ("topic", AgentJson.String()),
             ("lines", AgentJson.Object(lines)));
 
-        JsonElement root = AgentJson.Parse(await CallAsync("Show", system, user, "run_sheet", schema, options.Value.Calls.Get(TuringTownAiCalls.Show), ct));
+        JsonElement root = AgentJson.Parse(await CallAsync(TuringTownAiCalls.Show, system, user, "run_sheet", schema, ct));
         return new RunSheet(
             root.GetProperty("questions").EnumerateArray().Select(q => Clean(q.GetString(), 120)).ToArray(),
             Clean(root.GetProperty("topic").GetString(), 120),
@@ -43,7 +43,7 @@ public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions
         string user = prompts.Render("show-topic-task", new Dictionary<string, string> { ["answers"] = PromptJson.Lines(request.Answers) });
         JsonObject schema = AgentJson.Object(("topic", AgentJson.String()));
 
-        JsonElement root = AgentJson.Parse(await CallAsync("ShowTopic", system, user, "hot_topic", schema, options.Value.Calls.Get(TuringTownAiCalls.ShowTopic), ct));
+        JsonElement root = AgentJson.Parse(await CallAsync(TuringTownAiCalls.ShowTopic, system, user, "hot_topic", schema, ct));
         string topic = Clean(root.GetProperty("topic").GetString(), 120);
         return topic.Length == 0 || BotOutputGuard.IsBad(topic, "", system) ? null : topic;
     }
@@ -51,9 +51,8 @@ public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions
     private string SystemPrompt(ContentPolicy policy) =>
         prompts.Render("show-system", new Dictionary<string, string> { ["tone"] = prompts.Tone(policy) });
 
-    private async Task<string> CallAsync(string kind, string system, string user, string name, JsonObject schema, AiCallOptions call, CancellationToken ct) =>
-        (await llm.CompleteAsync(
-            new LlmCall(kind, system, user, new LlmJsonSchema(name, schema.ToJsonString()), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct)).Text;
+    private async Task<string> CallAsync(AiCall kind, string system, string user, string name, JsonObject schema, CancellationToken ct) =>
+        (await llm.CompleteAsync(options.Value.Calls.Request(kind, system, user, LlmJsonSchema.Of(name, schema)), ct)).Text;
 
     private static string Clean(string? text, int max) =>
         PromptText.NormalizeDashes(PromptText.Sanitize(text?.ReplaceLineEndings(" "), max)).Trim();

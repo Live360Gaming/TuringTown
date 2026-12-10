@@ -1,11 +1,17 @@
+using System.Text.Json.Nodes;
+
 namespace TuringTown.Services.Ai;
 
 /// <summary>A JSON Schema a reply must follow. Sent as a strict structured-output format.</summary>
-public sealed record LlmJsonSchema(string Name, string Json);
+public sealed record LlmJsonSchema(string Name, string Json)
+{
+    public static LlmJsonSchema Of(string name, JsonNode schema) => new(name, schema.ToJsonString());
+}
 
 /// <summary>
 /// One call to a model. Nothing here is specific to a game: the system and user text come from the caller's prompt
 /// templates. <paramref name="Scope"/> groups calls for limits (a game id, opaque to the client).
+/// Callers build one with <see cref="AiCalls.Request"/>, which takes the kind and its settings from one <see cref="AiCall"/>.
 /// </summary>
 /// <param name="Kind">What the call is for ("Chat", "Vote", ...). Used for metrics and per-kind settings only.</param>
 /// <param name="Schema">When set, the reply must be JSON matching it. When null the reply is plain text.</param>

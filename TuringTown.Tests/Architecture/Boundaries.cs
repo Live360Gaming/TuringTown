@@ -50,7 +50,7 @@ internal sealed partial class Boundaries
         [typeof(GameResult)] = ["Completed", "Awards", "Unmasked", "SeatPoints", "Failed"],
         [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot",
             "Set", "Add", "TryGet", "GetOrDefault", "Items"],
-        [typeof(AiCalls)] = ["Plan", "All", "Get", "AddDefaults"]
+        [typeof(AiCalls)] = ["Plan", "All", "Get", "Request", "AddDefaults"]
     };
 
     private static readonly string[] SkippedFolders =

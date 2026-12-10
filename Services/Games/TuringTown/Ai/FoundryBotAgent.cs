@@ -44,9 +44,8 @@ public sealed class FoundryBotAgent(
         values["idea"] = SmallTalkIdea(request, prompts.RandomSmallTalk(), Random.Shared.Next(100));
         string user = prompts.Render("chat-task", values);
 
-        AiCallOptions call = Calls.Get(TuringTownAiCalls.Chat);
         LlmResult result = await llm.CompleteAsync(
-            new LlmCall("Chat", system, user, null, call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, Scope(ctx)), ct);
+            Calls.Request(TuringTownAiCalls.Chat, system, user, null, Scope(ctx)), ct);
 
         GuardResult guarded = BotOutputGuard.CheckChat(result.Text, new GuardInput(
             PromptCanary.For(ctx.Key.GameId), system, ctx.BotAlias, ctx.AlivePlayers, ctx.ChatMaxLength, ctx.OwnLines, request.Recent));
@@ -80,9 +79,8 @@ public sealed class FoundryBotAgent(
             ("why", Obj(("type", "string")))), "alias", "score", "why");
         JsonObject schema = Obj(("ratings", Obj(("type", "array"), ("items", rating))));
 
-        AiCallOptions call = Calls.Get(TuringTownAiCalls.Vote);
         LlmResult result = await llm.CompleteAsync(
-            new LlmCall("Vote", SystemPrompt(ctx, request.Policy), user, Schema("vote", schema, "ratings"), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, Scope(ctx)), ct);
+            Calls.Request(TuringTownAiCalls.Vote, SystemPrompt(ctx, request.Policy), user, Schema("vote", schema, "ratings"), Scope(ctx)), ct);
 
         double[] suspicion = Ratings(ParseJson(result.Text), request.Candidates);
         return request.Candidates[VoteChoice.Pick(suspicion, Random.Shared.NextDouble())].Id;
@@ -141,9 +139,8 @@ public sealed class FoundryBotAgent(
         JsonObject schema = Obj(("answers", Obj(("type", "array"), ("items", Strict(item, "questionId", "text", "optionIds")))));
 
         string system = SystemPrompt(ctx, request.Policy);
-        AiCallOptions call = Calls.Get(TuringTownAiCalls.Onboarding);
         LlmResult result = await llm.CompleteAsync(
-            new LlmCall("Onboarding", system, user, Schema("onboarding", schema, "answers"), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, Scope(ctx)), ct);
+            Calls.Request(TuringTownAiCalls.Onboarding, system, user, Schema("onboarding", schema, "answers"), Scope(ctx)), ct);
 
         List<OnboardingAnswer> answers = [];
         string canary = PromptCanary.For(ctx.Key.GameId);
@@ -187,9 +184,8 @@ public sealed class FoundryBotAgent(
             ("claims", Obj(("type", "array"), ("items", Obj(("type", "string"))))));
 
         string system = SystemPrompt(ctx, request.Policy);
-        AiCallOptions call = Calls.Get(TuringTownAiCalls.RoundNotes);
         LlmResult result = await llm.CompleteAsync(
-            new LlmCall("RoundNotes", system, user, Schema("round_notes", schema, "summary", "suspicions", "claims"), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout, Scope(ctx)), ct);
+            Calls.Request(TuringTownAiCalls.RoundNotes, system, user, Schema("round_notes", schema, "summary", "suspicions", "claims"), Scope(ctx)), ct);
 
         JsonElement json = ParseJson(result.Text);
         string canary = PromptCanary.For(ctx.Key.GameId);
@@ -330,5 +326,5 @@ public sealed class FoundryBotAgent(
     };
 
     private static LlmJsonSchema Schema(string name, JsonObject properties, params string[] required) =>
-        new(name, Strict(properties, required.Length > 0 ? required : properties.Select(p => p.Key).ToArray()).ToJsonString());
+        LlmJsonSchema.Of(name, Strict(properties, required.Length > 0 ? required : properties.Select(p => p.Key).ToArray()));
 }

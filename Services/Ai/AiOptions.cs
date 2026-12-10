@@ -60,6 +60,16 @@ public sealed class AiCalls : Dictionary<string, AiCallOptions>
     /// <summary>The settings of <paramref name="call"/>, or its defaults when it was never registered.</summary>
     public AiCallOptions Get(AiCall call) => TryGetValue(call.Kind, out AiCallOptions? options) ? options : call.NewDefaults();
 
+    /// <summary>
+    /// A call of kind <paramref name="call"/> with its settings. <paramref name="scope"/> (a game id) puts it under the
+    /// per-game call limit; every call a game repeats (each chat line, vote or answer) must pass one.
+    /// </summary>
+    public LlmCall Request(AiCall call, string system, string user, LlmJsonSchema? schema = null, string? scope = null)
+    {
+        AiCallOptions options = Get(call);
+        return new LlmCall(call.Kind, system, user, schema, options.ReasoningEffort, options.MaxOutputTokens, options.Timeout, scope);
+    }
+
     public IEnumerable<(string Name, AiCallOptions Options)> All => this.Select(c => (c.Key, c.Value));
 }
 

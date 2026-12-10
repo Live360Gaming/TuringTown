@@ -30,9 +30,8 @@ public sealed class FoundryQuestionGenerator(ILlmClient llm, BotPrompts prompts,
             ["seed"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(4))
         });
 
-        AiCallOptions call = options.Value.Calls.Get(TuringTownAiCalls.Questions);
         LlmResult result = await llm.CompleteAsync(
-            new LlmCall("Questions", system, user, Schema(), call.ReasoningEffort, call.MaxOutputTokens, call.Timeout), ct);
+            options.Value.Calls.Request(TuringTownAiCalls.Questions, system, user, Schema()), ct);
 
         return Parse(result.Text);
     }
@@ -159,6 +158,6 @@ public sealed class FoundryQuestionGenerator(ILlmClient llm, BotPrompts prompts,
             ["additionalProperties"] = false
         };
 
-        return new LlmJsonSchema("onboarding_questions", root.ToJsonString());
+        return LlmJsonSchema.Of("onboarding_questions", root);
     }
 }
