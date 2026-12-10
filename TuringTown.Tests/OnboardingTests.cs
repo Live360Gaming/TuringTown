@@ -333,13 +333,14 @@ public class OnboardingTests
 
         OnboardingAnswer[] good = h.Answers("I like pasta");
         OnboardingQuestion single = h.Questions.First(q => q.Kind == QuestionKind.SingleChoice);
+        int number = h.Questions.ToList().IndexOf(single) + 1; // the form is in a random order
 
         // Free text on the single-choice question.
         OnboardingAnswer[] wrongKind = good.Select(x => x.QuestionId == single.Id ? new OnboardingAnswer(x.QuestionId, "pasta", []) : x).ToArray();
-        Assert.NotNull(await h.Engine.SubmitOnboardingAsync(a, wrongKind));
+        Assert.Equal($"Question {number} takes a choice, not text.", await h.Engine.SubmitOnboardingAsync(a, wrongKind));
         // An option that is not on the form.
         OnboardingAnswer[] unknown = good.Select(x => x.QuestionId == single.Id ? Pick(x.QuestionId, "z") : x).ToArray();
-        Assert.NotNull(await h.Engine.SubmitOnboardingAsync(a, unknown));
+        Assert.Equal($"That option is not available (question {number}).", await h.Engine.SubmitOnboardingAsync(a, unknown));
 
         Assert.Null(await h.Engine.SubmitOnboardingAsync(a, good));
         // The answers are private: not in anything broadcast.

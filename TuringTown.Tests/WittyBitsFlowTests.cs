@@ -186,12 +186,12 @@ public class WittyBitsFlowTests
         WittyAssignment mine = h.Writing.Assignments.First(a => a.PlayerIds.Contains(me.Id));
         WittyAssignment notMine = h.Writing.Assignments.First(a => !a.PlayerIds.Contains(me.Id));
 
-        Assert.NotNull(await h.Engine.SubmitAnswerAsync(me.Id, notMine.PromptId, "ha"));
-        Assert.NotNull(await h.Engine.SubmitAnswerAsync(me.Id, "nope", "ha"));
-        Assert.NotNull(await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, "   "));
-        Assert.NotNull(await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, "mail me at me@example.com"));
-        Assert.NotNull(await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, new string('x', h.Options.AnswerMaxLength + 1)));
-        Assert.NotNull(await h.Engine.SubmitAnswerAsync(h.BotId, mine.PromptId, "ha"));
+        Assert.Equal("That is not one of your prompts.", await h.Engine.SubmitAnswerAsync(me.Id, notMine.PromptId, "ha"));
+        Assert.Equal("That is not one of your prompts.", await h.Engine.SubmitAnswerAsync(me.Id, "nope", "ha"));
+        Assert.Equal("Type something first.", await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, "   "));
+        Assert.Equal("No contact details or links, stay anonymous.", await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, "mail me at me@example.com"));
+        Assert.Equal("That answer is too long.", await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, new string('x', h.Options.AnswerMaxLength + 1)));
+        Assert.Equal("Unknown player.", await h.Engine.SubmitAnswerAsync(h.BotId, mine.PromptId, "ha"));
         Assert.Null(await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, "  a   fine\tanswer "));
         Assert.Null(await h.Engine.SubmitAnswerAsync(me.Id, mine.PromptId, "a better answer"));
 
@@ -214,10 +214,10 @@ public class WittyBitsFlowTests
         Assert.DoesNotContain(h.Messages.Last().Json, h.Seats.Where(s => m.Authors.Contains(s.Id)).Select(s => s.Alias).First());
 
         Player? author = h.Humans.FirstOrDefault(p => m.Authors.Contains(p.Id));
-        if (author is not null) Assert.NotNull(await h.Engine.CastVoteAsync(author.Id, "a"));
+        if (author is not null) Assert.Equal("You wrote one of these, so you sit this vote out.", await h.Engine.CastVoteAsync(author.Id, "a"));
 
         Player voter = h.Humans.First(p => !m.Authors.Contains(p.Id));
-        Assert.NotNull(await h.Engine.CastVoteAsync(voter.Id, "z"));
+        Assert.Equal("Pick one of the answers.", await h.Engine.CastVoteAsync(voter.Id, "z"));
         Assert.Null(await h.Engine.CastVoteAsync(voter.Id, "a"));
         Assert.Null(await h.Engine.CastVoteAsync(voter.Id, "b"));
     }
@@ -327,7 +327,7 @@ public class WittyBitsFlowTests
         Player me = h.Humans[0];
         string own = m.Answers.Single(x => x.Text == $"last bit from {me.Alias}").Id;
         string other = m.Answers.First(x => x.Text == $"last bit from {h.Humans[1].Alias}").Id;
-        Assert.NotNull(await h.Engine.CastVoteAsync(me.Id, own));
+        Assert.Equal("You cannot vote for your own answer.", await h.Engine.CastVoteAsync(me.Id, own));
         Assert.Null(await h.Engine.CastVoteAsync(me.Id, other));
 
         await h.ToAsync(WittyBitsStages.MatchupResult, 2, 0);
@@ -351,7 +351,7 @@ public class WittyBitsFlowTests
         Assert.Equal(4, results.Standings.Count);
         Assert.Equal(results.Standings.Select(s => s.Points).OrderDescending(), results.Standings.Select(s => s.Points));
 
-        Assert.NotNull(h.Engine.TutorialDone());
+        Assert.Equal("The tutorial is not running.", h.Engine.TutorialDone());
         Assert.Null(h.Engine.EndResults());
         GameResult outcome = await h.Outcome.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(outcome.Completed);
@@ -388,7 +388,7 @@ public class WittyBitsFlowTests
         Assert.NotNull(h.Room.State.PausedAtUtcMs);
 
         WittyAssignment mine = h.Writing.Assignments.First(a => a.PlayerIds.Contains(h.Humans[0].Id));
-        Assert.NotNull(await h.Engine.SubmitAnswerAsync(h.Humans[0].Id, mine.PromptId, "ha"));
+        Assert.Equal("The game is paused.", await h.Engine.SubmitAnswerAsync(h.Humans[0].Id, mine.PromptId, "ha"));
 
         h.Time.Advance(TimeSpan.FromSeconds(60));
         await Task.Delay(20);

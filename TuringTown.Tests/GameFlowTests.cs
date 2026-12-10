@@ -137,8 +137,8 @@ public class GameFlowTests
         Assert.Equal(5, asking.Questions!.Count);
         Assert.Null(asking.Answers);
 
-        Assert.NotNull(await h.Engine.SubmitRapidAnswerAsync(h.Humans[0].Id, "q1", "my name is Sam"));
-        Assert.NotNull(await h.Engine.SubmitRapidAnswerAsync(h.Humans[0].Id, "q9", "waffles"));
+        Assert.Equal("No names, you are only your alias here.", await h.Engine.SubmitRapidAnswerAsync(h.Humans[0].Id, "q1", "my name is Sam"));
+        Assert.Equal("That question does not exist.", await h.Engine.SubmitRapidAnswerAsync(h.Humans[0].Id, "q9", "waffles"));
         foreach (Player human in h.Humans)
             for (int i = 1; i <= 5; i++)
                 Assert.Null(await h.Engine.SubmitRapidAnswerAsync(human.Id, $"q{i}", $"answer {i} from {human.Id.ToString()[..4]}"));
@@ -181,7 +181,7 @@ public class GameFlowTests
         Assert.Null(h.Engine.TutorialDone());
         await h.ToAsync(TuringTownStages.Transition);
         Assert.Equal("survey", ((TransitionData)h.Room.State.Data!).Beat);
-        Assert.NotNull(h.Engine.TransitionDone("final"));
+        Assert.Equal("That part is already over.", h.Engine.TransitionDone("final"));
         Assert.Null(h.Engine.TransitionDone("survey"));
         await h.ToAsync(TuringTownStages.Onboarding);
 

@@ -96,7 +96,7 @@ public class StorageSafetyAndWiringTests
 
             foreach (string text in new[] { "first human line", "second human line", "last human line" })
                 Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, text));
-            Assert.NotNull(await h.Engine.SendChatAsync(h.Humans[0].Id, ""));
+            Assert.Equal("Type something first.", await h.Engine.SendChatAsync(h.Humans[0].Id, ""));
             Assert.Single(h.Engine.GetTranscript());
             Assert.Empty(Directory.GetFiles(directory.FullName, "*.json", SearchOption.AllDirectories));
 

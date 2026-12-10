@@ -124,7 +124,7 @@ public class ShoutOutFlowTests
         Assert.Equal("Someone beat you to it!", h.Engine.Buzz(b.Id));
         await h.ToAsync(ShoutOutStages.Buzzed);
         Assert.Equal(a.Id, h.Question.BuzzerId);
-        Assert.NotNull(h.Engine.Answer(b.Id, "a")); // not their turn
+        Assert.Equal("Someone else buzzed in first.", h.Engine.Answer(b.Id, "a")); // not their turn
 
         Assert.Null(h.Engine.Answer(a.Id, "a"));
         await h.ToAsync(ShoutOutStages.AnswerReveal);
@@ -211,9 +211,9 @@ public class ShoutOutFlowTests
         Assert.Equal(h.Options.CategoryChoices, data.Categories.Count);
 
         Player a = h.Humans[0];
-        Assert.NotNull(await h.Engine.VoteCategoriesAsync(a.Id, ["not-a-category"]));
-        Assert.NotNull(await h.Engine.VoteCategoriesAsync(a.Id, data.Categories.Take(h.Options.MaxCategoryPicks + 1).Select(c => c.Id).ToArray()));
-        Assert.NotNull(await h.Engine.VoteCategoriesAsync(a.Id, []));
+        Assert.Equal("Pick from the categories shown.", await h.Engine.VoteCategoriesAsync(a.Id, ["not-a-category"]));
+        Assert.Equal("Pick up to 2.", await h.Engine.VoteCategoriesAsync(a.Id, data.Categories.Take(h.Options.MaxCategoryPicks + 1).Select(c => c.Id).ToArray()));
+        Assert.Equal("Pick at least one category.", await h.Engine.VoteCategoriesAsync(a.Id, []));
         Assert.Null(await h.Engine.VoteCategoriesAsync(a.Id, [data.Categories[0].Id]));
 
         // Two humans and two bots: the total is every seat, so it says nothing about how many are bots.

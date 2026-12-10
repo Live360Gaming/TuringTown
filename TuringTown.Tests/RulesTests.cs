@@ -15,13 +15,13 @@ public class RulesTests
         Harness h = new(humans: 2);
 
         // Still in the tutorial.
-        Assert.NotNull(await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
+        Assert.Equal("Chat is closed right now.", await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
 
         await h.ThroughOnboardingAsync();
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
 
         await h.ToAsync(TuringTownStages.Voting, 1);
-        Assert.NotNull(await h.Engine.SendChatAsync(h.Humans[0].Id, "too late"));
+        Assert.Equal("Chat is closed right now.", await h.Engine.SendChatAsync(h.Humans[0].Id, "too late"));
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class RulesTests
         Guid a = h.Humans[0].Id, b = h.Humans[1].Id;
 
         Assert.Null(await h.Engine.SendChatAsync(a, "first"));
-        Assert.NotNull(await h.Engine.SendChatAsync(a, "second, too fast"));
+        Assert.Equal("Slow down a little.", await h.Engine.SendChatAsync(a, "second, too fast"));
         // Someone else is not affected.
         Assert.Null(await h.Engine.SendChatAsync(b, "hi"));
 
@@ -50,7 +50,7 @@ public class RulesTests
         string[] leaks = ["my name is Sam", "mail me sam@example.com", "call 555 123 4567", "see www.example.com"];
         foreach (string leak in leaks)
         {
-            Assert.NotNull(await h.Engine.SendChatAsync(a, leak));
+            Assert.Contains(await h.Engine.SendChatAsync(a, leak), new string?[] { "No contact details or links, stay anonymous.", "No names, you are only your alias here." });
             h.Time.Advance(TimeSpan.FromSeconds(2));
         }
 
@@ -97,15 +97,15 @@ public class RulesTests
         Guid a = h.Humans[0].Id, b = h.Humans[1].Id;
 
         // Not in the voting stage yet.
-        Assert.NotNull(await h.Engine.CastVoteAsync(a, b));
+        Assert.Equal("Voting is closed.", await h.Engine.CastVoteAsync(a, b));
 
         await h.ThroughOnboardingAsync();
         await h.ToAsync(TuringTownStages.Voting, 1);
 
-        Assert.NotNull(await h.Engine.CastVoteAsync(a, a));
-        Assert.NotNull(await h.Engine.CastVoteAsync(a, Guid.NewGuid()));
+        Assert.Equal("Pick another player who is still in.", await h.Engine.CastVoteAsync(a, a));
+        Assert.Equal("Pick another player who is still in.", await h.Engine.CastVoteAsync(a, Guid.NewGuid()));
         // Bots cannot be impersonated: the hub only ever passes the caller's own player id.
-        Assert.NotNull(await h.Engine.CastVoteAsync(h.BotId, b));
+        Assert.Equal("Unknown player.", await h.Engine.CastVoteAsync(h.BotId, b));
         Assert.Null(await h.Engine.CastVoteAsync(a, b));
     }
 
@@ -159,12 +159,12 @@ public class RulesTests
         Harness h = new(humans: 2);
         Assert.Null(await h.Engine.TutorialStepAsync(2));
         Assert.Equal(2, h.Room.State.Step);
-        Assert.NotNull(await h.Engine.TutorialStepAsync(-1));
+        Assert.Equal("That tutorial step does not exist.", await h.Engine.TutorialStepAsync(-1));
 
         await h.ThroughOnboardingAsync();
-        Assert.NotNull(await h.Engine.TutorialStepAsync(3));
-        Assert.NotNull(h.Engine.TutorialDone());
-        Assert.NotNull(h.Engine.EndResults());
+        Assert.Equal("The tutorial is not running.", await h.Engine.TutorialStepAsync(3));
+        Assert.Equal("The tutorial is not running.", h.Engine.TutorialDone());
+        Assert.Equal("The game is not over yet.", h.Engine.EndResults());
     }
 
     // ---------------------------------------------------------------- @mentions
