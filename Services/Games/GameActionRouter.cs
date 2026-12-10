@@ -28,6 +28,18 @@ public sealed class GameActionRouter(GameCoordinator games)
     private static readonly ActResult NoGame = ActResult.Fail(ActError.NoGame, "The game has not started.");
 
     private readonly ConditionalWeakTable<Room, ActionLog> _logs = new();
+    private readonly ConditionalWeakTable<Room, SeatThrottle> _throttles = new();
+
+    /// <summary>
+    /// The most actions one seat may send in <see cref="ThrottleWindow"/>. Far above what a person does (a form, a few
+    /// answers, typing and chat), but a phone stuck in a loop is refused before any handler (and the content filter,
+    /// which can be a paid call) runs.
+    /// </summary>
+    internal const int ThrottleLimit = 30;
+
+    internal static readonly TimeSpan ThrottleWindow = TimeSpan.FromSeconds(10);
+
+    internal static readonly ActResult TooFast = ActResult.Fail(ActError.Rejected, "Slow down a little.");
 
     /// <summary>An action sent through the hub's <c>Act</c>.</summary>
     public Task<ActResult> DispatchAsync(Room room, GameActor actor, ActRequest request, CancellationToken ct = default)
@@ -43,6 +55,7 @@ public sealed class GameActionRouter(GameCoordinator games)
         if (engine is not IHasActions game || game.Actions.FirstOrDefault(a => a.Name == request.Action) is not { } spec)
             return ActResult.Fail(ActError.Invalid, NotPartOfThisGame);
         if (Refusal(room, actor, spec.Access) is { } forbidden) return forbidden;
+        if (actor.Seat is { } seat && !_throttles.GetValue(room, _ => new SeatThrottle()).TryTake(seat, Environment.TickCount64)) return TooFast;
 
         GameState state = room.State;
         if (request.StageSeq != state.StageSeq) return ActResult.Fail(ActError.Stale, "That part is already over.");
@@ -154,6 +167,25 @@ public sealed class GameActionRouter(GameCoordinator games)
             if (key is null) return;
             lock (_runs)
                 if (stageSeq == _stageSeq) _runs.Remove(key);
+        }
+    }
+
+    /// <summary>When each seat sent its recent actions (a sliding window of <see cref="ThrottleWindow"/>), per room.</summary>
+    internal sealed class SeatThrottle
+    {
+        private readonly Dictionary<Guid, Queue<long>> _sent = [];
+
+        /// <summary>Records an action at <paramref name="nowMs"/>, or returns false if the seat already sent <see cref="ThrottleLimit"/> in the window.</summary>
+        public bool TryTake(Guid seat, long nowMs)
+        {
+            lock (_sent)
+            {
+                if (!_sent.TryGetValue(seat, out Queue<long>? times)) _sent[seat] = times = new Queue<long>();
+                while (times.Count > 0 && nowMs - times.Peek() >= (long)ThrottleWindow.TotalMilliseconds) times.Dequeue();
+                if (times.Count >= ThrottleLimit) return false;
+                times.Enqueue(nowMs);
+                return true;
+            }
         }
     }
 }

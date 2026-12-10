@@ -182,4 +182,28 @@ public class GameActionRouterTests
         Assert.True((await t.Send(GameActor.Host, "skip")).Ok);
         Assert.Equal(4, t.Game.Runs);
     }
+
+    [Fact]
+    public async Task A_seat_that_sends_too_fast_is_refused_before_the_game_sees_it()
+    {
+        Table t = new();
+        GameActor me = GameActor.Player(t.Other);
+        for (int i = 0; i < GameActionRouter.ThrottleLimit; i++)
+            Assert.True((await t.Send(me, "note", new Note($"n{i}"))).Ok);
+
+        Refused(await t.Send(me, "note", new Note("one too many")), ActError.Rejected, "Slow down a little.");
+        Assert.Equal(GameActionRouter.ThrottleLimit, t.Game.Runs);
+        // Another seat, and the host, are not held up by it.
+        Assert.True((await t.Send(GameActor.Player(t.Leader), "note", new Note("mine"))).Ok);
+    }
+
+    [Fact]
+    public void The_throttle_window_slides()
+    {
+        GameActionRouter.SeatThrottle throttle = new();
+        Guid seat = Guid.NewGuid();
+        for (int i = 0; i < GameActionRouter.ThrottleLimit; i++) Assert.True(throttle.TryTake(seat, 1000 + i));
+        Assert.False(throttle.TryTake(seat, 2000));
+        Assert.True(throttle.TryTake(seat, 1000 + (long)GameActionRouter.ThrottleWindow.TotalMilliseconds));
+    }
 }
