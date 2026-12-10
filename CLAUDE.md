@@ -134,7 +134,7 @@ served under a sub-path).
   flag reset in `create` would let an old reply touch a new visit. Listeners go through `listen` (removed on shutdown).
 - Game screens extend `core/stage/HostStage.js` (TV, fixed 16:9) or `core/stage/PlayerStage.js` (phone card layout) and
   implement `build()` / `layout(m)`. The TV how-to-play is a data-driven step list played by
-  `core/tutorial/TutorialPlayer.js` (animation / slide / video steps; see `minigames/turing-town/data/tutorial.js`).
+  `core/tutorial/TutorialPlayer.js` (animation steps; see `minigames/turing-town/data/tutorial.js`).
 - **Responsive player layout.** Game screens on phones do not place things at fixed offsets (the join and lobby screens lay out from `measure()` directly). `core/stage/playerMetrics.js` (pure,
   unit tested in `game/test/`) turns the visible area into a size class (`compact` for short screens such as a phone on
   its side or with the keyboard up, `phone`, `tablet`), type and spacing tokens with floors (16px body, 48px touch
@@ -165,7 +165,7 @@ served under a sub-path).
   player's character**: the server only hands out the human sprites, so a bot looks like any player. The client draws a
   robot only after a bot is unmasked (`GameSession.spriteKey`: the `unmasked` list every state carries from the reveal
   on, or the join result's for a refreshed client). Always draw avatars through `createAvatar` so this holds.
-  Other placeholder images (tutorial slides) come from `core/placeholders.js`, which steps aside for real art.
+  A tutorial step whose animation does not exist yet draws a placeholder from `core/placeholders.js`.
 - Two layouts share one canvas. Boot, menu and **Player** use `Scale.RESIZE` and lay themselves out from the real
   window size. **Host** switches to a fixed 1280x720 (`HOST_*` in `constants.js`) with `FIT`. Switch with
   `enterFullWindow` / `enterFixedSize` in `core/scaling.js`.

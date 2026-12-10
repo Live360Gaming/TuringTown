@@ -14,11 +14,9 @@ const WORDS_BOTTOM = 652;
  * Plays a game's how-to-play on the TV, one step after another.
  *
  * A step is plain data (see a game's tutorial data file):
- *   {id, type: 'animation' | 'slide' | 'video', title?, caption, durationMs, narration?, animation?, image?, video?}
- *  - animation: a named animation from ./animations.js
- *  - slide:     a still image (a placeholder is drawn if the real image has not been added yet)
- *  - video:     a video that was loaded under `video`; the step ends when it finishes
- * Every step shows its title (if any) and caption, and can play a narration sound (an audio key). Steps other than video last
+ *   {id, type: 'animation', title?, caption, durationMs, narration?, animation}
+ *  - animation: a named animation from ./animations.js (a placeholder image is drawn if there is no such animation)
+ * Every step shows its title (if any) and caption, and can play a narration sound (an audio key). A step lasts
  * `durationMs`, a minimum: a step with narration also waits for the line to end, plus a short pause (AUDIO_MIX in
  * core/music.js), so the voice is never cut off. A clip that is missing, failed to load or never reports its end falls
  * back to the visual timing. Only one line plays at a time. The music is ducked from the first line until the tutorial
@@ -91,15 +89,8 @@ export class TutorialPlayer {
             advance();
         };
 
-        if (step.type === 'video' && this.scene.cache.video.exists(step.video)) {
-            const video = this.scene.add.video(area.cx, area.cy - 40, step.video);
-            this.layer.add(video);
-            video.once('complete', visualsEnd);
-            video.play();
-        } else {
-            this.showStill(step, area);
-            this.later(step.durationMs ?? 5000, visualsEnd);
-        }
+        this.showVisuals(step, area);
+        this.later(step.durationMs ?? 5000, visualsEnd);
 
         if (this.speak(step.narration, () => {
             voiceDone = true;
@@ -147,14 +138,14 @@ export class TutorialPlayer {
         this.timers.push(this.scene.time.delayedCall(ms, callback));
     }
 
-    showStill(step, area) {
-        if (step.type === 'animation' && TUTORIAL_ANIMATIONS[step.animation]) {
+    showVisuals(step, area) {
+        if (TUTORIAL_ANIMATIONS[step.animation]) {
             this.stopAnimation = TUTORIAL_ANIMATIONS[step.animation](this.scene, this.layer, area);
             return;
         }
 
-        // A slide, or a video/animation we cannot play: show an image so the step is never blank.
-        const key = step.image ?? `tutorial_${step.id}`;
+        // An animation that does not exist (yet): show a placeholder so the step is never blank.
+        const key = `tutorial_${step.id}`;
         ensurePlaceholderImage(this.scene, key, {width: 640, height: 360, label: step.id});
         this.layer.add(this.scene.add.image(area.cx, area.cy - 40, key));
     }
