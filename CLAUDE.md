@@ -34,7 +34,7 @@ secrets, or `--provider scripted`), with no server or room. `--openers 10` check
 `--script <file>` replays a scripted chat (see `TuringTown.Playground/README.md`). Use it to try a prompt change. Its
 folder is excluded from the root project's globbing like `TuringTown.Tests/`.
 
-UI audit: `tools/UiAudit` (a Playwright console tool, not in the slnx or CI; build it with `dotnet build tools/UiAudit`)
+UI audit: `tools/UiAudit` (a Playwright console tool; it is in the slnx, so CI builds it, but CI never runs it)
 plays real nights in real browsers. `capture` pauses at every stage and shoots every viewport against
 `tools/UiAudit/coverage.json`; it also has `plain`, `scenarios` (lifecycle, reconnect, the Saboteur) and `background` (the TV out of
 focus) modes. Run `dotnet run --project tools/UiAudit -- <mode> --start-server`. See its README for the prerequisites.

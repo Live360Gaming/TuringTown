@@ -2,4 +2,5 @@
   <Project Path="TuringTown.csproj" />
   <Project Path="TuringTown.Tests/TuringTown.Tests.csproj" />
   <Project Path="TuringTown.Playground/TuringTown.Playground.csproj" />
+  <Project Path="tools/UiAudit/UiAudit.csproj" />
 </Solution>
