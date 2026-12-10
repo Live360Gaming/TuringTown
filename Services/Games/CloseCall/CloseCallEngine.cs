@@ -26,7 +26,8 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     private readonly CloseCallOptions _opt;
     private readonly ILogger _logger;
     private readonly IRandomSource _random;
-    private readonly CancellationTokenSource _cts = new();
+    private readonly EngineKit _kit;
+    private CancellationTokenSource _cts => _kit.Lifetime;
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
@@ -40,6 +41,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         _room = room;
         _broadcaster = broadcaster;
         _opt = options;
+        _kit = new EngineKit(room, broadcaster);
         _clock = new GameClock(time, _cts.Token);
         _stages = new GameStages(room, broadcaster, _clock, CloseCallModule.Id, _cts.Token);
         _logger = logger;
@@ -48,23 +50,9 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
 
     public string GameKey => CloseCallModule.Id;
 
-    public void Cancel()
-    {
-        try
-        {
-            _cts.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Already finished.
-        }
-    }
+    public void Cancel() => _kit.Cancel();
 
-    public void Dispose()
-    {
-        _cts.Cancel();
-        _cts.Dispose();
-    }
+    public void Dispose() => _kit.Dispose();
 
     // ---------------------------------------------------------------- the game
 
@@ -167,8 +155,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         lock (_gate)
-            return seats.Select(s => new Standing(s.Id, s.Alias, _points.GetValueOrDefault(s.Id)))
-                .OrderByDescending(s => s.Points).ThenBy(s => s.Alias, StringComparer.Ordinal).ToArray();
+            return EngineKit.Standings(seats, _points);
     }
 
     // ---------------------------------------------------------------- the bots
@@ -230,14 +217,13 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         {
             if (_room.State.Stage != CloseCallStages.Guess) return;
             stageSeq = _room.StageSeq;
-            PlayerSeat[] required = _room.GetSeats().Where(s => s.IsBot || s.Connected).ToArray();
+            PlayerSeat[] required = _kit.RequiredSeats();
             total = required.Length;
             done = required.Count(s => _guesses.ContainsKey(s.Id));
             signal = _signal;
         }
 
-        await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, done, total));
-        if (done >= total) signal.TrySetResult();
+        await _kit.ReportProgressAsync(stageSeq, done, total, signal);
     }
 
     // ---------------------------------------------------------------- calls from the hub (return an error message, or null)
@@ -255,7 +241,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     /// <summary>A player's guess. They can change it until guessing ends.</summary>
     public async Task<string?> GuessAsync(Guid playerId, double? value)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out _)) return EngineKit.UnknownPlayer;
         if (_clock.IsPaused) return "The game is paused.";
         if (value is not { } number || !double.IsFinite(number)) return "Type a number.";
         if (Math.Abs(number) > MaxGuess) return "That number is too big.";
