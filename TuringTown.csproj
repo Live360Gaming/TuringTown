@@ -59,7 +59,14 @@
     <ItemGroup>
       <Content Remove="transcripts\**" />
       <None Remove="transcripts\**" />
-      <None Remove="game\public\assets\preloader.png" />
+    </ItemGroup>
+
+    <!-- The frontend's sources: Vite builds them into wwwroot, so they are never served or published themselves (the
+         Web SDK would otherwise publish game/package.json and every other .json under it). The embedded files above
+         are named on their own and stay. -->
+    <ItemGroup>
+      <Content Remove="game\**" />
+      <None Remove="game\**" />
     </ItemGroup>
 
 </Project>
