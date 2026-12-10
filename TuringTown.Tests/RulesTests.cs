@@ -132,7 +132,10 @@ public class RulesTests
         Assert.Contains(sent.Take(reveal), m => m.Kind == "roster" && m.Json.Contains(a.Id.ToString()) && m.Json.Contains("\"alive\":false"));
 
         Assert.False(h.Room.GetRoster().First(p => p.Id == a.Id).Alive);
-        Assert.NotNull(await h.Engine.SendChatAsync(a.Id, "let me speak"));
+
+        // Refused for being out, not just because chat is closed during the Reveal (that check comes after this one).
+        Assert.Equal("You have been voted out. You can only watch now.", await h.Engine.SendChatAsync(a.Id, "let me speak"));
+        Assert.Equal("Chat is closed right now.", await h.Engine.SendChatAsync(c.Id, "still here"));
     }
 
     [Fact]

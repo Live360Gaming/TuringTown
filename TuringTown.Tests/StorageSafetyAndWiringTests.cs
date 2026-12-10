@@ -481,7 +481,7 @@ public class StorageSafetyAndWiringTests
     {
         string services = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Services"));
         string folder = Path.Combine(services, "Ai", "Prompts");
-        if (!Directory.Exists(folder)) return; // the source tree is not next to the test output (for example on a build agent)
+        Assert.True(Directory.Exists(folder), $"The prompts folder was not found at {folder}: tests run from the source tree.");
 
         // The shared prompts, and each game's own (Services/Games/<Game>/Prompts). A name is unique across all of them.
         string[] files = Directory.GetFiles(folder, "*.md")
