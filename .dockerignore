@@ -24,3 +24,12 @@
 **/transcripts
 LICENSE
 README.md
+# Not part of the image: the test and tool projects, the docs and API requests, and a local frontend build (the image
+# builds its own).
+**/wwwroot
+TuringTown.Tests
+TuringTown.Playground
+tools
+docs
+Turing Town Bruno
+.github
