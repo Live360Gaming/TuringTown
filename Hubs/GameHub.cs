@@ -24,7 +24,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
     private Room FindRoom(string roomCode)
     {
         if (!RoomCode.TryFromString(roomCode, out RoomCode code) || !roomManager.TryGetRoom(code, out Room? room) || room is null)
-            throw new HubException("Room not found.");
+            throw new HubException(JoinRefusals.RoomNotFound);
         return room;
     }
 
@@ -73,7 +73,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
     {
         Room room = FindRoom(roomCode);
         if (!room.IsHost(hostToken))
-            throw new HubException("Invalid host token.");
+            throw new HubException(JoinRefusals.InvalidHostToken);
         RequireSameIdentity("host", room, null);
 
         Context.Items[RoleKey] = "host";
@@ -87,7 +87,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
     {
         Room room = FindRoom(roomCode);
         if (!room.TryGetPlayer(playerId, playerToken, out Player? player) || player is null)
-            throw new HubException("Invalid player.");
+            throw new HubException(JoinRefusals.InvalidPlayer);
         RequireSameIdentity("player", room, player.Id);
 
         Context.Items[RoleKey] = "player";

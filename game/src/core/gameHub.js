@@ -28,7 +28,8 @@ export function hubErrorMessage(err) {
 
 /**
  * The server's answers to a join that mean the seat or room is gone for good (anything else, such as no network or a
- * server that is restarting, is worth trying again).
+ * server that is restarting, is worth trying again). The keys are the server's exact messages (Hubs/JoinRefusals.cs);
+ * JoinRefusalTests fails when the two lists disagree.
  */
 export const FINAL_JOIN_ERRORS = new Map([
     ['Room not found.', 'That game has ended.'],
