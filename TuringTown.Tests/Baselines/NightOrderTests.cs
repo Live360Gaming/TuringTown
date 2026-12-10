@@ -6,8 +6,10 @@ using TuringTown.Services.Games;
 namespace TuringTown.Tests.Baselines;
 
 /// <summary>
-/// Every order of the registered games, and every game on its own, plays as a whole night with the real engines. No game
-/// may depend on another having been played first (a game that reads what an earlier one learned must work without it).
+/// Orders of the registered games, and every game on its own, play as a whole night with the real engines. No game may
+/// depend on another having been played first (a game that reads what an earlier one learned must work without it). The
+/// orders put each game in each position, forwards and backwards, so their number grows with the games, not their
+/// factorial.
 /// </summary>
 public class NightOrderTests
 {
@@ -17,10 +19,12 @@ public class NightOrderTests
         return factory.Services.GetRequiredService<GameCatalog>().Modules.Select(m => m.GameId).ToArray();
     }
 
-    public static TheoryData<string> EveryOrder()
+    public static TheoryData<string> EveryPosition()
     {
+        string[] games = RegisteredGames();
         TheoryData<string> orders = [];
-        foreach (IReadOnlyList<string> order in Permutations(RegisteredGames())) orders.Add(string.Join(",", order));
+        foreach (string order in Rotations(games).Concat(Rotations(Enumerable.Reverse(games).ToArray())).Select(o => string.Join(",", o)).Distinct())
+            orders.Add(order);
         return orders;
     }
 
@@ -35,10 +39,9 @@ public class NightOrderTests
         return games;
     }
 
-    private static IEnumerable<IReadOnlyList<string>> Permutations(IReadOnlyList<string> items) =>
-        items.Count <= 1
-            ? [items]
-            : items.SelectMany((first, i) => Permutations(items.Where((_, j) => j != i).ToArray()).Select(rest => (IReadOnlyList<string>)[first, .. rest]));
+    /// <summary>Each rotation of <paramref name="items"/>: every item comes once in every position.</summary>
+    private static IEnumerable<string[]> Rotations(string[] items) =>
+        Enumerable.Range(0, items.Length).Select(shift => items.Skip(shift).Concat(items.Take(shift)).ToArray());
 
     /// <summary>The games in the order their states were sent (a run of states of one game counts once).</summary>
     private static string[] GamesPlayed(GameState[] states) =>
@@ -50,7 +53,7 @@ public class NightOrderTests
             }).ToArray();
 
     [Theory]
-    [MemberData(nameof(EveryOrder))]
+    [MemberData(nameof(EveryPosition))]
     public async Task Any_order_the_host_picks_plays_through_to_the_lobby(string order)
     {
         string[] games = order.Split(',');
