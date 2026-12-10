@@ -144,6 +144,20 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>The TV's open connections (a refresh opens the new one before the old one reports closing).</summary>
     private readonly HashSet<string> _hostConnections = [];
 
+    // Guards every field above. Private, so no other code can take it (lock (room) elsewhere would share it).
+    private readonly object _gate = new();
+
+    // Must be called with the lock held.
+    private Player? Find(Guid id) => _players.FirstOrDefault(p => p.Id == id);
+
+    // Must be called with the lock held.
+    private Player? FindHuman(Guid id) => _players.FirstOrDefault(p => p.Id == id && !p.IsBot);
+
+    // Compares in constant time, so the time taken does not tell how much of a guessed token was right.
+    private static bool TokenEquals(string? given, string expected) =>
+        given is not null && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(given), System.Text.Encoding.UTF8.GetBytes(expected));
+
     // New sessions default to the most players every game allows.
     private RoomSettings _settings = new(LimitsFor(options, games ?? [], []).Max, FamilyFriendly: true);
 
@@ -154,7 +168,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         get
         {
-            lock (this)
+            lock (_gate)
                 return new ContentPolicy(_settings.FamilyFriendly);
         }
     }
@@ -166,18 +180,16 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         get
         {
-            lock (this)
+            lock (_gate)
                 return _state;
         }
     }
 
-    public bool IsHost(string? token) =>
-        token is not null && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-            System.Text.Encoding.UTF8.GetBytes(token), System.Text.Encoding.UTF8.GetBytes(HostToken));
+    public bool IsHost(string? token) => TokenEquals(token, HostToken);
 
     public RoomSnapshot GetSnapshot()
     {
-        lock (this)
+        lock (_gate)
         {
             (int min, int max) = LimitsFor(options, _games, _settings.Games);
             return new RoomSnapshot(PhaseOf(_state), _players.Count, _settings, max, min, _games);
@@ -208,7 +220,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     public bool TryAddPlayer(out Player? player, out RoomJoinError error)
     {
         // The check and the add share one lock so the limit can never be exceeded by concurrent joins.
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby)
             {
@@ -256,11 +268,10 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     public bool TryGetPlayer(Guid id, string? token, out Player? player)
     {
-        lock (this)
+        lock (_gate)
         {
-            player = _players.FirstOrDefault(p => p.Id == id && !p.IsBot);
-            if (player is null || token is null || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                    System.Text.Encoding.UTF8.GetBytes(token), System.Text.Encoding.UTF8.GetBytes(player.Token)))
+            player = FindHuman(id);
+            if (player is null || !TokenEquals(token, player.Token))
             {
                 player = null;
                 return false;
@@ -274,12 +285,12 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     public CharacterChangeError TryChangeCharacter(Guid playerId, string characterId)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby) return CharacterChangeError.NotInLobby;
             if (!Characters.All.Contains(characterId)) return CharacterChangeError.UnknownCharacter;
 
-            Player? player = _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot);
+            Player? player = FindHuman(playerId);
             if (player is null) return CharacterChangeError.UnknownCharacter;
             player.CharacterId = characterId;
             return CharacterChangeError.None;
@@ -291,11 +302,11 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     public ReadyError TrySetReady(Guid playerId, bool ready)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby) return ReadyError.NotInLobby;
 
-            Player? player = _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot);
+            Player? player = FindHuman(playerId);
             if (player is null) return ReadyError.UnknownPlayer;
 
             player.Ready = ready;
@@ -308,7 +319,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     public bool IsLeader(Guid playerId)
     {
-        lock (this)
+        lock (_gate)
             return _players.FirstOrDefault(p => !p.IsBot)?.Id == playerId;
     }
 
@@ -319,7 +330,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <param name="botCountFor">How many bots to add for the given number of humans.</param>
     public RoomStartError TryStart(Func<int, int> botCountFor)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby) return RoomStartError.NotInLobby;
 
@@ -343,7 +354,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal GameState SetState(GameState state, IEnumerable<Guid>? unmask = null)
     {
-        lock (this)
+        lock (_gate)
         {
             if (unmask is not null) _unmasked.UnionWith(unmask);
             return Publish(state, newStage: true);
@@ -365,7 +376,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal bool TryUpdateState(string expected, Func<GameState, GameState> change, out GameState state)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != expected)
             {
@@ -385,7 +396,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     public IReadOnlyList<PlayerInfo> GetRoster()
     {
-        lock (this)
+        lock (_gate)
         {
             return _state.Stage == NightStages.Lobby
                 ? _players.Select(ToSeat).OrderBy(s => s.LobbyKey).Select(s => s.ToLobbyInfo()).ToArray()
@@ -398,15 +409,15 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>One player's own full view (name, face, color), for that player only. Null for an unknown id.</summary>
     public PlayerInfo? GetPlayerInfo(Guid playerId)
     {
-        lock (this)
-            return _players.FirstOrDefault(p => p.Id == playerId) is { } player ? ToSeat(player).ToInfo() : null;
+        lock (_gate)
+            return Find(playerId) is { } player ? ToSeat(player).ToInfo() : null;
     }
 
     /// <summary>The player's seat in the lobby's anonymous roster, or null for an unknown id.</summary>
     public Guid? GetLobbyKey(Guid playerId)
     {
-        lock (this)
-            return _players.FirstOrDefault(p => p.Id == playerId)?.LobbyKey;
+        lock (_gate)
+            return Find(playerId)?.LobbyKey;
     }
 
     /// <summary>
@@ -415,7 +426,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     public RoomPublication Snapshot()
     {
-        lock (this)
+        lock (_gate)
         {
             ProgressInfo? progress = _progress is { } p && p.StageSeq == _state.StageSeq ? p : null;
             return new RoomPublication(_state, GetRoster(), _unmasked.ToArray(), progress);
@@ -427,7 +438,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         get
         {
-            lock (this)
+            lock (_gate)
                 return _unmasked.ToArray();
         }
     }
@@ -438,7 +449,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal bool RecordProgress(ProgressInfo progress)
     {
-        lock (this)
+        lock (_gate)
         {
             if (progress.StageSeq != _state.StageSeq) return false;
             _progress = progress;
@@ -451,7 +462,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         get
         {
-            lock (this)
+            lock (_gate)
                 return _state.StageSeq;
         }
     }
@@ -461,15 +472,15 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal IReadOnlyList<PlayerSeat> GetSeats()
     {
-        lock (this)
+        lock (_gate)
             return _players.OrderBy(p => p.Alias, StringComparer.Ordinal).Select(ToSeat).ToArray();
     }
 
     internal bool TryGetSeat(Guid id, out PlayerSeat seat)
     {
-        lock (this)
+        lock (_gate)
         {
-            Player? player = _players.FirstOrDefault(p => p.Id == id);
+            Player? player = Find(id);
             seat = player is null ? default : ToSeat(player);
             return player is not null;
         }
@@ -485,10 +496,10 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal bool AssignSaboteur(Guid playerId)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage == NightStages.Lobby || _players.Any(p => p.IsSaboteur)) return false;
-            if (_players.FirstOrDefault(p => p.Id == playerId) is not { IsBot: false } player) return false;
+            if (Find(playerId) is not { IsBot: false } player) return false;
             player.IsSaboteur = true;
             return true;
         }
@@ -501,9 +512,9 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <returns>The connection this one replaced, or null.</returns>
     public string? SetConnected(Guid playerId, string connectionId)
     {
-        lock (this)
+        lock (_gate)
         {
-            Player? player = _players.FirstOrDefault(p => p.Id == playerId);
+            Player? player = Find(playerId);
             if (player is null) return null;
             string? previous = player.ConnectionId;
             player.ConnectionId = connectionId;
@@ -515,14 +526,14 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>True while <paramref name="connectionId"/> is the connection that owns the player's seat.</summary>
     public bool IsCurrentConnection(Guid playerId, string connectionId)
     {
-        lock (this)
-            return _players.FirstOrDefault(p => p.Id == playerId)?.ConnectionId == connectionId;
+        lock (_gate)
+            return Find(playerId)?.ConnectionId == connectionId;
     }
 
     /// <summary>A TV joined as the host on <paramref name="connectionId"/>. A room nobody ever hosts is removed (see <see cref="IsHostClaimed"/>).</summary>
     public void ClaimHost(string connectionId)
     {
-        lock (this)
+        lock (_gate)
         {
             _hostClaimed = true;
             _hostConnections.Add(connectionId);
@@ -532,7 +543,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>A TV's connection closed. Returns true while another TV connection is still open.</summary>
     public bool ReleaseHost(string connectionId)
     {
-        lock (this)
+        lock (_gate)
         {
             _hostConnections.Remove(connectionId);
             return _hostConnections.Count > 0;
@@ -544,7 +555,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         get
         {
-            lock (this)
+            lock (_gate)
                 return _hostConnections.Count > 0 || _players.Any(p => !p.IsBot && p.Connected);
         }
     }
@@ -553,7 +564,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         get
         {
-            lock (this)
+            lock (_gate)
                 return _hostClaimed;
         }
     }
@@ -565,9 +576,9 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <returns>True if the roster changed.</returns>
     public bool SetDisconnected(Guid playerId, string connectionId)
     {
-        lock (this)
+        lock (_gate)
         {
-            Player? player = _players.FirstOrDefault(p => p.Id == playerId);
+            Player? player = Find(playerId);
             if (player is null || player.IsBot || player.ConnectionId != connectionId) return false;
             player.ConnectionId = null;
             player.Connected = false;
@@ -586,14 +597,14 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     public int GetDisconnectCount(Guid playerId)
     {
-        lock (this)
-            return _players.FirstOrDefault(p => p.Id == playerId)?.DisconnectCount ?? 0;
+        lock (_gate)
+            return Find(playerId)?.DisconnectCount ?? 0;
     }
 
     /// <summary>The humans who are not connected, with their drop counts (see <see cref="TryRemoveDisconnected"/>).</summary>
     public IReadOnlyList<(Guid PlayerId, int DisconnectCount)> AwaySeats()
     {
-        lock (this)
+        lock (_gate)
             return _players.Where(p => !p.IsBot && !p.Connected).Select(p => (p.Id, p.DisconnectCount)).ToArray();
     }
 
@@ -605,11 +616,11 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <returns>True if the player was removed.</returns>
     public bool TryRemoveDisconnected(Guid playerId, int disconnectCount)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby) return false;
 
-            Player? player = _players.FirstOrDefault(p => p.Id == playerId && !p.IsBot);
+            Player? player = FindHuman(playerId);
             if (player is null || player.Connected || player.DisconnectCount != disconnectCount) return false;
 
             _players.Remove(player);
@@ -620,8 +631,8 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>The player's current connection, or null while they are away (and always null for a bot).</summary>
     internal string? ConnectionOf(Guid playerId)
     {
-        lock (this)
-            return _players.FirstOrDefault(p => p.Id == playerId)?.ConnectionId;
+        lock (_gate)
+            return Find(playerId)?.ConnectionId;
     }
 
     /// <summary>
@@ -631,7 +642,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <returns>True if the player was removed.</returns>
     public bool TryRemovePlayer(Guid playerId)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby) return false;
             return _players.RemoveAll(p => p.Id == playerId && !p.IsBot) > 0;
@@ -643,9 +654,9 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal void Eliminate(Guid playerId)
     {
-        lock (this)
+        lock (_gate)
         {
-            Player? player = _players.FirstOrDefault(p => p.Id == playerId);
+            Player? player = Find(playerId);
             if (player is not null) player.Alive = false;
         }
     }
@@ -655,7 +666,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal void ReviveAll()
     {
-        lock (this)
+        lock (_gate)
         {
             foreach (Player player in _players)
                 player.Alive = true;
@@ -667,7 +678,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// </summary>
     internal void ResetToLobby()
     {
-        lock (this)
+        lock (_gate)
         {
             _players.RemoveAll(p => p.IsBot);
             foreach (Player player in _players)
@@ -689,7 +700,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     public RoomSettingsError TryUpdateSettings(int? maxPlayers, bool? familyFriendly, IReadOnlyList<string>? games = null, bool? finalReveal = null,
         SaboteurMode? saboteur = null)
     {
-        lock (this)
+        lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby)
                 return RoomSettingsError.NotInLobby;
