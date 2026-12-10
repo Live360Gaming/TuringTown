@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
 import {Scene} from "phaser";
-import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from "../../constants.js";
+import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH, PLACEHOLDER_KEYS} from "../../constants.js";
+import {assetPath} from "../../core/season.js";
 import {NetworkManager} from "../../core/network.js";
 import {enterFixedSize, fitImageToScreen} from "../../core/scaling.js";
 import {applyVolume} from "../../core/hostSettings.js";
@@ -50,9 +51,27 @@ const SABOTEUR_MODES = {
 
 // The host's lobby. It creates the room once, then keeps the GameSession for the whole visit: when a game ends the
 // director brings the host back here and the same room is reused (see core/director.js).
+// The TV's own art, which no phone draws: its background, the lobby's mystery silhouettes and Turing Town's table
+// (about 13 MB). Loaded here rather than in the Preloader, so a phone never downloads it. A key already loaded (a
+// second visit) is not fetched again.
+function loadTvArt(scene) {
+    const load = (key, file) => {
+        if (!scene.textures.exists(key)) scene.load.image(key, file);
+    };
+    scene.load.setPath('assets');
+    load('background_tv', assetPath('background_tv', 'background_tv.jpg'));
+    load('table', 'table.png');
+    scene.load.setPath('assets/characters');
+    PLACEHOLDER_KEYS.forEach(key => load(key, `${key}.png`));
+}
+
 export class Host extends Scene {
     constructor() {
         super("Host");
+    }
+
+    preload() {
+        loadTvArt(this);
     }
 
     async create() {

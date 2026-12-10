@@ -170,8 +170,9 @@ served under a sub-path).
   window size. **Host** switches to a fixed 1280x720 (`HOST_*` in `constants.js`) with `FIT`. Switch with
   `enterFullWindow` / `enterFixedSize` in `core/scaling.js`.
 - `core/network.js` `NetworkManager` is a small JSON client over `fetch` (base URL, headers, timeout, `NetworkError`).
-- Boot loads only the preloader image. Preloader loads all other assets (hard-coded in `Preloader.js`), shows
-  `core/ui/LoadingIndicator`, and offers retry when a file fails.
+- Boot loads only the preloader image. Preloader loads what every device draws (hard-coded in `Preloader.js`), shows
+  `core/ui/LoadingIndicator`, and offers retry when a file fails. The TV-only art (its background, the lobby
+  silhouettes, the table) loads in `Host.preload`, so phones never fetch it.
 - Look and feel: `core/theme.js` holds the colors, font stacks and text styles (`textStyle`, `readableOn`); the same values are
   `--tt-*` variables in `game/public/style.css`, which also styles the HTML form inputs. Fonts (Bungee, Nunito Sans, Space
   Mono; SIL OFL) are self-hosted in `game/public/fonts/` and waited for by the Preloader. `installTextDefaults()` (called in

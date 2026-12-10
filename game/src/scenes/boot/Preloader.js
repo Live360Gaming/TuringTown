@@ -1,14 +1,14 @@
-import * as Phaser from 'phaser';
 import { Scene } from 'phaser';
 import { fitImageToScreen } from '../../core/scaling.js';
 import { LoadingIndicator } from '../../core/ui/LoadingIndicator.js';
-import { CHARACTER_KEYS, PLACEHOLDER_KEYS, ROBOT_KEYS } from '../../constants.js';
+import { CHARACTER_KEYS, ROBOT_KEYS } from '../../constants.js';
 import { loadFonts } from '../../core/theme.js';
 import { assetPath } from '../../core/season.js';
 import { LOBBY_TRACK, TRACKS } from '../../core/music.js';
 import { loadCredentials, loadHostSeat } from '../../core/session.js';
 
-// Loading screen to download all the assets before starting the game.
+// Loading screen: downloads what every device draws before the menu. The TV's own art loads in Host, so a phone never
+// fetches it.
 export class Preloader extends Scene
 {
     constructor ()
@@ -46,12 +46,10 @@ export class Preloader extends Scene
         this.load.image('join_phone_btn', assetPath('join_phone_btn', 'join_phone_btn.jpg'));
         this.load.image('start_tv_btn', assetPath('start_tv_btn', 'start_tv_btn.jpg'));
         this.load.image('background', assetPath('background', 'background.jpg'));
-        this.load.image('background_tv', assetPath('background_tv', 'background_tv.jpg'));
-        this.load.image('table', 'table.png');
 
         // The characters, and the robots that are only shown once a bot has been found (see core/session.js).
         this.load.setPath('assets/characters');
-        [...CHARACTER_KEYS, ...ROBOT_KEYS, ...PLACEHOLDER_KEYS].forEach(key => this.load.image(key, `${key}.png`));
+        [...CHARACTER_KEYS, ...ROBOT_KEYS].forEach(key => this.load.image(key, `${key}.png`));
 
         this.load.setPath('audio');
         // Only the lobby track here: phones never play music, so the TV loads the rest itself (see Host).
@@ -70,23 +68,16 @@ export class Preloader extends Scene
             return;
         }
 
-        // Show the green confirmed status, then hold it for a random 3-5s before moving on to the menu. A device that
-        // still holds a seat in a game (the page was refreshed, or closed and opened again) skips the hold: the game
-        // is going on without it. The lobby screen joins, and the director moves on to the game's stage. Quit there
-        // gives the seat up, so a shared device or a TV can always get to the menu.
-        // A TV tab that was hosting a room (refreshed) goes back into it the same way.
-        this.indicator.complete().then(() => {
-            const saved = loadHostSeat() ?? loadCredentials();
-            const delay = saved ? 0 : Phaser.Math.Between(3000, 5000);
-            this.time.delayedCall(delay, () => {
-                this.fontsReady.then(() => {
-                    if (!this.scene.isActive()) return;
-                    const seat = loadCredentials();
-                    if (loadHostSeat()) this.scene.start('Host');
-                    else if (seat) this.scene.start('PlayerLobby', seat);
-                    else this.scene.start('MainMenu');
-                });
-            });
+        // Show the green confirmed status, then move on as soon as the fonts are in. A device that still holds a seat in
+        // a game (the page was refreshed, or closed and opened again) goes straight back to it: the lobby screen joins,
+        // and the director moves on to the game's stage. Quit there gives the seat up, so a shared device or a TV can
+        // always get to the menu. A TV tab that was hosting a room (refreshed) goes back into it the same way.
+        this.indicator.complete().then(() => this.fontsReady).then(() => {
+            if (!this.scene.isActive()) return;
+            const seat = loadCredentials();
+            if (loadHostSeat()) this.scene.start('Host');
+            else if (seat) this.scene.start('PlayerLobby', seat);
+            else this.scene.start('MainMenu');
         });
     }
 }
