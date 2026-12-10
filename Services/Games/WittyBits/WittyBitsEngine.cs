@@ -31,7 +31,8 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     private readonly NightContext? _night;
     private readonly IRandomSource _random;
     private readonly Guid _gameId = Guid.NewGuid();
-    private readonly CancellationTokenSource _cts = new();
+    private readonly EngineKit _kit;
+    private CancellationTokenSource _cts => _kit.Lifetime;
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
@@ -63,6 +64,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     {
         _random = random ?? CryptoRandomSource.Instance;
         _room = room;
+        _kit = new EngineKit(room, broadcaster);
         _agent = agent;
         _prompts = prompts;
         _contentFilter = contentFilter;
@@ -78,23 +80,9 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
 
     public string GameKey => WittyBitsModule.Id;
 
-    public void Cancel()
-    {
-        try
-        {
-            _cts.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Already finished.
-        }
-    }
+    public void Cancel() => _kit.Cancel();
 
-    public void Dispose()
-    {
-        _cts.Cancel();
-        _cts.Dispose();
-    }
+    public void Dispose() => _kit.Dispose();
 
     // ---------------------------------------------------------------- the game
 
@@ -336,8 +324,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         Standing[] standings;
         lock (_gate)
-            standings = seats.Select(s => new Standing(s.Id, s.Alias, _points.GetValueOrDefault(s.Id)))
-                .OrderByDescending(s => s.Points).ThenBy(s => s.Alias, StringComparer.Ordinal).ToArray();
+            standings = [.. EngineKit.Standings(seats, _points)];
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
         await _stages.EnterAsync(WittyBitsStages.Results, 0, 0, duration, new WittyResultsData(standings));
@@ -500,8 +487,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
 
         if (progress.Stage is not (WittyBitsStages.Writing or WittyBitsStages.Matchup)) return;
 
-        await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, progress.Done, progress.Total));
-        if (progress.Done >= progress.Total) signal.TrySetResult();
+        await _kit.ReportProgressAsync(stageSeq, progress.Done, progress.Total, signal);
     }
 
     // ---------------------------------------------------------------- calls from the hub (return an error message, or null)
@@ -561,7 +547,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     /// <summary>A player writes (or rewrites) their answer to one of their prompts.</summary>
     public async Task<string?> SubmitAnswerAsync(Guid playerId, string? promptId, string? text)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_room.State.Stage != WittyBitsStages.Writing) return "Writing time is over.";
         if (_clock.IsPaused) return "The game is paused.";
 
@@ -587,7 +573,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
     /// <summary>A player votes for one answer in the current matchup. They can change it until the vote ends.</summary>
     public async Task<string?> CastVoteAsync(Guid playerId, string? entryId)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_clock.IsPaused) return "The game is paused.";
 
         lock (_gate)
