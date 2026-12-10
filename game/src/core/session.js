@@ -430,7 +430,8 @@ Thanks for playing. Goodbye!`);
             // so only the flags of this player's own seat (found by its lobby key) are taken; the rest of `you` stays.
             const own = roster.find(p => p.id === this.you.id);
             const seat = own ?? (this.youKey ? roster.find(p => p.id === this.youKey) : null);
-            if (own) this.you = own;
+            // A game roster marks no one as leader (the leader is always human), so the flag this player already has stays.
+            if (own) this.you = {...own, leader: own.leader || !!this.you.leader};
             else if (seat) this.you = {...this.you, ready: seat.ready, leader: seat.leader, connected: seat.connected, alive: seat.alive};
         }
         this.emit('roster', roster);

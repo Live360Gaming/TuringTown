@@ -88,6 +88,18 @@ public class IntegrityTests
     }
 
     [Fact]
+    public void The_game_roster_marks_no_leader_since_the_leader_is_always_human()
+    {
+        Room room = LobbyWith(2);
+        Assert.Equal(RoomStartError.None, room.TryStart(_ => 1));
+
+        Assert.All(room.GetRoster(), p => Assert.False(p.Leader));
+        // The leader still learns it from their own view.
+        Guid leader = room.GetSeats().First(s => s.Leader).Id;
+        Assert.True(room.GetPlayerInfo(leader)!.Value.Leader);
+    }
+
+    [Fact]
     public void Faces_are_picked_from_every_human_sprite_whoever_has_one()
     {
         // The pool is every human sprite, in order, with nothing taken out for faces already in use.

@@ -387,7 +387,9 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         {
             return _state.Stage == NightStages.Lobby
                 ? _players.Select(ToSeat).OrderBy(s => s.LobbyKey).Select(s => s.ToLobbyInfo()).ToArray()
-                : _players.OrderBy(p => p.Alias, StringComparer.Ordinal).Select(ToSeat).Select(s => s.ToInfo()).ToArray();
+                // The leader is always a human, so in a game no seat in the shared roster carries it: each player learns
+                // their own flag from their own view (GetPlayerInfo).
+                : _players.OrderBy(p => p.Alias, StringComparer.Ordinal).Select(ToSeat).Select(s => s.ToInfo() with { Leader = false }).ToArray();
         }
     }
 
