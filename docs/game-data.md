@@ -3,13 +3,19 @@
 Code is behavior. Data is content and numbers. A mini game is described by data, and its content (prompts,
 questions, etc.) can be produced by an agent that returns data in a fixed structure. This doc defines that structure.
 
-Status: **a design, partly built.** The first game, Turing Town, exists (see [game-flow.md](game-flow.md)). What is
-implemented: `game.json` for Turing Town, the onboarding-question shape (`{id, kind, text, mature, options, minSelect, maxSelect}`) with its validation
-(`QuestionValidator`), the `family`/`mature` tone mapping from `ContentPolicy`, the `IBotAgent` and `IQuestionGenerator` boundaries with
-offline defaults, and the real generator on Azure AI Foundry (`FoundryQuestionGenerator`, prompts in `Services/Games/TuringTown/Prompts`, see
-[ai-agents.md](ai-agents.md)). The prompt below is the original design; the shipped one is `questions-system.md`. **Not implemented:** the JSON
-Schema file as a file (the schema is built in code) and the built-in packs as files (the built-in questions are in code). It extends [content-policy.md](content-policy.md),
-which already owns the Family Friendly toggle (`Room.ContentPolicy`).
+Status: **the original design; parts of it were built differently.** Four games exist (Turing Town, Witty Bits, Shout
+Out, and Close Call, which ships disabled). What is built:
+
+- A `game.json` per game, embedded in the server (`GameDefinitions`). The server reads `name`, `planner`, `enabled` and
+  `players`; the rest (`description`, `content`, `tones`) is documentation, and no prompt reads it.
+- The `family`/`mature` tone mapping from `ContentPolicy`, in one place on the server.
+- Generated content, each game with its own prompt files (`Services/Games/<Game>/Prompts/*.md`), a JSON schema built in
+  code, validation in code (`QuestionValidator` for onboarding questions), and a built-in bank in code as the fallback
+  (see [ai-agents.md](ai-agents.md)).
+
+**Not built:** the `content.schema.json` files, the pack envelope, the built-in packs as files, one shared prompt
+template and the pack cache. The sections below describe the design; where the code differs, the code is right. It
+extends [content-policy.md](content-policy.md), which owns the Family Friendly toggle (`Room.ContentPolicy`).
 
 Turing Town also uses the AI at runtime for the bots' chat and votes, not only for content. That goes through the same
 `IBotAgent` and the same `ContentPolicy`, but it is conversation, not a content pack, so it is described in
@@ -47,8 +53,10 @@ Each mini game owns all three in its own folder (see [Layout](#layout)), so addi
 }
 ```
 
-- `description` and `constraints` are the game-specific part of the agent prompt. Everything the agent needs to
-  know about the game must be here, not hard-coded in a prompt string.
+- `enabled` (true when missing) says whether a night may play the game. `planner` is what the AI planner is told about
+  the game when it picks the order of the night.
+- `description` and `constraints` were meant to be the game-specific part of the agent prompt. Today each game's
+  prompt files say this instead, and nothing reads these two fields.
 - `players` is how many **humans** the game can be played with. Bots are not counted: the night adds them to fill
   each game's seats (its module's `SeatRules`). The server reads it: a room's limits are the server's own
   (`Game:MinPlayers` / `Game:MaxPlayers`) narrowed to what every game the host picked allows (every enabled game when
@@ -196,9 +204,9 @@ generation fails and the only content before AI generation exists. It needs a `f
 What exists today, and what is intended. A folder is created when the first file needs it, not before.
 
 ```
-game/src/minigames/<id>/                a mini game: scenes, data, index.js     (exists: turing-town)
-  data/game.json                        the game definition, read by the agent  (exists)
-  data/tutorial.js                      how-to-play step list                   (exists)
+game/src/minigames/<id>/                a mini game: scenes, data, index.js     (exists: all four games)
+  data/game.json                        the game definition, embedded in the server (exists)
+  data/tutorial.js                      how-to-play step list                   (exists where a game has one)
   scenes/host/, scenes/player/          one scene per stage and role            (exists)
 game/src/data/                          bundled platform config via Vite        (intended)
 game/public/minigames/<id>/content.schema.json    JSON Schema for one item      (intended)
@@ -207,8 +215,8 @@ game/public/minigames/<id>/packs/mature.json      agent output
 game/public/assets/pack.json            platform assets (Phaser pack file)      (intended)
 ```
 
-`game.json` sits in `src` for now because nothing reads it at runtime yet; when the server needs it for the prompt,
-decide on one source of truth (see below). A game's own assets, when it has real ones, should load on demand with
+`game.json` has one source of truth: the file in `src`, which the client bundles and the server embeds
+(`TuringTown.csproj`). A game's own assets, when it has real ones, should load on demand with
 `load.pack` from `minigames/<id>/pack.json`, not in the global Preloader.
 
 Conventions:
@@ -221,8 +229,9 @@ Conventions:
 
 ## Open decisions
 
-- Where the server reads `game.json`: duplicated on the server, or the server serves `public/minigames`. The prompt
-  needs it server-side, so it should have one source of truth.
 - Turing Town's item is an onboarding question with a `kind` and options. If a later game needs more fields, extend the
   item schema per game; `id`, `text` and `mature` stay required.
-- Retry and fallback policy when the agent's output keeps failing validation.
+- Whether the content prompts should read `description` and `constraints` from `game.json`, or the fields go.
+
+Settled since the design: output that fails validation is dropped item by item and the game tops up from its built-in
+bank (no retry), see [ai-agents.md](ai-agents.md).
