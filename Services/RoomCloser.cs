@@ -17,8 +17,9 @@ public sealed class RoomCloser(IHubContext<GameHub> hub, RoomManager rooms, Game
     {
         string group = room.Code.ToString();
         IClientProxy clients = exceptConnectionId is null ? hub.Clients.Group(group) : hub.Clients.GroupExcept(group, exceptConnectionId);
-        await clients.SendAsync("RoomClosed", reason);
+        // The code stops working first, so a client that reacts to the message by joining again is refused.
         rooms.Remove(room);
         games.StopGame(room);
+        await clients.SendAsync("RoomClosed", reason);
     }
 }
