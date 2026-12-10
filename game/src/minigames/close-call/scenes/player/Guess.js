@@ -15,6 +15,8 @@ export class CloseCallPlayerGuess extends PlayerStage {
         const {question = '', unit = ''} = this.session.state.data ?? {};
         this.unit = unit;
         this.sending = false;
+        // Phaser reuses the scene object, so the last question's guess must not show on this one.
+        this.sent = null;
         this.title = this.addText('Close Call', {fontStyle: '800'});
         this.statusText = this.addText('', {align: 'center'});
         this.buildForm(question, unit);
@@ -24,7 +26,7 @@ export class CloseCallPlayerGuess extends PlayerStage {
         const sent = this.session.yours()?.choice;
         if (sent != null) {
             this.sent = Number(sent);
-            this.input.value = formatNumber(this.sent);
+            this.inputEl.value = formatNumber(this.sent);
             this.showSent();
         }
     }
@@ -50,18 +52,18 @@ export class CloseCallPlayerGuess extends PlayerStage {
         text.textContent = question;
         legend.append(eyebrow, text);
 
-        this.input = document.createElement('input');
-        this.input.type = 'text';
-        this.input.inputMode = 'decimal';
-        this.input.maxLength = 20;
-        this.input.autocomplete = 'off';
-        this.input.placeholder = 'A number';
-        this.input.className = 'tt-input';
-        this.input.addEventListener('keydown', e => {
+        this.inputEl = document.createElement('input');
+        this.inputEl.type = 'text';
+        this.inputEl.inputMode = 'decimal';
+        this.inputEl.maxLength = 20;
+        this.inputEl.autocomplete = 'off';
+        this.inputEl.placeholder = 'A number';
+        this.inputEl.className = 'tt-input';
+        this.inputEl.addEventListener('keydown', e => {
             if (e.key === 'Enter') this.submit();
         });
 
-        box.append(legend, this.input);
+        box.append(legend, this.inputEl);
         root.append(box);
 
         const send = document.createElement('button');
@@ -73,7 +75,7 @@ export class CloseCallPlayerGuess extends PlayerStage {
 
     async submit() {
         if (this.sending) return;
-        const value = parseGuess(this.input.value);
+        const value = parseGuess(this.inputEl.value);
         if (value == null) {
             this.setStatus('Type a number.');
             return;
