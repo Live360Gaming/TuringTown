@@ -372,16 +372,24 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await host.Connection.InvokeAsync("CloseRoom");
     }
 
-    private sealed class BrokenNightOptions : Microsoft.Extensions.Options.IOptions<GameNightOptions>
+    /// <summary>Breaks the set-up of a night (StartGame makes the night's logger) and nothing else.</summary>
+    private sealed class NoNightLoggers : Microsoft.Extensions.Logging.ILoggerFactory
     {
-        public GameNightOptions Value => throw new InvalidOperationException("broken setup");
+        private readonly Microsoft.Extensions.Logging.LoggerFactory _inner = new();
+
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) =>
+            categoryName == typeof(GameNight).FullName ? throw new InvalidOperationException("broken setup") : _inner.CreateLogger(categoryName);
+
+        public void AddProvider(Microsoft.Extensions.Logging.ILoggerProvider provider) => _inner.AddProvider(provider);
+
+        public void Dispose() => _inner.Dispose();
     }
 
     [Fact]
     public async Task A_night_that_cannot_be_set_up_puts_the_room_back_in_the_lobby()
     {
         await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services => services.AddSingleton<Microsoft.Extensions.Options.IOptions<GameNightOptions>>(new BrokenNightOptions())));
+            builder.ConfigureServices(services => services.AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(new NoNightLoggers())));
         HttpClient http = factory.CreateClient();
         JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
         string code = room.GetProperty("roomCode").GetString()!;

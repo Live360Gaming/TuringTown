@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace TuringTown.Services.Games;
 
 /// <summary>
@@ -26,6 +28,7 @@ public sealed class GameNightOptions
     /// When the AI team decides but gives no answer (its plan is missing, or the host picked the order): the chance of
     /// a Saboteur tonight, from 0 to 1.
     /// </summary>
+    [Range(0.0, 1.0)]
     public double SaboteurChance { get; set; } = 0.5;
 
     public GameNightOptions Clone() => (GameNightOptions)MemberwiseClone();

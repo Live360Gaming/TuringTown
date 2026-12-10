@@ -34,7 +34,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 // Which seasonal art the clients show (Christmas in December, or forced by Season:Mode).
 builder.Services.Configure<SeasonOptions>(builder.Configuration.GetSection(SeasonOptions.SectionName));
 builder.Services.AddSingleton<SeasonProvider>();
-builder.Services.Configure<GameNightOptions>(builder.Configuration.GetSection(GameNightOptions.SectionName));
+builder.Services.AddOptions<GameNightOptions>().Bind(builder.Configuration.GetSection(GameNightOptions.SectionName))
+    .ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<GameNightOptions>>(new NonNegativeOptionsValidator<GameNightOptions>(GameNightOptions.SectionName));
 
 // The games a night can play. Each is one module (Services/Games/<Game>Module.cs) with its own options section, so the
 // night and the coordinator never name a game. Its title, planner blurb and "enabled" flag are in game/src/minigames/<id>/data/game.json.
@@ -93,7 +95,8 @@ builder.Services.AddSingleton<GameActionRouter>();
 
 // Creating and joining rooms is limited per client address, so a script cannot spin up rooms (and AI games) without end.
 // Behind Azure's front end the client address is in X-Forwarded-For; only the last entry (added by that front end) is used.
-builder.Services.AddOptions<RateLimitOptions>().Bind(builder.Configuration.GetSection(RateLimitOptions.SectionName));
+builder.Services.AddOptions<RateLimitOptions>().Bind(builder.Configuration.GetSection(RateLimitOptions.SectionName))
+    .ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

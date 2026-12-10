@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace TuringTown.Services.Games;
 
@@ -31,7 +32,8 @@ public sealed class GameRegistrationBuilder(IServiceCollection services, IConfig
         where TModule : class, IGameModule
         where TOptions : class
     {
-        services.Configure<TOptions>(configuration.GetSection(optionsSection));
+        services.AddOptions<TOptions>().Bind(configuration.GetSection(optionsSection)).ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<TOptions>>(new NonNegativeOptionsValidator<TOptions>(optionsSection));
         services.AddSingleton(new GameOptionsSection(optionsSection, typeof(TOptions)));
         services.AddSingleton<IGameModule, TModule>();
         TModule.AddServices(services);

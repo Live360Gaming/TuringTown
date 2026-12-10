@@ -389,6 +389,20 @@ public class StorageSafetyAndWiringTests
         Assert.True(selector.Select().UsesAi);
     }
 
+    [Theory]
+    [InlineData("RateLimits:RoomRequestsPerMinute", "0", "RoomRequestsPerMinute")]
+    [InlineData("GameNight:ScoreboardSeconds", "-5", "GameNight:ScoreboardSeconds")]
+    [InlineData("GameNight:SaboteurChance", "1.5", "SaboteurChance")]
+    [InlineData("TuringTown:DiscussionSeconds", "-1", "TuringTown:DiscussionSeconds")]
+    [InlineData("ShoutOut:BuzzSeconds", "-2", "ShoutOut:BuzzSeconds")]
+    public void A_setting_out_of_range_refuses_to_start_and_says_which(string key, string value, string named)
+    {
+        using WebApplicationFactory<Program> app = App(new() { [key] = value });
+
+        Exception ex = Assert.ThrowsAny<Exception>(() => app.CreateClient());
+        Assert.Contains(named, ex.ToString());
+    }
+
     [Fact]
     public void The_foundry_provider_without_an_endpoint_refuses_to_start_and_says_which_key_is_missing()
     {
