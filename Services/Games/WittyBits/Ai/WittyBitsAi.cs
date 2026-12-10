@@ -159,20 +159,16 @@ public sealed class BuiltInWittyPrompts : IWittyPromptGenerator
     public static int Count(ContentPolicy policy) => Entries.Count(e => !policy.FamilyFriendly || !e.Mature);
 }
 
-/// <summary>Wraps a generator so a slow, failing or invalid result is replaced by the built-in prompts.</summary>
+/// <summary>
+/// Wraps a generator in a time limit: a slow or failing generator gives no prompts. Checking them and using the built-in
+/// prompts instead is the engine's, so it holds for every generator.
+/// </summary>
 public sealed class FallbackWittyPromptGenerator(IWittyPromptGenerator inner, TimeSpan timeout, ILogger logger) : IWittyPromptGenerator
 {
     public async Task<IReadOnlyList<WittyPrompt>> GenerateAsync(WittyPromptRequest request, CancellationToken ct)
     {
         AiAttempt<IReadOnlyList<WittyPrompt>> attempt = await AiFallback.TryAsync("witty_prompts", timeout, c => inner.GenerateAsync(request, c), logger, ct);
-        if (attempt is { Ok: true, Value: { } prompts })
-        {
-            if (WittyPromptValidator.Problem(prompts, request.Policy, request.Count) is not { } problem) return prompts;
-            AiFallback.Count("witty_prompts_validation");
-            logger.LogWarning("Generated Witty Bits prompts were rejected: {Problem}", problem);
-        }
-
-        return BuiltInWittyPrompts.Pick(request.Policy, request.Count);
+        return attempt is { Ok: true, Value: { } prompts } ? prompts : [];
     }
 }
 

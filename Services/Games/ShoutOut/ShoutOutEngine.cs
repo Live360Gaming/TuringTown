@@ -138,19 +138,22 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     {
         ContentPolicy policy = _room.ContentPolicy;
         TriviaRequest request = new(categories, _night?.GetOrDefault(NightFacts.RoomEras, []) ?? [], count, policy);
-        IReadOnlyList<TriviaQuestion> questions;
+        IReadOnlyList<TriviaQuestion> generated;
         try
         {
-            questions = TriviaValidator.Usable(await _trivia.GenerateAsync(request, _cts.Token), policy);
+            generated = await _trivia.GenerateAsync(request, _cts.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "Room {Room}: trivia could not be generated, using the built-in questions", _room.Code);
-            questions = [];
+            generated = [];
         }
 
-        if (questions.Count < count)
-            questions = [.. questions, .. BuiltInTrivia.Pick(request, count - questions.Count, questions.Select(q => q.Text), _random)];
+        IReadOnlyList<TriviaQuestion> questions = BuiltInTrivia.Complete(generated, request, _random);
+        int kept = questions.Count(generated.Contains);
+        if (kept < generated.Count)
+            _logger.LogWarning("Room {Room}: {Rejected} of {Total} generated trivia questions were rejected", _room.Code, generated.Count - kept, generated.Count);
+        if (generated.Count > 0 && kept < count) AiFallback.Count("trivia_topup");
 
         List<TriviaQuestion> allowed = [];
         foreach (TriviaQuestion q in questions)

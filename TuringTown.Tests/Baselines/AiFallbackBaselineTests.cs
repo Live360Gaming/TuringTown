@@ -141,13 +141,14 @@ public class AiFallbackBaselineTests
     // ---------------------------------------------------------------- trivia
 
     [Fact]
-    public async Task A_trivia_generator_that_ignores_its_token_is_answered_by_the_built_in_bank_on_time()
+    public async Task A_trivia_generator_that_ignores_its_token_is_given_up_on_time()
     {
         FallbackTriviaGenerator trivia = new(new StubbornTrivia(), Short, NullLogger.Instance);
 
         IReadOnlyList<TriviaQuestion> questions = await trivia.GenerateAsync(TriviaFor(4), default).WaitAsync(Plenty);
 
-        Assert.Equal(4, questions.Count);
+        // No questions: the engine fills in from the built-in bank (BuiltInTrivia.Complete).
+        Assert.Empty(questions);
     }
 
     [Fact]
@@ -164,13 +165,14 @@ public class AiFallbackBaselineTests
     // ---------------------------------------------------------------- Witty Bits
 
     [Fact]
-    public async Task A_prompt_generator_that_ignores_its_token_is_answered_by_the_built_in_prompts_on_time()
+    public async Task A_prompt_generator_that_ignores_its_token_is_given_up_on_time()
     {
         FallbackWittyPromptGenerator prompts = new(new StubbornPrompts(), Short, NullLogger.Instance);
 
         IReadOnlyList<WittyPrompt> picked = await prompts.GenerateAsync(new WittyPromptRequest(3, Family), default).WaitAsync(Plenty);
 
-        Assert.Equal(3, picked.Count);
+        // No prompts: the engine uses the built-in ones.
+        Assert.Empty(picked);
     }
 
     [Fact]

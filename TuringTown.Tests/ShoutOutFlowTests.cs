@@ -362,16 +362,18 @@ public class TriviaTests
     }
 
     [Fact]
-    public async Task The_fallback_fills_in_from_the_bank()
+    public async Task A_failing_generator_gives_no_questions_and_the_bank_fills_in()
     {
         TriviaRequest request = new(TriviaCategories.All, [], 6, Family);
 
         IReadOnlyList<TriviaQuestion> fromBroken = await new FallbackTriviaGenerator(new Broken(), TimeSpan.FromSeconds(5), NullLogger.Instance).GenerateAsync(request, default);
-        Assert.Equal(6, fromBroken.Count);
+        Assert.Empty(fromBroken);
+        Assert.Equal(6, BuiltInTrivia.Complete(fromBroken, request).Count);
 
         TriviaQuestion mine = Good("A question the AI wrote for this room?");
         TriviaQuestion bad = Good() with { Correct = 9 };
-        IReadOnlyList<TriviaQuestion> mixed = await new FallbackTriviaGenerator(new Few(mine, bad), TimeSpan.FromSeconds(5), NullLogger.Instance).GenerateAsync(request, default);
+        IReadOnlyList<TriviaQuestion> mixed = BuiltInTrivia.Complete(
+            await new FallbackTriviaGenerator(new Few(mine, bad), TimeSpan.FromSeconds(5), NullLogger.Instance).GenerateAsync(request, default), request);
         Assert.Equal(6, mixed.Count);
         Assert.Contains(mine, mixed);
         Assert.DoesNotContain(bad, mixed);

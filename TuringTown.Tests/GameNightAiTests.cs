@@ -86,18 +86,19 @@ public class GameNightAiTests
     }
 
     [Fact]
-    public async Task The_fallback_replaces_bad_or_failed_prompts_with_built_in_ones()
+    public async Task The_fallback_hands_prompts_back_unchecked_and_gives_none_when_the_model_fails()
     {
         FakeLlmClient llm = new() { Reply = _ => """{"prompts":[{"text":"What is your full name?","mature":false}]}""" };
         FallbackWittyPromptGenerator bad = new(new FoundryWittyPromptGenerator(llm, new BotPrompts(), AiKit.Options()), TimeSpan.FromSeconds(5),
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         IReadOnlyList<WittyPrompt> prompts = await bad.GenerateAsync(new WittyPromptRequest(3, AiKit.Family), default);
-        Assert.Null(WittyPromptValidator.Problem(prompts, AiKit.Family, 3));
+        // Checking them is the engine's (WittyBitsFlowTests: invalid prompts are replaced by the built-in ones).
+        Assert.NotNull(WittyPromptValidator.Problem(prompts, AiKit.Family, 3));
 
         FakeLlmClient broken = new() { Reply = _ => throw new HttpRequestException("down") };
         FallbackWittyPromptGenerator failing = new(new FoundryWittyPromptGenerator(broken, new BotPrompts(), AiKit.Options()), TimeSpan.FromSeconds(5),
             Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
-        Assert.Equal(3, (await failing.GenerateAsync(new WittyPromptRequest(3, AiKit.Family), default)).Count);
+        Assert.Empty(await failing.GenerateAsync(new WittyPromptRequest(3, AiKit.Family), default));
     }
 
     // ---------------------------------------------------------------- the Witty Bits bot

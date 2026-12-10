@@ -159,8 +159,14 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         try
         {
             IReadOnlyList<WittyPrompt> generated = await _prompts.GenerateAsync(new WittyPromptRequest(count, policy), _cts.Token);
-            if (WittyPromptValidator.Problem(generated, policy, count) is { } problem)
+            // The one place generated prompts are checked, whichever generator wrote them. None: the AI gave up.
+            if (generated.Count == 0)
+                _logger.LogWarning("Room {Room}: no Witty Bits prompts were generated", _room.Code);
+            else if (WittyPromptValidator.Problem(generated, policy, count) is { } problem)
+            {
+                AiFallback.Count("witty_prompts_validation");
                 _logger.LogWarning("Room {Room}: Witty Bits prompts rejected: {Problem}", _room.Code, problem);
+            }
             else if (await AllAllowedAsync(generated, policy))
                 return generated;
         }

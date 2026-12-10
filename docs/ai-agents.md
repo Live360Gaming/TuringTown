@@ -49,6 +49,10 @@ also its fallback:
 | Shout Out trivia (not a player; a second call answers each question cold and drops any it gets wrong) | `FoundryTriviaGenerator` in `FallbackTriviaGenerator` | `BuiltInTrivia` | Shout Out tutorial and category vote |
 | A Witty Bits bot: an answer, a vote | `FoundryWittyBotAgent` in `FallbackWittyBotAgent` | `ScriptedWittyBotAgent` | Writing, Matchup |
 
+The prompt and trivia wrappers are only a time limit: a slow or failing generator gives nothing. The engine checks what
+any generator wrote (`WittyPromptValidator`, `BuiltInTrivia.Complete`) and fills in from the built-in content, so the
+checks hold offline too.
+
 - **Each bot plays alone.** The score counts the bots as one side, but no bot is told so: no prompt says how many bots
   there are, mentions another AI or a team, and `BotContext` has no bot count. A bot that knows it has a partner hunts for
   it, protects it or talks about it, which gives both away. Every request in every game carries the night's

@@ -196,6 +196,18 @@ public sealed class BuiltInTrivia : ITriviaGenerator
         return Enumerable.Range(0, count).Select(i => Shuffle(ordered[i % ordered.Length], random)).ToArray();
     }
 
+    /// <summary>
+    /// The generated questions that pass <see cref="TriviaValidator"/>, filled in from the bank up to the request's count.
+    /// The one place generated trivia is checked, whichever generator wrote it.
+    /// </summary>
+    public static IReadOnlyList<TriviaQuestion> Complete(IReadOnlyList<TriviaQuestion> generated, TriviaRequest request, IRandomSource? random = null)
+    {
+        IReadOnlyList<TriviaQuestion> usable = TriviaValidator.Usable(generated, request.Policy);
+        return usable.Count >= request.Count
+            ? usable
+            : [.. usable, .. Pick(request, request.Count - usable.Count, usable.Select(q => q.Text), random)];
+    }
+
     /// <summary>The same question with its answers in a random order (the right one moves with them).</summary>
     public static TriviaQuestion Shuffle(TriviaQuestion q, IRandomSource? random = null)
     {
@@ -206,24 +218,15 @@ public sealed class BuiltInTrivia : ITriviaGenerator
 }
 
 /// <summary>
-/// Wraps the AI's trivia generator: a time limit, the validator, and the built-in bank to fill in whatever is missing,
-/// so a game always has its questions.
+/// Wraps the AI's trivia generator in a time limit: a slow or failing generator gives no questions. Checking them and
+/// filling in from the built-in bank is the engine's (<see cref="BuiltInTrivia.Complete"/>), so it holds for every
+/// generator.
 /// </summary>
 public sealed class FallbackTriviaGenerator(ITriviaGenerator inner, TimeSpan timeout, ILogger logger) : ITriviaGenerator
 {
     public async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(TriviaRequest request, CancellationToken ct)
     {
-        IReadOnlyList<TriviaQuestion> usable = [];
         AiAttempt<IReadOnlyList<TriviaQuestion>> attempt = await AiFallback.TryAsync("trivia", timeout, c => inner.GenerateAsync(request, c), logger, ct);
-        if (attempt is { Ok: true, Value: { } generated })
-        {
-            usable = TriviaValidator.Usable(generated, request.Policy);
-            if (usable.Count < generated.Count)
-                logger.LogWarning("{Rejected} of {Total} generated trivia questions were rejected", generated.Count - usable.Count, generated.Count);
-        }
-
-        if (usable.Count < request.Count && attempt.Ok) AiFallback.Count("trivia_topup");
-        if (usable.Count >= request.Count) return usable.Take(request.Count).ToArray();
-        return [.. usable, .. BuiltInTrivia.Pick(request, request.Count - usable.Count, usable.Select(q => q.Text))];
+        return attempt is { Ok: true, Value: { } generated } ? generated : [];
     }
 }
