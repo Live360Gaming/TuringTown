@@ -1,5 +1,6 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
+import {MIN_TOUCH} from '../../../../core/stage/playerMetrics.js';
 import {ChatFeed} from '../../../../core/ui/ChatFeed.js';
 import {createPlatedText, drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX} from '../../../../core/theme.js';
@@ -279,7 +280,7 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         // Title row: the round's name, with the buzz switch on the right.
         const buzzW = Math.max(96, Math.round(104 * m.u));
         const rowY = content.y + 22 * m.u;
-        this.buzzBtn?.resize(buzzW, Math.min(44, m.button.height - 6), m.type.small)
+        this.buzzBtn?.resize(buzzW, MIN_TOUCH, m.type.small)
             .setPosition(content.x + infoW - buzzW / 2, rowY);
         const titleRoom = infoW - (this.buzzBtn ? buzzW + gap : 0);
         this.title.setPosition(content.x, rowY);

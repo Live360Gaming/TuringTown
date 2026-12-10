@@ -4,7 +4,7 @@ import {enterFullWindow, safeInsets} from "../../core/scaling.js";
 import {createTextButton} from "../../core/ui/Button.js";
 import {drawPanel} from "../../core/ui/Panel.js";
 import {COLORS, HEX, readableOn, textStyle} from "../../core/theme.js";
-import {measure} from "../../core/stage/playerMetrics.js";
+import {measure, MIN_TOUCH} from "../../core/stage/playerMetrics.js";
 import {hubErrorMessage} from "../../core/gameHub.js";
 import {createAvatar} from "../../core/characters.js";
 import {CHARACTER_KEYS} from "../../constants.js";
@@ -56,8 +56,8 @@ export class PlayerLobby extends Scene {
         this.input.on('pointermove', this.pickerMove, this);
         this.input.on('pointerup', this.pickerUp, this);
         this.input.on('wheel', this.pickerWheel, this);
-        this.pickerPrev = createTextButton(this, 0, 0, '‹', () => this.scrollPicker(-1), {width: 44, height: 70, fontSize: '40px', variant: 'ghost'});
-        this.pickerNext = createTextButton(this, 0, 0, '›', () => this.scrollPicker(1), {width: 44, height: 70, fontSize: '40px', variant: 'ghost'});
+        this.pickerPrev = createTextButton(this, 0, 0, '‹', () => this.scrollPicker(-1), {width: MIN_TOUCH, height: 70, fontSize: '40px', variant: 'ghost'});
+        this.pickerNext = createTextButton(this, 0, 0, '›', () => this.scrollPicker(1), {width: MIN_TOUCH, height: 70, fontSize: '40px', variant: 'ghost'});
         this.pickerPrev.setVisible(false);
         this.pickerNext.setVisible(false);
         this.nameText = this.add.text(0, 0, '', textStyle('title', {color: COLORS.text, strokeThickness: 0})).setOrigin(0.5).setResolution(window.devicePixelRatio);
@@ -341,7 +341,7 @@ export class PlayerLobby extends Scene {
         const innerW = m.panelW - 2 * m.pad;
         const colW = twoCol ? (innerW - m.space.xl) / 2 : innerW;
         const quitW = Math.max(72, Math.round(76 * m.u));
-        const topRowH = Math.min(44, m.button.height - 4);
+        const topRowH = MIN_TOUCH;
         this.quitBtn.resize(quitW, topRowH, m.type.small);
         this.titleText.setFontSize(m.type.body);
         this.nameText.setFontSize(m.type.title + 4);
@@ -470,7 +470,9 @@ export class PlayerLobby extends Scene {
             return top + rows * cell;
         }
 
-        const arrowW = 44;
+        // The arrows are touch targets: never under MIN_TOUCH either way.
+        const arrowW = MIN_TOUCH;
+        const arrowH = Math.max(MIN_TOUCH, Math.min(70, cell));
         const view = {x: cx - innerW / 2 + arrowW, w: innerW - 2 * arrowW};
         // Show whole tiles: the view is a whole number of cells wide, centred between the arrows.
         const visible = Math.max(1, Math.floor(view.w / cell));
@@ -484,8 +486,8 @@ export class PlayerLobby extends Scene {
         this.pickerClip.clear().fillStyle(0xffffff).fillRect(view.x, top, view.w, cell);
         this.pickerStrip.setMask(this.pickerClip.createGeometryMask());
         this.placePickerZone(view.x, top, view.w, cell);
-        this.pickerPrev.resize(arrowW, Math.min(70, cell), 32).setPosition(view.x - arrowW / 2 - 4, y);
-        this.pickerNext.resize(arrowW, Math.min(70, cell), 32).setPosition(view.x + view.w + arrowW / 2 + 4, y);
+        this.pickerPrev.resize(arrowW, arrowH, 32).setPosition(view.x - arrowW / 2 - 4, y);
+        this.pickerNext.resize(arrowW, arrowH, 32).setPosition(view.x + view.w + arrowW / 2 + 4, y);
 
         // The first time, bring your own character into view.
         let scroll = picker.scroll;
