@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Games;
 using TuringTown.Services.Storage;
 
 namespace TuringTown.Playground;
@@ -335,9 +336,11 @@ internal sealed class Session
         public bool Alive { get; set; } = true;
     }
 
-    private const int ContextLines = 25;
-    private const int OwnLinesContext = 5;
-    private const int ChatMaxLength = 200;
+    // The engine's defaults, so a chat here sees what a bot in a real game sees.
+    private static readonly TuringTownOptions Defaults = new();
+    private static readonly int ContextLines = Defaults.BotContextLines;
+    private static readonly int OwnLinesContext = Defaults.BotOwnLinesContext;
+    private static readonly int ChatMaxLength = Defaults.ChatMaxLength;
 
     private readonly Options _opt;
     private readonly Agents _agents;
@@ -354,10 +357,6 @@ internal sealed class Session
     private IReadOnlyList<VoteCount> _lastTally = [];
     private readonly Dictionary<Guid, int> _postedThisRound = [];
     private int _humanLinesThisRound;
-
-    // The engine's defaults (TuringTownOptions.BotMessagesPerRound, and the 1.3x of PaceBudget).
-    private const int BotMessagesPerRound = 5;
-    private const double PaceFactor = 1.3;
 
     private Session(Options opt, Agents agents)
     {
@@ -548,8 +547,7 @@ internal sealed class Session
     private int PaceBudget()
     {
         if (!_opt.Pace) return int.MaxValue;
-        int living = Math.Max(1, _seats.Count(s => !s.IsBot && s.Alive));
-        return Math.Clamp((int)Math.Ceiling(_humanLinesThisRound / (double)living * PaceFactor), 1, BotMessagesPerRound);
+        return TuringTownEngine.PacedBudget(_humanLinesThisRound, _seats.Count(s => !s.IsBot && s.Alive), Defaults.BotMessagesPerRound);
     }
 
     /// <summary>Every living bot gets one turn, the ones that were @mentioned first.</summary>

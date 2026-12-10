@@ -44,6 +44,7 @@
       <Content Remove="TuringTown.Playground\**" />
       <None Remove="TuringTown.Playground\**" />
       <EmbeddedResource Remove="TuringTown.Playground\**" />
+      <InternalsVisibleTo Include="TuringTown.Playground" />
     </ItemGroup>
 
     <!-- Developer tools (see tools/UiAudit/README.md) are separate projects, built on their own. -->

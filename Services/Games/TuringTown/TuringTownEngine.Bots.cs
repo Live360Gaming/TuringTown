@@ -308,9 +308,16 @@ public sealed partial class TuringTownEngine
             HashSet<Guid> humans = seats.Where(s => !s.IsBot).Select(s => s.Id).ToHashSet();
             int living = Math.Max(1, seats.Count(s => !s.IsBot && s.Alive));
             int lines = _chat.Snapshot().Count(m => m.SentAtUtcMs >= _roundStartedMs && humans.Contains(m.PlayerId));
-            return Math.Clamp((int)Math.Ceiling(lines / (double)living * 1.3), 1, _opt.BotMessagesPerRound);
+            return PacedBudget(lines, living, _opt.BotMessagesPerRound);
         }
     }
+
+    /// <summary>
+    /// The paced budget: about 1.3x the lines a living human has said this round, at least one, at most
+    /// <paramref name="perRound"/>. The bot playground uses it too.
+    /// </summary>
+    internal static int PacedBudget(int humanLines, int livingHumans, int perRound) =>
+        Math.Clamp((int)Math.Ceiling(humanLines / (double)Math.Max(1, livingHumans) * 1.3), 1, perRound);
 
     private bool HasWakeMention(PlayerSeat bot)
     {
