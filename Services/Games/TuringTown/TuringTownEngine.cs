@@ -34,7 +34,8 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private readonly TuringTownOptions _opt;
     private readonly ILogger _logger;
     private readonly NightContext? _night;
-    private readonly CancellationTokenSource _cts = new();
+    private readonly EngineKit _kit;
+    private CancellationTokenSource _cts => _kit.Lifetime;
 
     // Writes stages to the room and pauses or resumes the game, never out of order.
     private readonly GameStages _stages;
@@ -91,6 +92,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         _random = random ?? CryptoRandomSource.Instance;
         _host = host ?? new ScriptedShowHost();
         _room = room;
+        _kit = new EngineKit(room, broadcaster);
         _agent = agent;
         _questionGenerator = questionGenerator;
         _memory = memory;
@@ -132,23 +134,9 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     /// <summary>
     /// Stops the game early (the host closed the room). <see cref="PlayAsync"/> winds down and returns a failed result.
     /// </summary>
-    public void Cancel()
-    {
-        try
-        {
-            _cts.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Already finished.
-        }
-    }
+    public void Cancel() => _kit.Cancel();
 
-    public void Dispose()
-    {
-        _cts.Cancel();
-        _cts.Dispose();
-    }
+    public void Dispose() => _kit.Dispose();
 
     // ---------------------------------------------------------------- the game loop
 
@@ -581,8 +569,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
         if (progress.Stage is not (TuringTownStages.Onboarding or TuringTownStages.RapidFire or TuringTownStages.HotTopic or TuringTownStages.Voting)) return;
 
-        await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, progress.Done, progress.Total));
-        if (progress.Done >= progress.Total) signal.TrySetResult();
+        await _kit.ReportProgressAsync(stageSeq, progress.Done, progress.Total, signal);
     }
 
     /// <summary>
@@ -650,7 +637,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     public async Task<string?> SubmitOnboardingAsync(Guid playerId, IReadOnlyList<OnboardingAnswer?>? answers)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_room.State.Stage != TuringTownStages.Onboarding) return "The form is closed.";
 
         IReadOnlyList<OnboardingQuestion> questions;
@@ -681,7 +668,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     public async Task<string?> SendChatAsync(Guid playerId, string? text)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (!seat.Alive) return "You have been voted out. You can only watch now.";
         if (_room.State.Stage != TuringTownStages.Discussion) return "Chat is closed right now.";
         if (_clock.IsPaused) return "The game is paused.";
@@ -701,7 +688,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     public async Task<string?> CastVoteAsync(Guid playerId, Guid targetId)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (!seat.Alive) return "You have been voted out. You can only watch now.";
         if (_clock.IsPaused) return "The game is paused.";
 

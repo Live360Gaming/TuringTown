@@ -143,7 +143,7 @@ public sealed partial class TuringTownEngine
 
     public async Task<string?> SubmitRapidAnswerAsync(Guid playerId, string? questionId, string? text)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_room.State.Stage != TuringTownStages.RapidFire) return "The questions are closed.";
         if (_clock.IsPaused) return "The game is paused.";
         int index = Array.IndexOf(Enumerable.Range(1, QuestionCount).Select(i => $"q{i}").ToArray(), questionId);
@@ -290,7 +290,7 @@ public sealed partial class TuringTownEngine
 
     public async Task<string?> SubmitHotTopicAsync(Guid playerId, string? text)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_room.State.Stage != TuringTownStages.HotTopic) return "That question is closed.";
         if (_clock.IsPaused) return "The game is paused.";
 
