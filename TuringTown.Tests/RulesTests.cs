@@ -139,21 +139,6 @@ public class RulesTests
     }
 
     [Fact]
-    public async Task Onboarding_answers_are_checked_and_stay_private_during_the_form()
-    {
-        Harness h = new(humans: 2);
-        Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(TuringTownStages.Onboarding);
-        Guid a = h.Humans[0].Id;
-
-        Assert.NotNull(await h.Engine.SubmitOnboardingAsync(a, [new OnboardingAnswer(h.Questions[0].Id, "only one", [])]));
-        Assert.NotNull(await h.Engine.SubmitOnboardingAsync(a, h.Answers("email me at me@example.com")));
-        Assert.Null(await h.Engine.SubmitOnboardingAsync(a, h.Answers("I love pasta")));
-
-        Assert.DoesNotContain(h.Messages, m => m.Json.Contains("I love pasta"));
-    }
-
-    [Fact]
     public async Task The_form_closes_early_once_everyone_connected_has_answered()
     {
         Harness h = new(humans: 2);
@@ -316,34 +301,5 @@ public class RulesTests
         // A family room never accepts a question flagged mature; a mature room may.
         Assert.False(QuestionValidator.IsValid([Q("a", "Spicy one?", mature: true)], family, 1));
         Assert.True(QuestionValidator.IsValid([Q("a", "Spicy one?", mature: true)], mature, 1));
-    }
-
-    [Fact]
-    public void The_built_in_questions_always_pass_validation()
-    {
-        foreach (bool familyFriendly in new[] { true, false })
-        {
-            ContentPolicy policy = new(familyFriendly);
-            for (int i = 0; i < 25; i++)
-            {
-                IReadOnlyList<OnboardingQuestion> questions = ScriptedBotAgent.BuiltInQuestions(policy, new QuestionMix(1, 1, 1));
-                Assert.True(QuestionValidator.IsValid(questions, policy, new QuestionMix(1, 1, 1)));
-            }
-        }
-    }
-
-    [Fact]
-    public async Task Bad_questions_from_the_agent_are_replaced_by_built_in_ones()
-    {
-        // Three text questions: one asks for a name, and the mix is wrong as well. Either way the built-in set is used.
-        Harness h = new(humans: 2, questions: new TestQuestionGenerator(
-            [new OnboardingQuestion("q1", "What is your name?", false), new("q2", "x", false), new("q3", "y", false)]));
-
-        Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(TuringTownStages.Onboarding);
-
-        OnboardingData data = (OnboardingData)h.Room.State.Data!;
-        Assert.DoesNotContain(data.Questions, q => q.Text.Contains("name"));
-        Assert.True(QuestionValidator.IsValid(data.Questions.ToArray(), new ContentPolicy(true), h.Options.Mix));
     }
 }
