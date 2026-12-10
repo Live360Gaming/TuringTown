@@ -419,7 +419,7 @@ public class OnboardingTests
         OnboardingAnswerRequest request;
         lock (h.Agent.OnboardingRequests) request = h.Agent.OnboardingRequests.Single();
 
-        Assert.Equal(h.Humans.Count * h.Options.QuestionCount, request.HumanAnswers.Count);
+        Assert.Equal(h.Humans.Count * h.Options.Mix.Total, request.HumanAnswers.Count);
 
         JsonSerializerOptions json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
         string text = JsonSerializer.Serialize(request, json);

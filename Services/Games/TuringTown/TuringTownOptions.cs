@@ -81,8 +81,6 @@ public sealed class TuringTownOptions
 
     public QuestionMix Mix => new(TextQuestions, SingleChoiceQuestions, MultiChoiceQuestions, EraQuestions);
 
-    public int QuestionCount => Mix.Total;
-
     public int AnswerMaxLength { get; set; } = 300;
 
     public int ChatMaxLength { get; set; } = 200;
