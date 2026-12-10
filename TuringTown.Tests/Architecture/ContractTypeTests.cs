@@ -66,7 +66,7 @@ public sealed class ContractTypeTests
 
         // The codes are part of the wire: new ones go at the end.
         Assert.Equal(
-            ["NotJoined", "SeatTaken", "Forbidden", "NoGame", "WrongGame", "Stale", "NotNow", "Invalid", "Duplicate", "Cancelled", "Rejected"],
+            ["SeatTaken", "Forbidden", "NoGame", "WrongGame", "Stale", "NotNow", "Invalid", "Cancelled", "Rejected"],
             Enum.GetNames<ActError>());
     }
 

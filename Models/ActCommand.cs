@@ -30,9 +30,6 @@ public sealed record ActResult(bool Ok, ActError? Code = null, string? Message =
 /// <summary>Why an action was refused. The names are part of the wire: add new ones at the end, never rename.</summary>
 public enum ActError
 {
-    /// <summary>The connection has not joined the room.</summary>
-    NotJoined,
-
     /// <summary>The seat has been taken over by another connection.</summary>
     SeatTaken,
 
@@ -53,9 +50,6 @@ public enum ActError
 
     /// <summary>The action is unknown or its payload does not read.</summary>
     Invalid,
-
-    /// <summary>The action was already applied and cannot be applied again.</summary>
-    Duplicate,
 
     /// <summary>The game ended while the action was handled.</summary>
     Cancelled,

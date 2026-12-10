@@ -63,7 +63,7 @@ public sealed class GameActionRouter(GameCoordinator games)
             if (payload is null) return ActResult.Fail(ActError.Invalid, "That action is not filled in right.");
         }
 
-        GameCommand command = new(actor, state.StageSeq, spec.Name, request.Payload, request.ClientActionId);
+        GameCommand command = new(actor, spec.Name);
         string who = actor.Seat?.ToString("N") ?? "host";
         string? onceKey = spec.Duplicates == DuplicatePolicy.Once ? $"{who}|once|{spec.Name}" : null;
         string? idKey = request.ClientActionId is { Length: > 0 } id ? $"{who}|id|{id}" : null;

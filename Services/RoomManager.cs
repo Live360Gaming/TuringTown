@@ -35,10 +35,8 @@ public class RoomManager(IOptions<GameOptions> options, GameCatalog games)
     public bool TryGetRoom(RoomCode roomCode, out Room? room) => _rooms.TryGetValue(roomCode, out room);
 
     /// <summary>
-    /// Forgets a room (the host closed it), so its code can no longer be joined.
+    /// Forgets <paramref name="room"/> (it was closed), so its code can no longer be joined. Only if its code still
+    /// belongs to that same room.
     /// </summary>
-    public bool Remove(RoomCode roomCode) => _rooms.TryRemove(roomCode, out _);
-
-    /// <summary>Forgets <paramref name="room"/> only if its code still belongs to that same room.</summary>
     public bool Remove(Room room) => _rooms.TryRemove(new KeyValuePair<RoomCode, Room>(room.Code, room));
 }

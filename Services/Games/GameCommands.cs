@@ -1,4 +1,3 @@
-using System.Text.Json;
 using TuringTown.Models;
 
 namespace TuringTown.Services.Games;
@@ -82,5 +81,5 @@ public sealed record GameActionSpec(string Name, ActionAccess Access, IReadOnlyL
     public string NotNow { get; init; } = "You cannot do that right now.";
 }
 
-/// <summary>An action as a game's handler gets it: checked, with a trusted actor and the stage entry it is for.</summary>
-public sealed record GameCommand(GameActor Actor, long StageSeq, string Action, JsonElement Payload, string? ClientActionId = null);
+/// <summary>An action as a game's handler gets it: checked, with a trusted actor. Its fields come as the typed payload.</summary>
+public sealed record GameCommand(GameActor Actor, string Action);
