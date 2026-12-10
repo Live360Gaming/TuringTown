@@ -151,8 +151,9 @@ served under a sub-path).
   under reduced motion or in a scene that is not running it draws the final state and makes no tween, every helper
   writes its final state itself, only scale and alpha move, and no game logic waits for an animation. Entrances settle
   within 1.2 s and reveals within 2 s (`core/ui/motionMath.js`); UiAudit `capture` runs under reduced motion and checks
-  for no animation, `plain` checks the 2 s budget. `motion.js` imports Phaser (through `theme.js`), so `npm test`
-  covers only `motionMath.js`: after changing `motion.js`, run UiAudit `plain` (motion on). Bots and humans always get
+  for no animation, `plain` checks the 2 s budget. `npm test` covers `motionMath.js` and
+  `motion.js` on a stand-in scene (`theme.js` takes Phaser as a parameter, so neither imports it); the real tweens are
+  only seen in UiAudit `plain` (motion on), so run it after changing `motion.js`. Bots and humans always get
   the same animation.
 - **TV text** goes on a plate when it sits on the art: `HostStage.platedText` or `drawPlate` (`core/ui/Plate.js`). Screens
   lay content out between `headerBottom` and `narrationTop` (the top of the narration caption while it shows), so

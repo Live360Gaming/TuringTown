@@ -14,7 +14,7 @@ import {PresenceToast} from "./scenes/host/overlays/PresenceToast.js";
 import {installTextDefaults} from "./core/theme.js";
 import {loadSeason} from "./core/season.js";
 
-installTextDefaults();
+installTextDefaults(Phaser);
 
 // Every game's scenes (minigames/<id>/index.js, its SCENES), found by folder: adding a game changes nothing here.
 const GAME_SCENES = Object.values(import.meta.glob('./minigames/*/index.js', {eager: true})).flatMap(module => module.SCENES);

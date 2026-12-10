@@ -1,7 +1,6 @@
 // Single source of truth for the game's look: colors, fonts and text styles. The same values are repeated as
-// --tt-* custom properties in public/style.css for the one HTML form (keep the two in step).
-
-import * as Phaser from 'phaser';
+// --tt-* custom properties in public/style.css for the one HTML form (keep the two in step). No Phaser import: the
+// tests load this file (and motion.js, which reads it) under node.
 
 export const COLORS = {
     bg: '#15172B',
@@ -82,9 +81,10 @@ export function readableOn(hex, bg = COLORS.bg) {
 
 /**
  * Makes every `scene.add.text` default to the UI font at weight 700 (instead of Phaser's thin Courier). Styles that
- * set their own fontFamily/fontStyle are untouched. Call once, before the Game is created.
+ * set their own fontFamily/fontStyle are untouched. Call once, before the Game is created, with the Phaser namespace
+ * (passed in so this file needs no Phaser import and loads under node, for the tests of motion.js).
  */
-export function installTextDefaults() {
+export function installTextDefaults(Phaser) {
     const proto = Phaser.GameObjects.GameObjectFactory.prototype;
     if (proto.text.themed) return;
     const original = proto.text;
