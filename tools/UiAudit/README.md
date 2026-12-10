@@ -37,7 +37,7 @@ nothing else, so you can look around by hand.
 | --- | --- | --- |
 | `capture` | Plays a full night (all three games). It pauses the server at every new stage and confirms the stage. It then shoots the TV at 5 sizes, the leader's phone at 9 sizes, and the other two phones at one size each, plus the keyboard on the typing stages. It confirms the stage again afterwards and always releases the pause. It checks every capture against `coverage.json`, checks reachability, and writes contact sheets. | about 15 min |
 | `plain` | The same night with no pauses. It records stage timings, console errors and one TV shot per stage. It checks that the TV acknowledged every transition before the server's cap. | about 10 min |
-| `scenarios` | Screen lifecycle and reconnect scenarios (see below). | about 6 min |
+| `scenarios` | Screen lifecycle, reconnect and Saboteur scenarios (see below). | about 11 min |
 | `background` | The TV loses focus, sits in a background tab, is minimised, and is hidden for 6 minutes both with sound and silent. | about 25 min |
 | `all` | `capture`, `plain` and `scenarios`. | |
 
@@ -104,6 +104,11 @@ button positions.
   - a minute offline lands on the current stage;
   - closing the page and opening the site again goes back into the game;
   - starting while the hub cannot be reached keeps trying, then joins.
+- The Saboteur, with four phones and the setting On:
+  - exactly one phone is told, and only it shows the card;
+  - dismissed, the card becomes the gold pill, and a refreshed phone is told again;
+  - no state before the Finale names the Saboteur or shows team totals;
+  - the Finale unmasks them, and their phone drops the pill there. Screenshots go to `out/scenarios/saboteur/`.
 
 **Background**, read from the server's own stream:
 - the game moved on;

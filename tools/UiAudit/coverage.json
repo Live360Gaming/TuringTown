@@ -11,6 +11,7 @@
     {"game": "app", "stage": "lobby-two-ready", "clients": ["tv", "phone"]},
     {"game": "app", "stage": "lobby-custom-order", "clients": ["tv", "phone"]},
     {"game": "app", "stage": "lobby-single-game", "clients": ["tv", "phone"]},
+    {"game": "app", "stage": "lobby-saboteur", "clients": ["tv", "phone"]},
     {"game": "app", "stage": "lobby-all-ready", "clients": ["tv", "phone"]},
     {"game": "app", "stage": "back-in-lobby", "clients": ["tv", "phone"]},
 

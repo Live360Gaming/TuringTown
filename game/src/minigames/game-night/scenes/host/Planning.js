@@ -4,6 +4,7 @@ import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {staggerDelays} from '../../../../core/ui/motionMath.js';
+import {saboteurLine} from '../../../../core/lineup.js';
 
 // The roster stands along the bottom; everything else stays above it.
 const ROSTER_Y = HOST_HEIGHT - 130;
@@ -43,7 +44,9 @@ export class GameNightHostPlanning extends HostStage {
 
         const chosen = order.length > 0;
         this.thinking.setVisible(!chosen);
-        this.setInstruction(chosen ? 'Tonight the AI wants to beat you at...' : 'Humans vs AI: whoever scores more tonight wins');
+        // While the AI chooses: the night's rule, or the warning when a saboteur may be among the players (the same words
+        // whether or not there really is one).
+        this.setInstruction(chosen ? 'Tonight the AI wants to beat you at...' : saboteurLine(this.session.room) || 'Humans vs AI: whoever scores more tonight wins');
         // The planning time is not worth counting down; the reveal is short.
         this.timerText.setVisible(chosen);
         if (!chosen) return;

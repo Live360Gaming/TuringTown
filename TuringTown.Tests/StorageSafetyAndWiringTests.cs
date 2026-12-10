@@ -490,7 +490,7 @@ public class StorageSafetyAndWiringTests
                 .Where(Directory.Exists)
                 .SelectMany(prompts => Directory.GetFiles(prompts, "*.md")))
             .Select(f => Path.GetFileNameWithoutExtension(f)).Order().ToArray();
-        Assert.Equal(24, files.Length);
+        Assert.Equal(25, files.Length);
         Assert.Equal(files, new BotPrompts().All.Select(t => t.Name).Order());
         Assert.All(files, f => Assert.Matches(new Regex(@"^[a-z-]+$"), f));
     }

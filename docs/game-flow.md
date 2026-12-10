@@ -44,14 +44,12 @@ then sends the `transition-done` action (`{beat}`). It also ends after `Transiti
   before the final vote.
 - **Winning.** The final vote's plurality is eliminated. A tie goes to whichever of the tied players the meter suspected
   most. **Humans win if that player is a bot**; otherwise, including no verdict, the bots win.
-- **The Imposter** (`Imposter`, on by default, with at least `ImposterMinHumans` humans). When the game starts one human
-  is secretly made the Imposter: they win personal points for being the first vote's top suspect
-  (`ImposterSuspectPoints`) and for being voted out in the final (`ImposterEliminatedPoints`), which still loses the game
-  for the humans. It gives every human a reason to act odd, so comparing phones across the room proves nothing. Only
-  that player is told: `IRoomBroadcaster.Secret` sends a `Secret` (`{kind: "imposter", title, text, gameId}`) to their
-  connection alone, and their join result carries it again (`secret`) while the game runs. Nothing broadcast names the
-  Imposter before the Results, where `roles` mark them (`imposter: true`), as does the Finale. Their points go to the
-  standings (a personal seat award), never to a team's total. The bots are told one may exist, never who.
+- **The Saboteur.** When the night has one (a human secretly playing for the AI, picked and told by the night; see
+  [game-night.md](game-night.md#the-saboteur)), their job here is to get voted out as the AI. The AI team earns
+  `SaboteurSuspectPoints` when they are the first vote's top suspect and `SaboteurEliminatedPoints` when they are voted out
+  in the final, which also loses the game for the humans (side awards, so nobody's standings point at them). It gives every
+  human a reason to act odd, so comparing phones across the room proves nothing. Turing Town tells nobody and its Results
+  show them as a human: they are revealed at the night's Finale. The bots are told one may exist, never who or whether.
 - **The show host** (`IShowHost`) writes a run sheet during the Tutorial (five questions, a hot topic, a line per beat)
   and, from the five answers, the hot topic. It is never told a role or a form answer, and the server keeps the timings,
   draw, votes and winner. Anything it writes that fails the checks is replaced by built-in content.
@@ -124,7 +122,7 @@ Server to client:
 | `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq, unmasked?}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
 | `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out). Anonymous seats in the lobby |
 | `ChatMessage` | `{id, playerId, alias, color, characterId, text, sentAtUtcMs, mentions}` (`mentions` = ids of the players it @mentions) |
-| `Secret` | `{kind, title, text, gameId}` (the card shows only while that game runs), sent to **one** player's connection only (the Imposter). Never to the group |
+| `Secret` | `{kind, title, text, gameId}` (the card shows only while that game runs; `gameId` `game-night` is the whole night), sent to **one** player's connection only (the night's Saboteur). Never to the group |
 | `Typing` | `{playerId, typing}`: a player started or stopped typing in the Discussion. Humans and bots look identical, and the client drops the flag when that player's message arrives, the stage changes, or 30 s pass |
 | `Progress` | `{stageSeq, done, total}`: how many seats are done with the stage `stageSeq` (answers or votes). Only sent while that stage is on |
 | `SeatTaken` | Sent to the old connection when the same seat joins from a new one. That connection is out of the group, and its calls are refused |

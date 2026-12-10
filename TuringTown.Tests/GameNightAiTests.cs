@@ -38,6 +38,30 @@ public class GameNightAiTests
         Assert.Contains("Red Apple", call.User);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_planner_answers_whether_there_is_a_saboteur_only_when_asked(bool asked)
+    {
+        FakeLlmClient llm = new()
+        {
+            Reply = call => call.Schema!.Json.Contains("\"saboteur\"")
+                ? """{"order":["turing-town","witty-bits"],"line":"Ready.","saboteur":true}"""
+                : """{"order":["turing-town","witty-bits"],"line":"Ready."}"""
+        };
+        GameNightPlan plan = await new FoundryGameNightPlanner(llm, new BotPrompts(), AiKit.Options())
+            .PlanAsync(new GameNightPlanRequest(Games, ["Red Apple"], 1, AiKit.Family, SaboteurAllowed: asked), default);
+
+        LlmCall call = Assert.Single(llm.Of("Plan"));
+        using JsonDocument schema = JsonDocument.Parse(call.Schema!.Json);
+        JsonElement root = schema.RootElement;
+        Assert.Equal(asked, root.GetProperty("properties").TryGetProperty("saboteur", out JsonElement field));
+        Assert.Equal(asked, root.GetProperty("required").EnumerateArray().Any(r => r.GetString() == "saboteur"));
+        if (asked) Assert.Equal("boolean", field.GetProperty("type").GetString());
+        Assert.Equal(asked, call.User.Contains("Saboteur"));
+        Assert.Equal(asked ? true : null, plan.Saboteur);
+    }
+
     [Fact]
     public async Task A_planner_line_that_gives_the_ai_away_is_dropped()
     {

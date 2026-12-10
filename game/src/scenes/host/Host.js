@@ -30,7 +30,8 @@ const START_W = 250;
 const SETTINGS_X = MARQUEE_RIGHT - 28 - SETTINGS_W / 2;
 const START_X = SETTINGS_X - SETTINGS_W / 2 - 16 - START_W / 2;
 
-// The games panel under the marquee: a row of chips (AI picks, then one per game) and, for a single game, the final reveal.
+// The games panel under the marquee: a row of chips (AI picks, then one per game), then the toggles row (the Saboteur
+// and, for a single game, the final reveal).
 const PANEL_TOP = 120;
 const LINEUP_Y = 150;
 const GAMES_LABEL_Y = 190;
@@ -38,6 +39,14 @@ const GAMES_ROW_Y = 238;
 const REVEAL_ROW_Y = 298;
 const CHIP_W = 230;
 const CHIP_GAP = 16;
+const TOGGLE_W = 340;
+
+// The Saboteur setting (RoomSettings.Saboteur on the server): its chip's words, and what a tap moves it to.
+const SABOTEUR_MODES = {
+    Off: {label: 'OFF', next: 'On'},
+    On: {label: 'ON ✓', next: 'AiDecides'},
+    AiDecides: {label: 'AI DECIDES ✓', next: 'Off'},
+};
 
 // The host's lobby. It creates the room once, then keeps the GameSession for the whole visit: when a game ends the
 // director brings the host back here and the same room is reused (see core/director.js).
@@ -365,8 +374,9 @@ export class Host extends Scene {
 
     /**
      * The games panel: "AI picks" and one chip per game the room offers. Tapping a game adds it to the order (its
-     * number shows on the chip) or takes it out; "AI picks" clears the order. With exactly one game picked, a toggle
-     * chooses whether the final reveal (every role, Humans vs AI) follows it. The server decides; this only redraws.
+     * number shows on the chip) or takes it out; "AI picks" clears the order. Under them, the Saboteur setting (off, on,
+     * or the AI decides) and, with exactly one game picked, a toggle choosing whether the final reveal (every role,
+     * Humans vs AI) follows it. The server decides; this only redraws.
      */
     drawGames() {
         this.gameChips.forEach(chip => chip.destroy());
@@ -391,17 +401,26 @@ export class Host extends Scene {
             this.gameChips.push(chip);
         });
 
-        if (picked.length === 1) {
-            const reveal = createTextButton(this, HOST_CENTER_X, REVEAL_ROW_Y,
+        // The toggles row: the Saboteur always, the final reveal beside it for a single game.
+        const single = picked.length === 1;
+        const saboteur = SABOTEUR_MODES[settings.saboteur] ? settings.saboteur : 'Off';
+        const toggle = createTextButton(this, single ? HOST_CENTER_X - TOGGLE_W / 2 - CHIP_GAP / 2 : HOST_CENTER_X, REVEAL_ROW_Y,
+            `Saboteur: ${SABOTEUR_MODES[saboteur].label}`, () => this.saveGames({saboteur: SABOTEUR_MODES[saboteur].next}),
+            {width: TOGGLE_W, height: 50, fontSize: '20px', variant: saboteur === 'Off' ? 'chip' : 'on'});
+        toggle.setEnabled(phase === 'Lobby');
+        this.gameChips.push(toggle);
+
+        if (single) {
+            const reveal = createTextButton(this, HOST_CENTER_X + TOGGLE_W / 2 + CHIP_GAP / 2, REVEAL_ROW_Y,
                 `Final reveal: ${settings.finalReveal ? 'ON ✓' : 'OFF'}`, () => this.saveGames({finalReveal: !settings.finalReveal}),
-                {width: 320, height: 50, fontSize: '20px', variant: settings.finalReveal ? 'on' : 'chip'});
+                {width: TOGGLE_W, height: 50, fontSize: '20px', variant: settings.finalReveal ? 'on' : 'chip'});
             reveal.setEnabled(phase === 'Lobby');
             this.gameChips.push(reveal);
         }
 
-        // The plate grows to hold the final reveal row when it shows; errors go just under it.
+        // The plate holds the toggles row; errors go just under it.
         const panelW = Math.max(rowW, 1000) + 48;
-        const panelBottom = (picked.length === 1 ? REVEAL_ROW_Y + 25 : GAMES_ROW_Y + 28) + 16;
+        const panelBottom = REVEAL_ROW_Y + 25 + 16;
         drawPlate(this.gamesPanel, HOST_CENTER_X - panelW / 2, PANEL_TOP, panelW, panelBottom - PANEL_TOP);
         this.statusText.setY(panelBottom + 22);
     }

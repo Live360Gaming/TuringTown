@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
@@ -20,9 +21,17 @@ public sealed record NightLineup(IReadOnlyList<NightGameEntry> Order, bool Final
 ///
 /// Like an engine, the night is the only source of truth for its own stages and never sends a role before it is
 /// public: team totals stay hidden until every bot has been unmasked (a total could point at one bot's points).
+///
+/// The night may also have a Saboteur (<see cref="RoomSettings.Saboteur"/>): one human, picked here at random, who
+/// plays for the AI side until the Finale. Only that player is told (<see cref="SecretFor"/>); while the setting is
+/// on, team totals stay hidden until the Finale, whether or not anyone was picked.
 /// </summary>
-public sealed class GameNight : IDisposable
+public sealed partial class GameNight : IDisposable
 {
+    // A planner line that talks about a Saboteur could say whether there is one tonight.
+    [GeneratedRegex(@"(?i)\b(?:sabot\w*|traitors?|moles?|spy|spies|turncoats?|double agents?|insiders?|one of (?:you|your own))\b")]
+    private static partial Regex SaboteurTalk { get; }
+
     private readonly Room _room;
     private readonly IReadOnlyList<NightGameEntry> _catalog;
     private readonly IGameNightPlanner _planner;
@@ -33,14 +42,21 @@ public sealed class GameNight : IDisposable
     private readonly Action<GameNight>? _onFinished;
     private readonly NightContext _context;
     private readonly NightLineup? _lineup;
+    private readonly IRandomSource _random;
+    private readonly SaboteurMode _saboteurMode;
     private readonly CancellationTokenSource _cts = new();
+
+    /// <summary>What the Saboteur's phone is told, for the whole night (a client shows it in every game).</summary>
+    internal static readonly SecretInfo SaboteurSecret = new("saboteur", "You are the Saboteur!",
+        "You are secretly playing for the AI tonight. Every point you score counts for the AI team, and you win if the AI " +
+        "wins. You do not know who the AI players are, and they do not know you. In Turing Town, get the room to vote you " +
+        "out. Keep it secret until the end of the night.", GameIds.Night);
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
     private IGameEngine? _current;
     private readonly HashSet<Guid> _unmasked = [];
     private readonly Dictionary<Guid, int> _seatPoints = [];
-    private readonly Dictionary<Guid, HashSet<string>> _tags = [];
     private int _humans;
     private int _ai;
     private TaskCompletionSource _continue = GameClock.NewSignal();
@@ -58,7 +74,8 @@ public sealed class GameNight : IDisposable
         ILogger logger,
         Action<GameNight>? onFinished = null,
         NightContext? context = null,
-        NightLineup? lineup = null)
+        NightLineup? lineup = null,
+        IRandomSource? random = null)
     {
         _room = room;
         _catalog = catalog;
@@ -70,6 +87,9 @@ public sealed class GameNight : IDisposable
         _onFinished = onFinished;
         _context = context ?? new NightContext();
         _lineup = lineup is { Order.Count: > 0 } ? lineup : null;
+        _random = random ?? CryptoRandomSource.Instance;
+        // The settings are locked once the room has left the lobby, so this is tonight's for good.
+        _saboteurMode = room.GetSnapshot().Settings.Saboteur;
     }
 
     /// <summary>What the AI team knows about the night so far (shared by every bot).</summary>
@@ -97,6 +117,13 @@ public sealed class GameNight : IDisposable
                 return new TeamTotals(_humans, _ai);
         }
     }
+
+    /// <summary>
+    /// What only this player may know about the night (that they are the Saboteur), or null. A refreshed phone is told
+    /// again through its join result.
+    /// </summary>
+    public SecretInfo? SecretFor(Guid playerId) =>
+        _room.TryGetSeat(playerId, out PlayerSeat seat) && seat.IsSaboteur ? SaboteurSecret : null;
 
     /// <summary>Starts the night. The room must already be out of the lobby (see <see cref="Room.TryStart"/>).</summary>
     public void Start() => _loop = Task.Run(RunAsync);
@@ -129,7 +156,15 @@ public sealed class GameNight : IDisposable
         {
             await _broadcaster.RosterChanged(_room);
 
-            IReadOnlyList<NightGameEntry> order = _lineup is { } picked ? UseLineup(picked) : await PlanAsync();
+            IReadOnlyList<NightGameEntry> order;
+            if (_lineup is { } picked)
+            {
+                order = UseLineup(picked);
+                // The host picked the games, so the AI team is never asked: "AI decides" falls back to the dice.
+                await PickSaboteurAsync(aiSays: null);
+            }
+            else order = await PlanAsync();
+
             List<NightGame> played = [];
 
             for (int i = 0; i < order.Count; i++)
@@ -169,7 +204,9 @@ public sealed class GameNight : IDisposable
 
         IReadOnlyList<PlannableGame> games = _catalog.Select(c => c.Info).ToArray();
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
-        GameNightPlanRequest request = new(games, seats.Select(s => s.Alias).ToArray(), seats.Count(s => s.IsBot), _room.ContentPolicy);
+        // The AI team is asked about a Saboteur only when the host let it decide (and tonight could have one).
+        GameNightPlanRequest request = new(games, seats.Select(s => s.Alias).ToArray(), seats.Count(s => s.IsBot), _room.ContentPolicy,
+            SaboteurAllowed: _saboteurMode == SaboteurMode.AiDecides && SaboteurAllowed());
 
         GameNightPlan? plan = null;
         try
@@ -191,8 +228,12 @@ public sealed class GameNight : IDisposable
 
         NightGameEntry[] order = plan.Order.Select(id => _catalog.First(c => c.Info.GameId == id)).ToArray();
         string? line = PlanLine(plan.Line);
+        // Every screen must look the same whether or not there is a Saboteur, so the AI's line may not talk about one.
+        if (line is not null && _saboteurMode != SaboteurMode.Off && SaboteurTalk.IsMatch(line)) line = null;
         _context.SetPlan(order.Select(e => e.Info.Title).ToArray());
         _context.SetScore(Standings(), null);
+        // A random replacement plan has no answer (null): the dice decide.
+        await PickSaboteurAsync(aiSays: request.SaboteurAllowed ? plan.Saboteur : null);
 
         TimeSpan reveal = TimeSpan.FromSeconds(_opt.PlanRevealSeconds);
         await EnterStageAsync(NightStages.Planning, reveal, new PlanningData(order.Select(ToNightGame).ToArray(), line));
@@ -206,6 +247,30 @@ public sealed class GameNight : IDisposable
         _context.SetPlan(lineup.Order.Select(e => e.Info.Title).ToArray());
         _context.SetScore(Standings(), null);
         return lineup.Order;
+    }
+
+    /// <summary>Whether tonight's setting may make anyone the Saboteur (see <see cref="RoomSettings.Saboteur"/>).</summary>
+    private bool SaboteurAllowed() =>
+        _saboteurMode != SaboteurMode.Off
+        // Without the Finale nobody would ever learn who it was.
+        && _lineup is not { Order.Count: 1, FinalReveal: false }
+        && _room.GetSeats().Count(s => !s.IsBot) >= Math.Max(2, _opt.SaboteurMinHumans);
+
+    /// <summary>
+    /// Decides whether tonight has a Saboteur and, if so, makes one human it at random and tells only them.
+    /// <paramref name="aiSays"/> is the AI team's answer when the setting lets it decide; without one, the dice decide
+    /// (<see cref="GameNightOptions.SaboteurChance"/>). The AI never picks the person.
+    /// </summary>
+    private async Task PickSaboteurAsync(bool? aiSays)
+    {
+        if (!SaboteurAllowed()) return;
+        bool tonight = _saboteurMode == SaboteurMode.On || (aiSays ?? _random.NextDouble() < _opt.SaboteurChance);
+        if (!tonight) return;
+
+        PlayerSeat[] humans = _room.GetSeats().Where(s => !s.IsBot).ToArray();
+        Guid saboteur = _random.Pick(humans).Id;
+        if (!_room.AssignSaboteur(saboteur)) return;
+        await _broadcaster.Secret(_room, saboteur, SaboteurSecret);
     }
 
     /// <summary>The planner's line is shown on every screen, so it is kept short and single-line.</summary>
@@ -259,16 +324,10 @@ public sealed class GameNight : IDisposable
         {
             _humans += points.Humans;
             _ai += points.Ai;
-            // Every seat award counts in the standings, personal ones too (they only stay out of the team totals).
             foreach ((Guid id, int p) in outcome.SeatPoints())
                 _seatPoints[id] = _seatPoints.GetValueOrDefault(id) + p;
             foreach (Guid id in outcome.Unmasked)
                 _unmasked.Add(id);
-            foreach ((Guid id, string tag) in outcome.SeatTags)
-            {
-                if (!_tags.TryGetValue(id, out HashSet<string>? tags)) _tags[id] = tags = [];
-                tags.Add(tag);
-            }
         }
 
         // The bots see the score the room sees: standings always, team totals only once they are public.
@@ -277,13 +336,13 @@ public sealed class GameNight : IDisposable
 
     /// <summary>
     /// What one game adds to each team. A side award goes to that side. Seat awards give each team the <b>average</b>
-    /// points of its seats, so a big human table does not beat one bot just by having more players. Personal seat awards
-    /// count in the standings only.
+    /// points of its seats, so a big human table does not beat one bot just by having more players; the Saboteur's
+    /// seat counts for the AI (<see cref="PlayerSeat.OnAiSide"/>).
     /// </summary>
     internal static TeamTotals Score(GameResult outcome, IReadOnlyList<PlayerSeat> seats)
     {
-        IReadOnlyDictionary<Guid, int> seatPoints = outcome.SeatPoints(personal: false);
-        int humans = Average(seats.Where(s => !s.IsBot)), ai = Average(seats.Where(s => s.IsBot));
+        IReadOnlyDictionary<Guid, int> seatPoints = outcome.SeatPoints();
+        int humans = Average(seats.Where(s => !s.OnAiSide)), ai = Average(seats.Where(s => s.OnAiSide));
 
         foreach (Award award in outcome.Awards)
         {
@@ -309,9 +368,14 @@ public sealed class GameNight : IDisposable
                 .OrderByDescending(s => s.Points).ThenBy(s => s.Alias, StringComparer.Ordinal).ToArray();
     }
 
-    /// <summary>The team totals, or null while any bot is still hidden.</summary>
+    /// <summary>
+    /// The team totals, or null while any bot is still hidden. While the night may have a Saboteur they stay hidden
+    /// until the Finale, picked or not: the humans' average could point at the one human it leaves out, and totals
+    /// shown only on nights without one would say there is none.
+    /// </summary>
     private TeamTotals? PublicTotals()
     {
+        if (_saboteurMode != SaboteurMode.Off) return null;
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         lock (_gate)
             return seats.Where(s => s.IsBot).All(s => _unmasked.Contains(s.Id)) ? new TeamTotals(_humans, _ai) : null;
@@ -329,9 +393,7 @@ public sealed class GameNight : IDisposable
     private async Task FinaleAsync()
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
-        RoleReveal[] roles;
-        lock (_gate)
-            roles = seats.Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot, _tags.GetValueOrDefault(s.Id)?.Contains(SeatTag.Imposter) == true)).ToArray();
+        RoleReveal[] roles = seats.Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot, s.IsSaboteur)).ToArray();
         TeamTotals totals;
         lock (_gate)
             totals = new TeamTotals(_humans, _ai);

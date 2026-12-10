@@ -23,6 +23,7 @@ public sealed class Scenarios(Audit audit)
         await Step("create a room, leave before it exists, host again", CreateThenLeaveAsync);
         await Step("reconnects in the lobby, Quit while reconnecting, lobby grace, tabs and devices", LobbyAsync);
         await Step("reconnects during a game", InGameAsync);
+        await Step("the saboteur: one phone told, kept through a refresh, hidden totals, unmasked at the Finale", SaboteurAsync);
         Audit.Log("not tested here: a server restart ends every room (they live in memory), so phones are told the game has ended");
         Audit.Log("not tested here: a room nobody is connected to closes after Game:AbandonedRoomMinutes (10); RoomSweeperTests covers it on a fake clock");
         return audit.Finish();
@@ -423,5 +424,98 @@ public sealed class Scenarios(Audit audit)
         else Audit.Log("skipped: the room was back in the lobby before the quit-then-closed check");
         await watch.DisposeAsync();
         foreach (var ctx in new[] { tv.Context, p0Context, p1.Context }) await ctx.CloseAsync();
+    }
+
+    // ---------------------------------------------------------------- the saboteur
+
+    private static Task<string> SecretKindAsync(IPage page) =>
+        page.EvaluateAsync<string>("() => window.__ttAudit?.game.registry.get('session')?.secret?.kind ?? ''");
+
+    /// <summary>The player screen showing the secret card (or its pill), if any: what the phone actually draws.</summary>
+    private static Task<string> SecretShownAsync(IPage page) => page.EvaluateAsync<string>("""
+        () => {
+            const game = window.__ttAudit?.game;
+            for (const s of game?.scene.getScenes(true) ?? []) {
+                if (s.secretCard) return 'card';
+                if (s.secretPill?.visible && s.secretPill.text) return 'pill';
+            }
+            return '';
+        }
+        """);
+
+    private static async Task<bool> DismissSecretAsync(IPage page)
+    {
+        JsonElement? point = await page.EvaluateAsync<JsonElement?>("""
+            () => {
+                const game = window.__ttAudit?.game;
+                const s = (game?.scene.getScenes(true) ?? []).find(x => x.secretCard);
+                if (!s) return null;
+                const b = s.secretCard.ok.getBounds();
+                const c = document.querySelector('canvas').getBoundingClientRect();
+                const sx = c.width / game.scale.width, sy = c.height / game.scale.height;
+                return {x: c.left + (b.x + b.width / 2) * sx, y: c.top + (b.y + b.height / 2) * sy};
+            }
+            """);
+        if (point is not { ValueKind: JsonValueKind.Object } p) return false;
+        await page.Touchscreen.TapAsync(p.GetProperty("x").GetSingle(), p.GetProperty("y").GetSingle());
+        return true;
+    }
+
+    private async Task SaboteurAsync()
+    {
+        var (tv, code, watch, api) = await NewRoomAsync();
+        var phones = new List<IPage>();
+        for (int i = 0; i < 4; i++) phones.Add(await NewPlayerAsync($"s{i}", code));
+        // One game with the final reveal on: the shortest night that still has a Finale (a saboteur needs one).
+        await api.PutSettingsAsync(new { games = new[] { "turing-town" }, finalReveal = true, saboteur = "On" });
+        foreach (IPage p in phones) await Audit.InvokeAsync(p, "SetReady", true);
+        await Task.Delay(800);
+        await watch.InvokeAsync("StartGame");
+
+        // Exactly one phone is told, and it draws the card.
+        bool told = await Audit.WaitAsync(async () => (await Task.WhenAll(phones.Select(SecretKindAsync))).Count(k => k == "saboteur") == 1, 60000);
+        string[] kinds = await Task.WhenAll(phones.Select(SecretKindAsync));
+        int count = kinds.Count(k => k == "saboteur");
+        audit.Check(told && count == 1 && kinds.Count(k => k != "") == 1, $"exactly one of four phones is told it is the saboteur (told: {count}, any secret: {kinds.Count(k => k != "")})");
+        if (count != 1) throw new Exception("no single saboteur to follow");
+        IPage sab = phones[Array.IndexOf(kinds, "saboteur")];
+        bool card = await Audit.WaitAsync(async () => await SecretShownAsync(sab) == "card", 15000);
+        Directory.CreateDirectory(Path.Combine(audit.Out, "saboteur"));
+        await sab.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", "card.png") });
+        bool othersBlank = (await Task.WhenAll(phones.Where(p => p != sab).Select(SecretShownAsync))).All(s => s == "");
+        audit.Check(card && othersBlank, $"the saboteur's phone shows the card, the others show nothing (card: {card}, others blank: {othersBlank})");
+
+        // Dismissed, it becomes the gold pill; a refresh tells the phone again and keeps the pill, not the card.
+        bool dismissed = await DismissSecretAsync(sab);
+        bool pill = dismissed && await Audit.WaitAsync(async () => await SecretShownAsync(sab) == "pill", 10000);
+        await sab.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", "pill.png") });
+        await sab.ReloadAsync();
+        bool rejoined = await Audit.WaitAsync(async () => (await Audit.SessionAsync(sab))?.Joined == true && await SecretKindAsync(sab) == "saboteur", 40000);
+        bool shownAgain = rejoined && await Audit.WaitAsync(async () => await SecretShownAsync(sab) != "", 15000);
+        string after = await SecretShownAsync(sab);
+        await sab.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", "after-refresh.png") });
+        audit.Check(pill && rejoined && shownAgain, $"dismissed, the card becomes the pill; a refreshed phone is told again (pill: {pill}, rejoined: {rejoined}, shows: {after})");
+
+        // No published state names the saboteur or shows team totals before the Finale.
+        bool finale = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() is "Finale" or "Lobby"), 600000);
+        var before = watch.History.Select(h => h.State).TakeWhile(s => s.GetProperty("stage").GetString() != "Finale").ToList();
+        bool quiet = before.All(s => !s.GetRawText().Contains("\"saboteur\":true"));
+        bool noTotals = before.Where(s => s.GetProperty("stage").GetString() == "Scoreboard")
+            .All(s => !s.GetProperty("data").TryGetProperty("teams", out JsonElement t) || t.ValueKind == JsonValueKind.Null);
+        audit.Check(finale && quiet && noTotals, $"before the Finale no state names the saboteur and no Scoreboard shows team totals (finale: {finale}, quiet: {quiet}, no totals: {noTotals} over {before.Count(s => s.GetProperty("stage").GetString() == "Scoreboard")} scoreboards, {before.Count} states)");
+
+        // The Finale unmasks them, on the TV and on their own phone (where the pill steps aside).
+        JsonElement? finaleState = watch.History.Select(h => h.State).FirstOrDefault(s => s.GetProperty("stage").GetString() == "Finale") is { ValueKind: JsonValueKind.Object } f ? f : null;
+        string sabId = (await Audit.SessionAsync(sab))!.YouId;
+        bool unmasked = finaleState?.GetRawText() is { } raw && raw.Contains("\"saboteur\":true") && raw.Contains(sabId);
+        await Audit.WaitAsync(async () => (await Audit.ScenesAsync(tv)).Any(s => s.EndsWith("Finale")), 15000);
+        await Task.Delay(2500);
+        await tv.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", "tv-finale.png") });
+        await sab.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", "phone-finale.png") });
+        string atFinale = await SecretShownAsync(sab);
+        audit.Check(unmasked && atFinale == "", $"the Finale unmasks the saboteur, and their phone drops the pill there (unmasked: {unmasked}, phone shows: '{atFinale}')");
+
+        await watch.DisposeAsync();
+        foreach (var ctx in phones.Select(p => p.Context).Append(tv.Context)) await ctx.CloseAsync();
     }
 }

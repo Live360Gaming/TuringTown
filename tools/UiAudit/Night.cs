@@ -114,10 +114,14 @@ public sealed class Night(Audit audit, bool capture)
         await api.PutSettingsAsync(new { games = new[] { "witty-bits" }, finalReveal = false });
         await Task.Delay(1200);
         if (capture) await ShootStaticAsync("lobby-single-game", [Tv, Leader]);
+        // The Saboteur setting next to the final reveal (the widest toggles row), and its line on the phones.
+        await api.PutSettingsAsync(new { saboteur = "AiDecides" });
+        await Task.Delay(1200);
+        if (capture) await ShootStaticAsync("lobby-saboteur", [Tv, Leader]);
         string? gamesEnv = Environment.GetEnvironmentVariable("GAMES");
         await api.PutSettingsAsync(string.IsNullOrEmpty(gamesEnv)
-            ? new { games = Array.Empty<string>(), finalReveal = true }
-            : new { games = gamesEnv.Split(','), finalReveal = true });
+            ? new { games = Array.Empty<string>(), finalReveal = true, saboteur = "Off" }
+            : new { games = gamesEnv.Split(','), finalReveal = true, saboteur = "Off" });
         await Task.Delay(1200);
         if (capture) await ShootStaticAsync("lobby-all-ready", [Tv, Leader, One(1)]);
 

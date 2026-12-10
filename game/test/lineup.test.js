@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {lineupLine, pickedTitles} from '../src/core/lineup.js';
+import {lineupLine, pickedTitles, saboteurLine} from '../src/core/lineup.js';
 
 const availableGames = [
     {id: 'turing-town', title: 'Turing Town'},
@@ -22,4 +22,13 @@ test("the host's order is named in order", () => {
 test('a single game says whether the final reveal follows', () => {
     assert.equal(lineupLine(room(['shout-out'])), 'One game: Shout Out, then the final reveal.');
     assert.equal(lineupLine(room(['shout-out'], false)), 'One game: Shout Out.');
+});
+
+test('the saboteur line says the same for on and the AI decides, and nothing when off', () => {
+    const withSaboteur = saboteur => ({availableGames, settings: {games: [], finalReveal: true, saboteur}});
+    assert.equal(saboteurLine(withSaboteur('Off')), '');
+    assert.equal(saboteurLine(withSaboteur(undefined)), '');
+    assert.equal(saboteurLine(null), '');
+    assert.notEqual(saboteurLine(withSaboteur('On')), '');
+    assert.equal(saboteurLine(withSaboteur('On')), saboteurLine(withSaboteur('AiDecides')));
 });

@@ -115,7 +115,9 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
 
     /// <param name="Games">The games to play, in order (empty: the AI picks); null leaves them as they are.</param>
     /// <param name="FinalReveal">For a single game: whether the night's Finale follows it.</param>
-    public readonly record struct UpdateSettingsReq(int? MaxPlayers, bool? FamilyFriendly, string[]? Games = null, bool? FinalReveal = null);
+    /// <param name="Saboteur">Whether a human may secretly play for the AI side tonight; null leaves it as it is.</param>
+    public readonly record struct UpdateSettingsReq(int? MaxPlayers, bool? FamilyFriendly, string[]? Games = null, bool? FinalReveal = null,
+        SaboteurMode? Saboteur = null);
 
     /// <summary>
     /// Changes session settings, including which games to play. Host only (X-Host-Token header), lobby only.
@@ -132,7 +134,7 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
         if (!room.IsHost(Request.Headers[HostTokenHeader].FirstOrDefault()))
             return StatusCode(StatusCodes.Status403Forbidden, new {Error = "Only the host can change settings."});
 
-        string? error = room.TryUpdateSettings(req.MaxPlayers, req.FamilyFriendly, req.Games, req.FinalReveal) switch
+        string? error = room.TryUpdateSettings(req.MaxPlayers, req.FamilyFriendly, req.Games, req.FinalReveal, req.Saboteur) switch
         {
             RoomSettingsError.None => null,
             RoomSettingsError.NotInLobby => "Settings are locked once the game has started.",

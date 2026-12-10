@@ -67,15 +67,14 @@ public sealed class TuringTownOptions
     public int EraQuestions { get; set; } = 1;
 
     /// <summary>
-    /// With at least <see cref="ImposterMinHumans"/> humans, one of them is secretly the Imposter: they score personal
-    /// points for being suspected (<see cref="ImposterSuspectPoints"/>, the first vote's top suspect) and voted out in the
-    /// final (<see cref="ImposterEliminatedPoints"/>), which still loses Turing Town for the humans. It gives every human a
-    /// reason to act odd, so comparing phones across the room proves nothing.
+    /// When the night has a Saboteur (a human secretly playing for the AI, see <c>RoomSettings.Saboteur</c>), the AI
+    /// earns these for the Saboteur being the first vote's top suspect, and for them being voted out in the final (which
+    /// also loses Turing Town for the humans). It gives every human a reason to act odd, so acting robotic proves nothing.
     /// </summary>
-    public bool Imposter { get; set; } = true;
-    public int ImposterMinHumans { get; set; } = 3;
-    public int ImposterSuspectPoints { get; set; } = 300;
-    public int ImposterEliminatedPoints { get; set; } = 1000;
+    public int SaboteurSuspectPoints { get; set; } = 150;
+
+    /// <inheritdoc cref="SaboteurSuspectPoints"/>
+    public int SaboteurEliminatedPoints { get; set; } = 500;
 
     /// <summary>A copy, so one game can be tuned (for example by the agent it runs on) without changing the shared settings.</summary>
     public TuringTownOptions Clone() => (TuringTownOptions)MemberwiseClone();

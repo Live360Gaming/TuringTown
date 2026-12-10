@@ -41,8 +41,10 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         games.TryGetEngine(room, out IGameEngine? engine);
 
         PlayerInfo? you = playerId is { } id ? room.GetPlayerInfo(id) : null;
-        // Only the player it concerns gets a secret (the Imposter), and only while that game runs.
-        SecretInfo? secret = playerId is { } pid && engine is IHasSecrets secrets ? secrets.SecretFor(pid) : null;
+        // Only the player it concerns gets a secret: the night's (the Saboteur, between games too), else the game's.
+        SecretInfo? secret = playerId is { } pid
+            ? night?.SecretFor(pid) ?? (engine is IHasSecrets secrets ? secrets.SecretFor(pid) : null)
+            : null;
         YourTurn? yours = playerId is { } me && engine is IKnowsYourTurn turns ? turns.YourTurn(me, published.State.StageSeq) : null;
 
         return new JoinResult(published.State, published.Roster, you, transcript, time.GetUtcNow().ToUnixTimeMilliseconds(),

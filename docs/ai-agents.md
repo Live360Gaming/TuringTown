@@ -44,7 +44,7 @@ also its fallback:
 
 | Role | Real | Offline / fallback | When |
 |---|---|---|---|
-| The AI team's coach: the order of the games and a line for the TV | `FoundryGameNightPlanner` | `ScriptedGameNightPlanner` (random order); the night also replaces an invalid or slow plan | Planning |
+| The AI team's coach: the order of the games, a line for the TV and, when the host lets it, whether tonight has a Saboteur (yes or no; the server picks who) | `FoundryGameNightPlanner` | `ScriptedGameNightPlanner` (random order, no Saboteur answer: the night's dice decide); the night also replaces an invalid or slow plan | Planning |
 | Witty Bits prompts (not a player: no persona, no context) | `FoundryWittyPromptGenerator` in `FallbackWittyPromptGenerator` | `BuiltInWittyPrompts` | Witty Bits tutorial |
 | Shout Out trivia (not a player; a second call answers each question cold and drops any it gets wrong) | `FoundryTriviaGenerator` in `FallbackTriviaGenerator` | `BuiltInTrivia` | Shout Out tutorial and category vote |
 | A Witty Bits bot: an answer, a vote | `FoundryWittyBotAgent` in `FallbackWittyBotAgent` | `ScriptedWittyBotAgent` | Writing, Matchup |
@@ -143,7 +143,8 @@ unused. Family Friendly picks `tone-family.md` or `tone-mature.md`; the safety r
   inside a tagged block, so it can neither close a tag nor start a line of instructions.
 - `questions-system.md` / `questions-task.md` are for the question generator: no bot framing, no game context. It writes
   opinion questions and hot takes, which players can choose to bring up in the Discussion.
-- `planner-system.md` / `planner-task.md` are the AI team's coach; `witty-prompts-system.md` / `witty-prompts-task.md` the
+- `planner-system.md` / `planner-task.md` are the AI team's coach (`planner-saboteur.md` is added to the task, and a
+  `saboteur` boolean to the schema, only when the host lets it decide); `witty-prompts-system.md` / `witty-prompts-task.md` the
   Witty Bits prompt writer; `witty-system.md` with `witty-answer-task.md` / `witty-vote-task.md` the Witty Bits bot.
 - An OFF-mode form with at least one question includes a question flagged mature. If the model does not produce one,
   the engine tries a same-kind built-in replacement, without an extra model call.

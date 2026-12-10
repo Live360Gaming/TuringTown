@@ -44,7 +44,8 @@ export class GameNightHostFinale extends HostStage {
             const x = startX + i * gap;
             popIn(this, createAvatar(this, x, 344, 100, player), {delay: delays[i], duration: 300});
             fadeIn(this, addNameplate(this, x, 420, player, {maxWidth: gap - 8, fontSize: 18}), {delay: delays[i]});
-            const [label, color, hex] = role.wasBot ? ['AI', COLORS.green, HEX.green] : role.imposter ? ['IMPOSTER', COLORS.gold, HEX.gold] : ['HUMAN', COLORS.text, HEX.border];
+            const [label, color, hex] = role.wasBot ? ['AI', COLORS.green, HEX.green]
+                : role.saboteur ? ['SABOTEUR', COLORS.gold, HEX.gold] : ['HUMAN', COLORS.text, HEX.border];
             const chip = this.platedText(x, 466, label, textStyle('meta', {fontSize: '22px', color}), {padX: 12, padY: 4, look: {fill: HEX.surface, edge: hex, edgeAlpha: 1, radius: 12}});
             // With many players a long role shrinks to its column.
             if (chip.width > gap - 34) chip.setFontSize(Math.max(14, Math.floor(22 * (gap - 34) / chip.width)));

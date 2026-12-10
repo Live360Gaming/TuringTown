@@ -43,8 +43,8 @@ export class TuringTownHostResults extends HostStage {
                 fontSize: '20px', color: readableOn(player.color, COLORS.bgDeep),
             })).setOrigin(0.5);
             if (name.width > gap - 12) name.setScale((gap - 12) / name.width);
-            const chip = this.add.text(x, 414, role.wasBot ? 'BOT' : role.imposter ? 'IMPOSTER' : 'HUMAN', textStyle('name', {
-                fontSize: '26px', color: role.wasBot ? COLORS.green : role.imposter ? COLORS.gold : COLORS.text,
+            const chip = this.add.text(x, 414, role.wasBot ? 'BOT' : 'HUMAN', textStyle('name', {
+                fontSize: '26px', color: role.wasBot ? COLORS.green : COLORS.text,
             })).setOrigin(0.5);
             fadeIn(this, name, {delay: delays[i]});
             fadeIn(this, chip, {delay: delays[i] + 200});

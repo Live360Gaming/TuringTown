@@ -19,5 +19,14 @@ public sealed class GameNightOptions
     /// <summary>The Finale (the host or leader can return to the lobby sooner).</summary>
     public int FinaleSeconds { get; set; } = 45;
 
+    /// <summary>The fewest humans a night needs before one of them can be the Saboteur (<see cref="Models.SaboteurMode"/>).</summary>
+    public int SaboteurMinHumans { get; set; } = 4;
+
+    /// <summary>
+    /// When the AI team decides but gives no answer (its plan is missing, or the host picked the order): the chance of
+    /// a Saboteur tonight, from 0 to 1.
+    /// </summary>
+    public double SaboteurChance { get; set; } = 0.5;
+
     public GameNightOptions Clone() => (GameNightOptions)MemberwiseClone();
 }

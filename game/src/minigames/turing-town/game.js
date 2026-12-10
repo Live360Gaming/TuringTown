@@ -6,6 +6,4 @@ export const GAME = {
     id: 'turing-town',
     trackFor,
     narrationScope,
-    // The Results screen shows every role, so the Imposter's card is put away there.
-    showsSecret: state => state.stage !== 'Results',
 };

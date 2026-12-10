@@ -36,7 +36,7 @@ folder is excluded from the root project's globbing like `TuringTown.Tests/`.
 
 UI audit: `tools/UiAudit` (a Playwright console tool, not in the slnx or CI; build it with `dotnet build tools/UiAudit`)
 plays real nights in real browsers. `capture` pauses at every stage and shoots every viewport against
-`tools/UiAudit/coverage.json`; it also has `plain`, `scenarios` (lifecycle, reconnect) and `background` (the TV out of
+`tools/UiAudit/coverage.json`; it also has `plain`, `scenarios` (lifecycle, reconnect, the Saboteur) and `background` (the TV out of
 focus) modes. Run `dotnet run --project tools/UiAudit -- <mode> --start-server`. See its README for the prerequisites.
 Output goes to `tools/UiAudit/out/` (git-ignored). Its folder is excluded from the root project's globbing too.
 Run one mode at a time: runs share port 5299, and each deletes its `out/<mode>` first (on Windows that fails while a
@@ -80,7 +80,11 @@ served under a sub-path).
   pause, tutorial, chat, secrets, actions and the rest are opt-in capabilities, `EngineCapabilities.cs`), which returns a
   `GameResult` (awards to seats or sides; the night adds them up) and never resets the room. The host can replace the AI's order with its own, or play one game
   (`RoomSettings.Games` and `FinalReveal`), and the room's player limits follow the games picked. The night keeps the
-  score and hides the team totals until every bot is unmasked. Details in [docs/game-night.md](docs/game-night.md).
+  score and hides the team totals until every bot is unmasked. The host can add a **Saboteur** (`RoomSettings.Saboteur`:
+  Off by default, On, or AI decides): one human, picked at random by the night (never by a model), secretly plays for the
+  AI all night (`Player.IsSaboteur`, server only, `PlayerSeat.OnAiSide` for scoring), is told alone through a `game-night`
+  secret card, and is revealed only at the Finale; while the setting is on, team totals stay hidden until the Finale.
+  Details in [docs/game-night.md](docs/game-night.md).
 - **The games.** Turing Town (a social-deduction game: AI bots hide among humans, then chat and vote) is run by
   `Services/Games/TuringTown/TuringTownEngine`. It walks the stages
   Tutorial → Onboarding → RapidFire → Voting → HotTopic → Discussion (hot seat) → Discussion → Voting → Reveal →

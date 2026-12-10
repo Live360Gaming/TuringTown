@@ -37,6 +37,12 @@ public class Player
     public bool IsBot { get; init; }
 
     /// <summary>
+    /// A human secretly playing for the AI side for the whole game night (the Saboteur). Never exposed before the
+    /// Finale. Set and cleared only by <see cref="Room"/> (<see cref="Room.AssignSaboteur"/>, <see cref="Room.ResetToLobby"/>).
+    /// </summary>
+    public bool IsSaboteur { get; internal set; }
+
+    /// <summary>
     /// False once voted out. Eliminated humans become spectators.
     /// </summary>
     public bool Alive { get; set; } = true;

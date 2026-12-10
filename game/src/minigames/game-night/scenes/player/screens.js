@@ -1,4 +1,5 @@
 import {goodbyeText} from '../../quips.js';
+import {saboteurLine} from '../../../../core/lineup.js';
 import {NightScreen} from './NightScreen.js';
 
 // The night's own stages on the phone. The TV shows the detail; the phone says where things stand.
@@ -9,11 +10,16 @@ export class GameNightPlayerPlanning extends NightScreen {
     }
 
     lines({order = [], line}) {
-        if (order.length === 0) return {title: 'Game Night', body: 'The AI is choosing tonight\'s games...', detail: 'Score more than the AI to win.'};
+        // The same words whether or not there really is a saboteur (see core/lineup.js).
+        const saboteur = saboteurLine(this.session.room);
+        if (order.length === 0) {
+            return {title: 'Game Night', body: 'The AI is choosing tonight\'s games...',
+                detail: ['Score more than the AI to win.', saboteur].filter(Boolean).join('\n')};
+        }
         return {
             title: 'Tonight\'s games',
             body: order.map((game, i) => `${i + 1}. ${game.title}`).join('\n'),
-            detail: line ? `"${line}"` : '',
+            detail: [line ? `"${line}"` : '', saboteur].filter(Boolean).join('\n'),
         };
     }
 }
@@ -59,10 +65,15 @@ export class GameNightPlayerFinale extends NightScreen {
     lines({winner, teams = {humans: 0, ai: 0}, roles = []}) {
         const title = winner === 'Humans' ? 'The humans win the night!' : winner === 'AI' ? 'The AI wins the night!' : 'A perfect tie!';
         const bots = roles.filter(r => r.wasBot).map(r => r.alias);
+        const saboteur = roles.find(r => r.saboteur);
         return {
             title,
             body: `Humans ${teams.humans}  vs  AI ${teams.ai}`,
-            detail: bots.length ? `The AI was: ${bots.join(', ')}` : '',
+            detail: [
+                bots.length ? `The AI was: ${bots.join(', ')}` : '',
+                saboteur?.playerId === this.session.you?.id ? 'You were the Saboteur, playing for the AI!'
+                    : saboteur ? `${saboteur.alias} was the Saboteur, playing for the AI.` : '',
+            ].filter(Boolean).join('\n'),
         };
     }
 }

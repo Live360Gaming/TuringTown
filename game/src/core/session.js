@@ -57,7 +57,7 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.roster = [];
         // The lobby's settings and limits ({phase, playerCount, settings, serverMaxPlayers, minPlayers}), pushed by the server.
         this.room = null;
-        // Something only this player was told ({kind, title, text}): Turing Town's Imposter. Never on `you`, which the
+        // Something only this player was told ({kind, title, text, gameId}): the night's Saboteur. Never on `you`, which the
         // roster overwrites. `secretSeen` is set once its card has been dismissed.
         this.secret = null;
         this.secretSeen = false;

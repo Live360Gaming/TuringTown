@@ -53,7 +53,13 @@ public class GameNightTests
 
     private sealed class FixedPlanner(Func<GameNightPlan> plan) : IGameNightPlanner
     {
-        public Task<GameNightPlan> PlanAsync(GameNightPlanRequest request, CancellationToken ct) => Task.FromResult(plan());
+        public List<GameNightPlanRequest> Requests { get; } = [];
+
+        public Task<GameNightPlan> PlanAsync(GameNightPlanRequest request, CancellationToken ct)
+        {
+            lock (Requests) Requests.Add(request);
+            return Task.FromResult(plan());
+        }
     }
 
     /// <summary>A room with <c>humans</c> players and a night of games "a" and "b" on a fake clock.</summary>
@@ -64,12 +70,16 @@ public class GameNightTests
         public GameNight Night { get; }
         public List<GameState> States { get; } = [];
         public Dictionary<string, FakeEngine> Engines { get; } = [];
+        public List<(Guid PlayerId, SecretInfo Secret)> Secrets { get; } = [];
 
         /// <param name="lineup">The games the host picked, by id (null: the planner picks the order).</param>
+        /// <param name="saboteur">The room's Saboteur setting (see <see cref="RoomSettings.Saboteur"/>).</param>
+        /// <param name="random">The night's dice (null: the real ones).</param>
         public NightHarness(int humans, IGameNightPlanner planner, Func<Room, GameResult> a, Func<Room, GameResult> b,
-            string[]? lineup = null, bool finalReveal = true)
+            string[]? lineup = null, bool finalReveal = true, SaboteurMode saboteur = SaboteurMode.Off, IRandomSource? random = null)
         {
             Room = new Room(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
+            Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, null, saboteur: saboteur));
             for (int i = 0; i < humans; i++)
             {
                 Assert.True(Room.TryAddPlayer(out Player? p, out _));
@@ -88,7 +98,7 @@ public class GameNightTests
             GameNightOptions options = new() { PlanningMaxSeconds = 5, PlanRevealSeconds = 1, ScoreboardSeconds = 30, FinaleSeconds = 30 };
             NightGameEntry[] all = [Entry("a", a), Entry("b", b)];
             NightLineup? picked = lineup is null ? null : new NightLineup(lineup.Select(id => all.Single(e => e.Info.GameId == id)).ToArray(), finalReveal);
-            Night = new GameNight(Room, all, planner, this, Time, options, NullLogger.Instance, lineup: picked);
+            Night = new GameNight(Room, all, planner, this, Time, options, NullLogger.Instance, lineup: picked, random: random);
             Night.Start();
         }
 
@@ -134,7 +144,12 @@ public class GameNightTests
 
         public Task RosterChanged(Room room) => Task.CompletedTask;
         public Task RoomChanged(Room room) => Task.CompletedTask;
-        public Task Secret(Room room, Guid playerId, SecretInfo secret) => Task.CompletedTask;
+        public Task Secret(Room room, Guid playerId, SecretInfo secret)
+        {
+            lock (Secrets) Secrets.Add((playerId, secret));
+            return Task.CompletedTask;
+        }
+
         public Task ChatMessage(Room room, ChatMessage message) => Task.CompletedTask;
         public Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
         public Task Progress(Room room, ProgressInfo progress) => Task.CompletedTask;
@@ -329,25 +344,142 @@ public class GameNightTests
         Assert.Equal(new TeamTotals(1000, 0), shown.Last<ScoreboardData>(NightStages.Scoreboard).Teams);
     }
 
+    // ---- the Saboteur (one human secretly on the AI side; see also SaboteurTests)
+
     [Fact]
-    public async Task The_imposter_s_points_count_in_the_standings_but_not_for_either_team()
+    public async Task With_the_saboteur_on_one_human_is_picked_and_only_they_are_told()
     {
-        Guid imposter = Guid.Empty;
-        NightHarness h = new(3, Plan("a", "b"), room =>
-        {
-            imposter = room.GetSeats().First(s => !s.IsBot).Id;
-            return new GameResult(true, [Award.ForTeam(Side.Ai, 1000, "won"), Award.ForSeat(imposter, 1300, "the Imposter") with { Personal = true }],
-                room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray())
-            {
-                SeatTags = new Dictionary<Guid, string> { [imposter] = SeatTag.Imposter }
-            };
-        }, NoPoints);
+        NightHarness h = new(4, Plan("a", "b"), NoPoints, NoPoints, saboteur: SaboteurMode.On);
+        await h.AtAsync("a", CommonStages.Results);
+
+        PlayerSeat saboteur = Assert.Single(h.Seats, s => s.IsSaboteur);
+        Assert.False(saboteur.IsBot);
+        (Guid told, SecretInfo secret) = Assert.Single(h.Secrets);
+        Assert.Equal((saboteur.Id, "saboteur", GameIds.Night), (told, secret.Kind, secret.GameId));
+
+        Assert.Equal(secret, h.Night.SecretFor(saboteur.Id));
+        Assert.All(h.Seats.Where(s => s.Id != saboteur.Id), s => Assert.Null(h.Night.SecretFor(s.Id)));
+    }
+
+    [Theory]
+    [InlineData(SaboteurMode.Off, 4, null)]
+    [InlineData(SaboteurMode.On, 3, null)]                    // too few humans
+    [InlineData(SaboteurMode.On, 4, new[] { "a" })]            // one game with no Finale: nobody would ever learn who
+    public async Task Some_nights_have_no_saboteur(SaboteurMode mode, int humans, string[]? lineup)
+    {
+        NightHarness h = new(humans, Plan("a", "b"), NoPoints, NoPoints, lineup, finalReveal: false, saboteur: mode);
+        await h.AtAsync("a", CommonStages.Results);
+
+        Assert.DoesNotContain(h.Seats, s => s.IsSaboteur);
+        Assert.Empty(h.Secrets);
+    }
+
+    [Theory]
+    [InlineData(0.2, true)]
+    [InlineData(0.8, false)]
+    public async Task When_the_ai_decides_but_gives_no_answer_the_dice_decide(double roll, bool picked)
+    {
+        // The host picked the order, so the planner is never asked; the chance is GameNightOptions.SaboteurChance (0.5).
+        NightHarness h = new(4, Plan("a", "b"), NoPoints, NoPoints, ["a", "b"], saboteur: SaboteurMode.AiDecides,
+            random: new TestRandom(() => roll));
+        await h.AtAsync("a", CommonStages.Results);
+
+        Assert.Equal(picked ? 1 : 0, h.Seats.Count(s => s.IsSaboteur));
+        Assert.Equal(picked ? 1 : 0, h.Secrets.Count);
+    }
+
+    [Fact]
+    public async Task The_saboteur_s_points_count_for_the_ai_and_the_finale_names_them()
+    {
+        // 4 humans and 1 bot. Game "b" gives the Saboteur 400, the bot 200 and every other human 100.
+        NightHarness h = new(4, Plan("a", "b"), NoPoints, room => new GameResult(true,
+            room.GetSeats().Select(s => Award.ForSeat(s.Id, s.IsSaboteur ? 400 : s.IsBot ? 200 : 100, "points")).ToArray(), []),
+            saboteur: SaboteurMode.On);
+
         await h.PlayThroughAsync("a", "b");
 
         FinaleData finale = h.Last<FinaleData>(NightStages.Finale);
-        Assert.Equal(new TeamTotals(0, 1000), finale.Teams); // only the win bonus
-        Assert.Equal((imposter, 1300), (finale.Standings[0].PlayerId, finale.Standings[0].Points));
-        Assert.Equal(imposter, Assert.Single(finale.Roles, r => r.Imposter).PlayerId);
+        Assert.Equal(new TeamTotals(100, 300), finale.Teams); // AI: (400 + 200) / 2
+        Assert.Equal("AI", finale.Winner);
+        RoleReveal role = Assert.Single(finale.Roles, r => r.Saboteur);
+        Assert.Equal(h.Seats.Single(s => s.IsSaboteur).Id, role.PlayerId);
+        Assert.False(role.WasBot);
+        // Unmasking draws a robot: the Saboteur is a human and is never unmasked.
+        Assert.DoesNotContain(role.PlayerId, h.Room.Snapshot().Unmasked);
+    }
+
+    [Theory]
+    [InlineData(SaboteurMode.On, 0.2)]
+    [InlineData(SaboteurMode.AiDecides, 0.8)] // nobody picked, and the screens must look the same
+    public async Task While_the_night_may_have_a_saboteur_the_team_totals_stay_hidden_until_the_finale(SaboteurMode mode, double roll)
+    {
+        // Game "a" unmasks every bot, which would show the totals on a night without a Saboteur.
+        NightHarness h = new(4, Plan("a", "b"),
+            room => new GameResult(true, [Award.ForTeam(Side.Humans, 1000, "won")], room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToArray()),
+            NoPoints, ["a", "b"], saboteur: mode, random: new TestRandom(() => roll));
+
+        await h.PlayThroughAsync("a", "b");
+
+        Assert.Null(h.Last<ScoreboardData>(NightStages.Scoreboard).Teams);
+        Assert.Null(h.Night.Context.Snapshot().Score); // the bots see no totals either
+        Assert.Equal(new TeamTotals(1000, 0), h.Last<FinaleData>(NightStages.Finale).Teams);
+
+        // Nothing before the Finale says who it is.
+        List<GameState> states;
+        lock (h.States) states = h.States.ToList();
+        foreach (GameState state in states.Where(s => s.Stage != NightStages.Finale))
+            Assert.DoesNotContain("\"saboteur\":true", System.Text.Json.JsonSerializer.Serialize(state.Data, System.Text.Json.JsonSerializerOptions.Web));
+    }
+
+    [Theory]
+    [InlineData(true, 0.8)]  // the AI says yes, and the dice would have said no
+    [InlineData(false, 0.2)] // the AI says no, and the dice would have said yes
+    public async Task When_the_ai_decides_its_answer_is_used(bool aiSays, double roll)
+    {
+        FixedPlanner planner = new(() => new GameNightPlan(["a", "b"], "Ready.") { Saboteur = aiSays });
+        NightHarness h = new(4, planner, NoPoints, NoPoints, saboteur: SaboteurMode.AiDecides, random: new TestRandom(() => roll));
+        await h.AtAsync("a", CommonStages.Results);
+
+        Assert.True(Assert.Single(planner.Requests).SaboteurAllowed);
+        Assert.Equal(aiSays ? 1 : 0, h.Seats.Count(s => s.IsSaboteur));
+    }
+
+    [Theory]
+    [InlineData(SaboteurMode.Off, 4)]
+    [InlineData(SaboteurMode.On, 4)]        // the host decided
+    [InlineData(SaboteurMode.AiDecides, 3)] // too few humans to have one
+    public async Task The_ai_is_asked_only_when_it_may_decide(SaboteurMode mode, int humans)
+    {
+        FixedPlanner planner = new(() => new GameNightPlan(["a", "b"], "Ready."));
+        NightHarness h = new(humans, planner, NoPoints, NoPoints, saboteur: mode);
+        await h.AtAsync("a", CommonStages.Results);
+
+        Assert.False(Assert.Single(planner.Requests).SaboteurAllowed);
+    }
+
+    [Fact]
+    public async Task An_invalid_plan_leaves_the_saboteur_to_the_dice()
+    {
+        FixedPlanner planner = new(() => new GameNightPlan(["a", "a"], "Ready.") { Saboteur = false });
+        NightHarness h = new(4, planner, NoPoints, NoPoints, saboteur: SaboteurMode.AiDecides, random: new TestRandom(() => 0.2));
+        // The replacement order is random, so either game may come first.
+        await h.UntilAsync(() => h.Room.State.Stage == CommonStages.Results, "the first game's Results");
+
+        Assert.Single(h.Seats, s => s.IsSaboteur);
+    }
+
+    [Theory]
+    [InlineData(SaboteurMode.AiDecides, null)]
+    [InlineData(SaboteurMode.Off, "Watch out for the traitor in your midst.")]
+    public async Task A_line_about_a_saboteur_is_dropped_while_there_may_be_one(SaboteurMode mode, string? shown)
+    {
+        FixedPlanner planner = new(() => new GameNightPlan(["a", "b"], "Watch out for the traitor in your midst.") { Saboteur = false });
+        NightHarness h = new(4, planner, NoPoints, NoPoints, saboteur: mode);
+        await h.AtAsync("a", CommonStages.Results);
+
+        PlanningData planning;
+        lock (h.States) planning = (PlanningData)h.States.Last(s => s.Stage == NightStages.Planning).Data!;
+        Assert.Equal(shown, planning.Line);
     }
 
     [Fact]

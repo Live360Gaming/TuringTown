@@ -56,7 +56,8 @@ public class SecrecyAndIdentityTests
         JoinResult result = new(h.Room.State, h.Room.GetRoster(), h.Room.GetRoster()[0], h.Engine.GetTranscript(), h.Time.GetUtcNow().ToUnixTimeMilliseconds(), h.Engine.GetUnmasked(), h.Room.GetSnapshot());
         string json = JsonSerializer.Serialize(result, Json);
 
-        Assert.DoesNotContain("bot", json, StringComparison.OrdinalIgnoreCase);
+        // A whole word, as in the broadcast checks above: the room's "saboteur" setting contains the letters "bot".
+        Assert.DoesNotMatch(@"(?i)\b(?:is|was)?bots?\b", json);
         foreach (Player human in h.Humans)
             Assert.DoesNotContain(human.Token, json);
         Assert.Contains("hello from the table", json);

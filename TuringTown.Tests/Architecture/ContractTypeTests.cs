@@ -136,6 +136,6 @@ public sealed class ContractTypeTests
 
         Assert.Equal([new AwardRecipient.Seat(seat), new AwardRecipient.Team(Side.Ai)], result.Awards.Select(a => a.Recipient));
         Assert.False(GameResult.Failed.Completed);
-        Assert.Empty(result.SeatTags);
+        Assert.Equal(new Dictionary<Guid, int> { [seat] = 300 }, result.SeatPoints());
     }
 }

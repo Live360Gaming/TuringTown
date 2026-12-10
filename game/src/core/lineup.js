@@ -13,3 +13,12 @@ export function lineupLine(room) {
     if (titles.length === 1) return room.settings.finalReveal ? `One game: ${titles[0]}, then the final reveal.` : `One game: ${titles[0]}.`;
     return `Tonight: ${titles.join(' \u2192 ')}.`;
 }
+
+/**
+ * The night's Saboteur setting (RoomSettings.saboteur) in words, or '' when it is off. "On" and "the AI decides" read
+ * the same, so no screen says whether there really is one.
+ */
+export function saboteurLine(room) {
+    const mode = room?.settings?.saboteur;
+    return mode && mode !== 'Off' ? 'With enough players, a saboteur may be among you.' : '';
+}

@@ -4,7 +4,7 @@ namespace TuringTown.Services.Games;
 
 /// <summary>
 /// The dice a game rolls: who is picked, in what order things come, when a bot acts and how well. The app uses
-/// <see cref="CryptoRandomSource"/>, so nobody can predict a pick (the Imposter, a bot's timing); a test can pass its own
+/// <see cref="CryptoRandomSource"/>, so nobody can predict a pick (the Saboteur, a bot's timing); a test can pass its own
 /// to make a game repeatable. Room codes, tokens and prompt canaries do not use this: they must always be unguessable.
 /// </summary>
 public interface IRandomSource

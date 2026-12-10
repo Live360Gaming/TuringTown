@@ -109,6 +109,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         public ConcurrentQueue<string?> Closed { get; } = new();
         public ConcurrentQueue<string> Errors { get; } = new();
         public ConcurrentQueue<JsonElement> Progress { get; } = new();
+        public ConcurrentQueue<JsonElement> Secrets { get; } = new();
         public int SeatTaken;
         public JsonElement Joined { get; set; }
 
@@ -186,6 +187,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         connection.On<string?>("RoomClosed", reason => client.Closed.Enqueue(reason));
         connection.On<string>("GameError", message => client.Errors.Enqueue(message));
         connection.On<JsonElement>("Progress", p => client.Progress.Enqueue(p.Clone()));
+        connection.On<JsonElement>("Secret", s => client.Secrets.Enqueue(s.Clone()));
         connection.On("SeatTaken", () => Interlocked.Increment(ref client.SeatTaken));
 
         await connection.StartAsync();
@@ -288,6 +290,56 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
 
         await WaitUntilAsync(() => player.Rooms.Any(r => !r.GetProperty("settings").GetProperty("familyFriendly").GetBoolean()));
         await WaitUntilAsync(() => host.Rooms.Any(r => !r.GetProperty("settings").GetProperty("familyFriendly").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Only_the_saboteur_is_told_and_a_refreshed_phone_is_told_again()
+    {
+        HttpClient http = _factory.CreateClient();
+        JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
+        string code = room.GetProperty("roomCode").GetString()!;
+        string hostToken = room.GetProperty("hostToken").GetString()!;
+
+        using (HttpRequestMessage put = new(HttpMethod.Put, $"/api/room/{code}/settings") { Content = JsonContent.Create(new { saboteur = "On" }) })
+        {
+            put.Headers.Add("X-Host-Token", hostToken);
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await http.SendAsync(put)).StatusCode);
+        }
+
+        await using Client host = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsHost", code, hostToken));
+        List<(Guid Id, string Token, Client Client)> players = [];
+        for (int i = 0; i < 4; i++)
+        {
+            JsonElement j = await (await http.PostAsJsonAsync("/api/room/join", new { roomCode = code })).Content.ReadFromJsonAsync<JsonElement>();
+            (Guid id, string token) = (j.GetProperty("playerId").GetGuid(), j.GetProperty("playerToken").GetString()!);
+            Client client = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, id, token));
+            await client.Connection.InvokeAsync("SetReady", true);
+            players.Add((id, token, client));
+        }
+
+        try
+        {
+            await host.Connection.InvokeAsync("StartGame");
+            await WaitUntilAsync(() => players.Any(p => p.Client.Secrets.Any(s => s.GetProperty("kind").GetString() == "saboteur")));
+
+            (Guid id, string token, Client _) = Assert.Single(players, p => p.Client.Secrets.Any(s => s.GetProperty("kind").GetString() == "saboteur"));
+            Assert.Empty(host.Secrets);
+
+            // A refreshed phone: the join result carries the night's secret to the Saboteur alone, between games too.
+            await using Client again = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, id, token));
+            JsonElement secret = again.Joined.GetProperty("secret");
+            Assert.Equal(("saboteur", "game-night"), (secret.GetProperty("kind").GetString(), secret.GetProperty("gameId").GetString()));
+
+            (Guid otherId, string otherToken, Client _) = players.First(p => p.Id != id);
+            await using Client other = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, otherId, otherToken));
+            Assert.NotEqual("saboteur", other.Joined.TryGetProperty("secret", out JsonElement s) && s.ValueKind == JsonValueKind.Object
+                ? s.GetProperty("kind").GetString() : null);
+        }
+        finally
+        {
+            await host.Connection.InvokeAsync("CloseRoom");
+            foreach ((Guid _, string _, Client client) in players) await client.DisposeAsync();
+        }
     }
 
     [Fact]

@@ -66,6 +66,24 @@ public readonly record struct RoomSettings(int MaxPlayers, bool FamilyFriendly)
 
     /// <summary>When the host picked a single game: whether the night's Finale (every role, Humans vs AI) follows it.</summary>
     public bool FinalReveal { get; init; } = true;
+
+    /// <summary>Whether a human may secretly play for the AI side tonight (see <see cref="SaboteurMode"/>).</summary>
+    public SaboteurMode Saboteur { get; init; } = SaboteurMode.Off;
+}
+
+/// <summary>
+/// Whether a game night has a Saboteur: one human, picked at random by the server, secretly playing for the AI side.
+/// </summary>
+public enum SaboteurMode
+{
+    /// <summary>No Saboteur (the default).</summary>
+    Off,
+
+    /// <summary>A Saboteur whenever enough humans play.</summary>
+    On,
+
+    /// <summary>The AI team decides whether there is one tonight. Every screen looks the same as with <see cref="On"/>.</summary>
+    AiDecides
 }
 
 /// <summary>A game the host can pick in the lobby, and how many humans it can be played with (its game.json).</summary>
@@ -455,7 +473,22 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
 
     // Must be called with the lock held (the leader is the first human in join order).
     private PlayerSeat ToSeat(Player p) => new(p.Id, p.Alias, p.Color, p.CharacterId, p.IsBot, p.Alive, p.Connected,
-        p.Ready, !p.IsBot && _players.FirstOrDefault(x => !x.IsBot) == p, p.LobbyKey);
+        p.Ready, !p.IsBot && _players.FirstOrDefault(x => !x.IsBot) == p, p.LobbyKey) { IsSaboteur = p.IsSaboteur };
+
+    /// <summary>
+    /// Makes this human tonight's Saboteur (secretly on the AI side) until the room is back in the lobby. Refused for a
+    /// bot or an unknown seat, in the lobby, or when the night already has one.
+    /// </summary>
+    internal bool AssignSaboteur(Guid playerId)
+    {
+        lock (this)
+        {
+            if (_state.Stage == NightStages.Lobby || _players.Any(p => p.IsSaboteur)) return false;
+            if (_players.FirstOrDefault(p => p.Id == playerId) is not { IsBot: false } player) return false;
+            player.IsSaboteur = true;
+            return true;
+        }
+    }
 
     /// <summary>
     /// Marks the player as connected through the given hub connection. A newer connection takes the seat over: the
@@ -634,6 +667,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
             {
                 player.Alive = true;
                 player.Ready = false;
+                player.IsSaboteur = false;
             }
             _unmasked.Clear();
             Publish(GameState.InLobby(GameIds.Night), newStage: true);
@@ -645,7 +679,8 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// a game that allows fewer players than have joined cannot be picked. <paramref name="games"/> replaces the
     /// picked games (empty: the AI picks); null leaves every setting it stands for unchanged.
     /// </summary>
-    public RoomSettingsError TryUpdateSettings(int? maxPlayers, bool? familyFriendly, IReadOnlyList<string>? games = null, bool? finalReveal = null)
+    public RoomSettingsError TryUpdateSettings(int? maxPlayers, bool? familyFriendly, IReadOnlyList<string>? games = null, bool? finalReveal = null,
+        SaboteurMode? saboteur = null)
     {
         lock (this)
         {
@@ -680,7 +715,8 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
                 MaxPlayers = limit,
                 FamilyFriendly = familyFriendly ?? _settings.FamilyFriendly,
                 Games = picked,
-                FinalReveal = finalReveal ?? _settings.FinalReveal
+                FinalReveal = finalReveal ?? _settings.FinalReveal,
+                Saboteur = saboteur ?? _settings.Saboteur
             };
             return RoomSettingsError.None;
         }

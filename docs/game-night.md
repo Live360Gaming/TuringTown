@@ -33,6 +33,30 @@ room allows only what every picked game does (every enabled game when the AI pic
 its games' limits do not overlap. A room at its maximum follows a new maximum; otherwise the host's limit is kept within
 the new range. The bots seated are the same whatever the pick (`GameCatalog.BotCountFor`).
 
+## The Saboteur
+
+The host can also add a **Saboteur** (`RoomSettings.Saboteur`, sent as `saboteur`: `Off`, the default, `On` or
+`AiDecides`; a chip on the TV's toggles row). One human, picked at random by the server, secretly plays for the AI team
+for the whole night:
+
+- **Who decides.** `GameNight` decides once the order is known (`PickSaboteurAsync`). Nobody with `Off`, with fewer than
+  `GameNight:SaboteurMinHumans` humans (4), or for one game with the final reveal off (nobody would ever learn who). With
+  `On`, always. With `AiDecides`, the planner answers yes or no (`GameNightPlan.Saboteur`, asked only then); when it
+  gives no answer, or the host picked the order so the planner is never asked, the night's dice decide
+  (`GameNight:SaboteurChance`, 0.5). The model never picks the person and never learns who it is.
+- **Where the role lives.** `Player.IsSaboteur`, set by `Room.AssignSaboteur` and cleared by `Room.ResetToLobby`, and
+  copied to the internal `PlayerSeat` (`OnAiSide` is a bot or the Saboteur). It is in no DTO.
+- **The card.** Only the Saboteur is told: `IRoomBroadcaster.Secret` sends `{kind: "saboteur", title, text, gameId:
+  "game-night"}` to their connection, and their join result carries it again (`GameNight.SecretFor`, before any game's own
+  secret), between games too. A `game-night` secret shows in every game (`core/stage/PlayerStage.js`) and is put away at
+  the Finale (the night's `showsSecret`).
+- **Playing blind.** The Saboteur is never told who the bots are, and the bots never learn who the Saboteur is (Turing
+  Town's bot prompt says one human may be secretly working for the AI side, never who or whether).
+- **Every screen looks the same** for `On` and `AiDecides`, picked or not: the lobby and Planning say "With enough
+  players, a saboteur may be among you." (`saboteurLine`, `core/lineup.js`), and the planner's line is dropped if it talks
+  about a saboteur.
+- **Revealed at the Finale only:** `roles[].saboteur` is true for them there, and nowhere before.
+
 ## Stages
 
 ```
@@ -69,11 +93,12 @@ knows no game's rules.
   the older `GameNight:TuringTownWinPoints` is still read when it is not set).
 - Turing Town also pays **per round**, doubling each round (`TuringTown:RoundPoints`: 100 for the first vote in round 1,
   400 for the final vote in round 3; the hot seat round has no vote): the humans earn the round's value when its top
-  suspect is a bot, the AI team when it is a human (side awards too).
+  suspect is a bot, the AI team when it is a human (side awards too). When the night has a Saboteur, the AI also earns
+  `TuringTown:SaboteurSuspectPoints` (150) when they top the first vote and `SaboteurEliminatedPoints` (500) when they
+  are voted out in the final, as side awards: a seat award would show in the standings and point at them.
 - **Seat awards** (Witty Bits, Shout Out) count in the standings, and give each team the **average** points of its seats,
-  so a table of four humans does not beat one bot just by having more players. A **personal** seat award (the Imposter's)
-  counts in the standings only, never for a team.
-- `SeatTags` label seats for the Finale once a game is over (`imposter` marks the role reveal).
+  so a table of four humans does not beat one bot just by having more players. The Saboteur's seat counts for the AI
+  (`PlayerSeat.OnAiSide`).
 - The Finale names the side with the higher total.
 
 ## The secret across games
@@ -83,7 +108,9 @@ Who is an AI must stay hidden until Turing Town reveals it, even when Witty Bits
 - Witty Bits shows points per player by alias, like any player, and never says which answers came from the AI.
 - The **team totals are hidden** (`teams` is null) on the Scoreboard until every bot has been unmasked. A total that
   matches one player's points would give that bot away. In practice they appear once Turing Town has been played, and
-  always at the Finale.
+  always at the Finale. While the Saboteur setting is not `Off` they stay hidden until the Finale, whether or not anyone
+  was picked: the humans' average would point at the one human it leaves out, and totals shown only on nights without a
+  Saboteur would say there is none.
 - The join result's `unmasked` list covers the whole night, so a refreshed screen keeps drawing revealed bots as robots
   in the next game.
 
@@ -92,6 +119,7 @@ Who is an AI must stay hidden until Turing Town reveals it, even when Witty Bits
 - **Planner** (`IGameNightPlanner`): the AI team's coach, not a player. It gets the games (id, title, description), the
   aliases and the bot count, and returns the order and a line for the TV. The night checks that the order plays every
   game exactly once, and uses a random order if the plan is missing, slow (`GameNight:PlanningMaxSeconds`) or invalid.
+  With the Saboteur setting on `AiDecides` it also answers whether tonight has one (see "The Saboteur").
   The line is sanitised and dropped if it gives the AI away. Offline it is `ScriptedGameNightPlanner`; on the real AI,
   `FoundryGameNightPlanner` (see [ai-agents.md](ai-agents.md)).
 - **One side on the scoreboard, but each bot plays alone.** No bot is told how many bots there are or that it has a team
@@ -120,6 +148,8 @@ The optional `GameNight` section (`GameNightOptions`):
 | `PlanningMaxSeconds` | 15 | the longest the AI may take to plan; then the order is random |
 | `PlanRevealSeconds` | 6 | how long the TV shows the order |
 | `ScoreboardSeconds` / `FinaleSeconds` | 20 / 45 | |
+| `SaboteurMinHumans` | 4 | the fewest humans a night needs before one can be the Saboteur |
+| `SaboteurChance` | 0.5 | the chance of a Saboteur when the AI decides but gives no answer |
 
 ## Adding a game
 

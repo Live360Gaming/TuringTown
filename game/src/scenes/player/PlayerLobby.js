@@ -8,7 +8,7 @@ import {measure} from "../../core/stage/playerMetrics.js";
 import {hubErrorMessage} from "../../core/gameHub.js";
 import {createAvatar} from "../../core/characters.js";
 import {CHARACTER_KEYS} from "../../constants.js";
-import {lineupLine} from "../../core/lineup.js";
+import {lineupLine, saboteurLine} from "../../core/lineup.js";
 import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
@@ -145,8 +145,9 @@ export class PlayerLobby extends Scene {
     applyRoom(room) {
         if (!room || !this.visit.live) return;
         this.minPlayers = room.minPlayers ?? 1;
-        // What the host picked to play (the AI's order, the host's order or one game), shown under the status line.
-        this.lineup = lineupLine(room);
+        // What the host picked to play (the AI's order, the host's order or one game), and whether a saboteur may be
+        // among them, shown under the status line.
+        this.lineup = [lineupLine(room), saboteurLine(room)].filter(Boolean).join('\n');
         this.updateReady();
     }
 

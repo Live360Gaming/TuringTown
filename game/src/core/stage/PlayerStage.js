@@ -13,7 +13,7 @@ import {COLORS, HEX, textStyle} from '../theme.js';
 import {measure, regions} from './playerMetrics.js';
 import {ScrollArea} from './ScrollArea.js';
 import {visibleArea, watchViewport} from '../viewport.js';
-import {gameFor} from '../../minigames/games.js';
+import {gameFor, NIGHT_ID} from '../../minigames/games.js';
 
 /**
  * Base for a screen on a player's phone, tablet or laptop during a game. It fills the window and draws the card every
@@ -200,8 +200,8 @@ export class PlayerStage extends Scene {
     }
 
     /**
-     * Turing Town's Imposter: a card the first time this phone learns it (only this phone ever does), then a small gold
-     * reminder at the bottom of every Turing Town screen. Nothing appears on anyone else's phone.
+     * A secret role (the night's Saboteur): a card the first time this phone learns it (only this phone ever does), then a
+     * small gold reminder at the bottom of every screen it belongs to. Nothing appears on anyone else's phone.
      */
     buildSecret() {
         this.secretPill = this.addText('', {fontStyle: 'bold'}).setColor(COLORS.gold).setDepth(30);
@@ -216,7 +216,10 @@ export class PlayerStage extends Scene {
     showSecret() {
         const secret = this.session.secret;
         const state = this.session.state;
-        const here = secret && state?.gameId === secret.gameId && (gameFor(state.gameId)?.showsSecret?.(state) ?? true);
+        // A game's secret shows only in that game; the night's (the Saboteur) in every game. Its owner decides where the
+        // card is put away (its showsSecret hook).
+        const night = secret?.gameId === NIGHT_ID;
+        const here = secret && state && (night || state.gameId === secret.gameId) && (gameFor(secret.gameId)?.showsSecret?.(state) ?? true);
         this.secretPill.setText(here ? `★ ${secret.title}` : '').setVisible(!!here && this.session.secretSeen);
         if (!here || this.session.secretSeen || this.secretCard) return;
 

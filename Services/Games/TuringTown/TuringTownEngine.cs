@@ -15,7 +15,7 @@ namespace TuringTown.Services.Games;
 /// Lock order is always engine gate first, then the room's lock (the room never calls back into the engine).
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
-public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasChat, IRevealsSeats, IHasSecrets
+public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasChat, IRevealsSeats
 {
     private sealed class ContentUnavailableException : Exception { }
 
@@ -53,14 +53,9 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private long _roundStartedMs;
     private int _humanPoints, _aiPoints;
 
-    // The secret Imposter (a human), chosen when the game starts, and the personal points they earned. Never broadcast
-    // before the Results; only the Imposter's own connection is told (SecretFor, IRoomBroadcaster.Secret).
-    private Guid? _imposterId;
-    private readonly Dictionary<Guid, int> _seatBonus = [];
-
-    internal static readonly SecretInfo ImposterSecret = new("imposter", "You are the Imposter!",
-        "Get the room to vote you out as the AI. You score points when they suspect you, and big points if they vote you out " +
-        "at the end. Keep it a secret: if you are voted out, the humans lose this game.", TuringTownModule.Id);
+    // What the night's Saboteur (a human playing for the AI, PlayerSeat.IsSaboteur) earned the AI here by being
+    // suspected and voted out. A side award, so no one's standings point at them.
+    private int _saboteurPoints;
     private readonly Dictionary<Guid, Guid?> _votes = [];
     private readonly Dictionary<Guid, int> _suspicion = [];
     private RoundKind _roundKind;
@@ -134,12 +129,12 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     /// <summary>What the rounds have earned each side so far (see <see cref="TuringTownOptions.RoundPoints"/>).</summary>
     internal TeamTotals RoundPointTotals => new(_humanPoints, _aiPoints);
 
-    /// <summary>The personal points so far (the Imposter's), for tests.</summary>
-    internal IReadOnlyDictionary<Guid, int> SeatBonusTotals
+    /// <summary>What the Saboteur has earned the AI so far (see <see cref="TuringTownOptions.SaboteurSuspectPoints"/>), for tests.</summary>
+    internal int SaboteurPoints
     {
         get
         {
-            lock (_gate) return new Dictionary<Guid, int>(_seatBonus);
+            lock (_gate) return _saboteurPoints;
         }
     }
 
@@ -199,7 +194,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
             Task<RunSheet> sheet = PlanShowAsync();
 
-            await PickImposterAsync();
             await RunTutorialAsync();
             _sheet = await sheet;
             await TransitionAsync(ShowBeats.Survey, 0);
@@ -264,15 +258,12 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         if (won is null) return GameResult.Failed;
         lock (_gate)
         {
-            // The winning side's bonus, what each side earned in the votes, and the Imposter's personal points.
+            // The winning side's bonus, what each side earned in the votes, and what the Saboteur earned the AI.
             List<Award> awards = [Award.ForTeam(won == "Humans" ? Side.Humans : Side.Ai, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town")];
             if (_humanPoints != 0) awards.Add(Award.ForTeam(Side.Humans, _humanPoints, "the votes"));
             if (_aiPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _aiPoints, "the votes"));
-            awards.AddRange(_seatBonus.Select(b => Award.ForSeat(b.Key, b.Value, "the Imposter") with { Personal = true }));
-
-            Dictionary<Guid, string> tags = [];
-            if (_imposterId is { } imposter) tags[imposter] = SeatTag.Imposter;
-            return new GameResult(true, awards, GetUnmasked()) { SeatTags = tags };
+            if (_saboteurPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _saboteurPoints, "the Saboteur"));
+            return new GameResult(true, awards, GetUnmasked());
         }
     }
 
@@ -379,12 +370,12 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             else _aiPoints += value;
         }
 
-        // The Imposter's personal points: for topping the first vote, and more for being voted out at the end. Nobody is
-        // told until the Results.
-        lock (_gate)
+        // The Saboteur earns the AI points for topping the first vote, and more for being voted out at the end. Nobody is
+        // told until the night's Finale.
+        if (suspect is { } top && _room.TryGetSeat(top, out PlayerSeat topSeat) && topSeat.IsSaboteur)
         {
-            if (suspect is { } top && top == _imposterId)
-                _seatBonus[top] = _seatBonus.GetValueOrDefault(top) + (final ? _opt.ImposterEliminatedPoints : _opt.ImposterSuspectPoints);
+            lock (_gate)
+                _saboteurPoints += final ? _opt.SaboteurEliminatedPoints : _opt.SaboteurSuspectPoints;
         }
 
         // Tell everyone who is out before the reveal, so the voted-out player's own screen switches to watching.
@@ -535,32 +526,10 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         });
     }
 
-    /// <summary>
-    /// With enough humans, one of them becomes the Imposter. Only their own connection is told; a refreshed phone is told
-    /// again by its join result (<see cref="SecretFor"/>).
-    /// </summary>
-    private async Task PickImposterAsync()
-    {
-        PlayerSeat[] humans = _room.GetSeats().Where(s => !s.IsBot).ToArray();
-        if (!_opt.Imposter || humans.Length < Math.Max(2, _opt.ImposterMinHumans)) return;
-
-        Guid imposter = _random.Pick(humans).Id;
-        lock (_gate) _imposterId = imposter;
-        await _broadcaster.Secret(_room, imposter, ImposterSecret);
-    }
-
-    /// <summary>What only this player may know about this game (that they are the Imposter), or null.</summary>
-    public SecretInfo? SecretFor(Guid playerId)
-    {
-        lock (_gate)
-            return _imposterId == playerId ? ImposterSecret : null;
-    }
-
     private async Task RunResultsAsync(string winner)
     {
-        Guid? imposter;
-        lock (_gate) imposter = _imposterId;
-        IReadOnlyList<RoleReveal> roles = _room.GetSeats().Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot, s.Id == imposter)).ToArray();
+        // Every bot is shown; the night's Saboteur stays a human here until the Finale.
+        IReadOnlyList<RoleReveal> roles = _room.GetSeats().Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot)).ToArray();
         Guid[] bots = roles.Where(r => r.WasBot).Select(r => r.PlayerId).ToArray();
 
         ArchiveInBackground(winner, roles);

@@ -103,6 +103,26 @@ public class GameLineupTests
     }
 
     [Fact]
+    public void The_saboteur_is_off_by_default_and_a_setting_of_its_own()
+    {
+        Room room = RoomWith(2, Big);
+        Assert.Equal(SaboteurMode.Off, room.GetSnapshot().Settings.Saboteur);
+
+        Assert.Equal(RoomSettingsError.None, room.TryUpdateSettings(null, null, saboteur: SaboteurMode.AiDecides));
+        Assert.Equal(SaboteurMode.AiDecides, room.GetSnapshot().Settings.Saboteur);
+
+        // Changing something else keeps it.
+        Assert.Equal(RoomSettingsError.None, room.TryUpdateSettings(null, false, ["big"]));
+        Assert.Equal(SaboteurMode.AiDecides, room.GetSnapshot().Settings.Saboteur);
+
+        // Like every setting, it is locked once the night has started.
+        foreach (PlayerSeat p in room.GetSeats()) room.TrySetReady(p.Id, true);
+        Assert.Equal(RoomStartError.None, room.TryStart(_ => 1));
+        Assert.Equal(RoomSettingsError.NotInLobby, room.TryUpdateSettings(null, null, saboteur: SaboteurMode.Off));
+        Assert.Equal(SaboteurMode.AiDecides, room.GetSnapshot().Settings.Saboteur);
+    }
+
+    [Fact]
     public async Task The_host_picks_the_games_through_the_settings_endpoint()
     {
         await using WebApplicationFactory<Program> app = new();
@@ -130,5 +150,12 @@ public class GameLineupTests
         JsonElement settings = (await ok.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("settings");
         Assert.Equal([ShoutOutModule.Id], settings.GetProperty("games").EnumerateArray().Select(g => g.GetString()));
         Assert.False(settings.GetProperty("finalReveal").GetBoolean());
+        Assert.Equal("Off", settings.GetProperty("saboteur").GetString());
+
+        ok = await PutAsync(new { saboteur = "AiDecides" }, token);
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        settings = (await ok.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("settings");
+        Assert.Equal("AiDecides", settings.GetProperty("saboteur").GetString());
+        Assert.False(settings.GetProperty("finalReveal").GetBoolean()); // the other settings are kept
     }
 }

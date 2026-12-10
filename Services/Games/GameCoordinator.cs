@@ -16,7 +16,8 @@ public sealed class GameCoordinator(
     IRoomBroadcaster broadcaster,
     TimeProvider time,
     IOptions<GameNightOptions> night,
-    ILoggerFactory loggerFactory)
+    ILoggerFactory loggerFactory,
+    IRandomSource random)
 {
     private readonly ConcurrentDictionary<RoomCode, GameNight> _nights = new();
     private readonly ConcurrentDictionary<GameNight, IDisposable> _leases = new();
@@ -36,7 +37,7 @@ public sealed class GameCoordinator(
         // Every enabled game a night can play (see GameCatalog), each making a fresh engine on the night's AI.
         IReadOnlyList<NightGameEntry> games = catalog.EntriesFor(new GameContext(room, nightAi, context));
         GameNight gameNight = new(room, games, planner.For(nightAi), broadcaster, time, night.Value.Clone(),
-            loggerFactory.CreateLogger<GameNight>(), finished => Finished(room, finished), context, LineupFor(room, games));
+            loggerFactory.CreateLogger<GameNight>(), finished => Finished(room, finished), context, LineupFor(room, games), random);
 
         if (nightAi.Lease is not null) _leases[gameNight] = nightAi.Lease;
         _nights[room.Code] = gameNight;

@@ -417,7 +417,7 @@
           "wasBot": {
             "type": "boolean"
           },
-          "imposter": {
+          "saboteur": {
             "type": "boolean"
           }
         }
@@ -756,6 +756,13 @@
             },
             "finalReveal": {
               "type": "boolean"
+            },
+            "saboteur": {
+              "enum": [
+                "Off",
+                "On",
+                "AiDecides"
+              ]
             }
           }
         },
@@ -1227,7 +1234,7 @@
           "wasBot": {
             "type": "boolean"
           },
-          "imposter": {
+          "saboteur": {
             "type": "boolean"
           }
         }
@@ -1385,6 +1392,13 @@
         },
         "finalReveal": {
           "type": "boolean"
+        },
+        "saboteur": {
+          "enum": [
+            "Off",
+            "On",
+            "AiDecides"
+          ]
         }
       }
     },

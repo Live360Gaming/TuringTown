@@ -27,8 +27,9 @@ export class GameNightHostScoreboard extends HostStage {
             this.add.text(rightX, top + 40, 'Humans vs AI', textStyle('instruction')).setOrigin(0.5);
             drawTeamTotals(this, teams, {cx: rightX, y: top + 84, width: 520});
         } else {
-            // A team total could point at the one player whose points it matches, so it stays hidden while a bot hides.
-            this.add.text(rightX, top + 100, 'The team totals stay secret\nwhile an AI is still hiding.', textStyle('bodyOnArt', {fontSize: '28px', align: 'center'})).setOrigin(0.5);
+            // A team total could point at the one player whose points it matches, so it stays hidden while a bot (or a
+            // possible Saboteur) hides.
+            this.add.text(rightX, top + 100, 'The team totals stay secret\nwhile anyone is still hiding.', textStyle('bodyOnArt', {fontSize: '28px', align: 'center'})).setOrigin(0.5);
             this.add.text(rightX, top + 190, 'Who is human? Keep guessing.', textStyle('name', {fontSize: '24px', color: COLORS.gold})).setOrigin(0.5);
         }
 

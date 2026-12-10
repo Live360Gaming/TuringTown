@@ -78,6 +78,12 @@ internal readonly record struct PlayerSeat(Guid Id, string Alias, string Color, 
     /// <summary>The public view during a game.</summary>
     public PlayerInfo ToInfo() => new(Id, Alias, Color, CharacterId, Alive, Connected, Ready, Leader);
 
+    /// <summary>A human secretly playing for the AI side tonight (the Saboteur).</summary>
+    public bool IsSaboteur { get; init; }
+
+    /// <summary>Whether this seat scores for the AI team: a bot, or the Saboteur.</summary>
+    public bool OnAiSide => IsBot || IsSaboteur;
+
     /// <summary>
     /// The public view in the lobby: an anonymous seat. Bots join only when the night starts, so any name or face seen
     /// in the lobby would mark every new one at Planning as a bot. The id is the seat's lobby key, never its game id.
@@ -103,14 +109,16 @@ public static class Eras
     public static bool IsValid(string? era) => era is not null && All.Contains(era);
 }
 
-/// <param name="Imposter">This human was Turing Town's secret Imposter (trying to be voted out as the AI).</param>
-public readonly record struct RoleReveal(Guid PlayerId, string Alias, bool WasBot, bool Imposter = false);
+/// <param name="Saboteur">This human was the night's Saboteur, secretly playing for the AI (only ever true at the Finale).</param>
+public readonly record struct RoleReveal(Guid PlayerId, string Alias, bool WasBot, bool Saboteur = false);
 
 /// <summary>
-/// Something only one player is told, never broadcast: today, that they are Turing Town's Imposter
-/// (<paramref name="Kind"/> <c>imposter</c>). Sent to that player's connection alone, and again in their join result.
+/// Something only one player is told, never broadcast: today, that they are the night's Saboteur
+/// (<paramref name="Kind"/> <c>saboteur</c>). Sent to that player's connection alone, and again in their join result.
 /// </summary>
-/// <param name="GameId">The game it belongs to: a client shows it only while that game runs.</param>
+/// <param name="GameId">
+/// The game it belongs to: a client shows it only while that game runs. <see cref="GameIds.Night"/>: the whole night.
+/// </param>
 public sealed record SecretInfo(string Kind, string Title, string Text, string GameId);
 
 /// <summary>One game of the night, as the screens name it.</summary>

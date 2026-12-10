@@ -203,7 +203,6 @@ public class GameModuleContractTests
         HashSet<Guid> seats = run.Seats.Select(s => s.Id).ToHashSet();
         HashSet<Guid> bots = run.Seats.Where(s => s.IsBot).Select(s => s.Id).ToHashSet();
         Assert.All(outcome.SeatPoints().Keys, id => Assert.Contains(id, seats));
-        Assert.All(outcome.SeatTags.Keys, id => Assert.Contains(id, seats));
         Assert.All(outcome.Unmasked, id => Assert.Contains(id, bots));
         if (run.Engine is IRevealsSeats reveals) Assert.All(reveals.GetUnmasked(), id => Assert.Contains(id, bots));
 
