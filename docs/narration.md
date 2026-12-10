@@ -14,8 +14,6 @@
 | Which line goes with which server state | `game/src/core/narration/scopes.js`, with Turing Town's own rule (`narrationScope`, `endingKey`, `truthKey`) in `game/src/minigames/turing-town/narration.js` |
 | How each transition looks | `game/src/minigames/turing-town/data/transitions.js` |
 
-`square.mp3`, `vote.mp3` and `stakes.mp3` in the same folder belong to the old tutorial and are no longer loaded.
-
 ## Sequence
 
 ```mermaid
