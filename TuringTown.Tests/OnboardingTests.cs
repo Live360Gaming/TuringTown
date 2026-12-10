@@ -205,7 +205,7 @@ public class OnboardingTests
     {
         Harness h = new(2, contentFilter: new TestFilter(_ => false));
         Assert.Null(h.Engine.TutorialDone());
-        await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        await h.Completion.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(NightStages.Lobby, h.Stage);
         Assert.Contains(h.Messages, m => m.Kind == "error" && m.Json.Contains("Could not prepare game content"));
@@ -225,7 +225,7 @@ public class OnboardingTests
         Assert.Null(h.Engine.TutorialDone());
         await h.ToAsync(TuringTownStages.Onboarding);
         foreach (Player human in h.Humans) Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("ok")));
-        await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        await h.Completion.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(NightStages.Lobby, h.Stage);
         Assert.DoesNotContain(h.States, s => s.Stage == TuringTownStages.Discussion);
         Assert.Contains(h.Messages, m => m.Kind == "error");

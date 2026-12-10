@@ -103,7 +103,7 @@ public class StorageSafetyAndWiringTests
             await h.ToAsync(TuringTownStages.Voting, 1);
             foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
             await h.ToAsync(NightStages.Lobby);
-            await h.Engine.Completion;
+            await h.Completion;
 
             string path = Assert.Single(Directory.GetFiles(directory.FullName, "*.json", SearchOption.AllDirectories));
             using JsonDocument json = JsonDocument.Parse(await File.ReadAllTextAsync(path));
@@ -166,16 +166,16 @@ public class StorageSafetyAndWiringTests
             await store.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             h.Engine.Cancel();
             await h.SettleAsync();
-            Assert.False(h.Engine.Completion.IsCompleted);
+            Assert.False(h.Completion.IsCompleted);
             Assert.False(store.Token.IsCancellationRequested);
             store.Release.TrySetResult();
-            await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await h.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         }
         finally
         {
             store.Release.TrySetResult();
             h.Engine.Cancel();
-            await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await h.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         }
     }
 

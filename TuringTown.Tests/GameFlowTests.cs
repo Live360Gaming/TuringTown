@@ -312,7 +312,7 @@ public class GameFlowTests
         await h.ToAsync(TuringTownStages.Results);
 
         Assert.Null(h.Engine.EndResults());
-        await h.Engine.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await h.Completion.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.Equal(2, h.Room.GetRoster().Count);

@@ -150,7 +150,20 @@ internal sealed class Harness : IRoomBroadcaster
         // Outside a game night the engine is the whole game, so the room goes straight to its first stage.
         Room.SetState(new GameState(TuringTownModule.Id, TuringTownStages.Tutorial, 0, 0, null, null));
         Engine = new TuringTownEngine(Room, agent ?? Agent, questions ?? new TestQuestionGenerator(), Memory, archive ?? Archive, contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, host: host);
-        Engine.Start();
+        Completion = PlayAloneAsync();
+    }
+
+    /// <summary>Completes when the game has ended and the room is back in the lobby.</summary>
+    public Task Completion { get; }
+
+    // Outside a game night the game is the whole night: play it, then put the room back in the lobby as the night would.
+    private async Task PlayAloneAsync()
+    {
+        await Task.Yield();
+        await Task.Run(Engine.PlayAsync);
+        Room.ResetToLobby();
+        await StateChanged(Room, Room.State);
+        await RosterChanged(Room);
     }
 
     public string Stage => Room.State.Stage;

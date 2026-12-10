@@ -33,7 +33,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private readonly ChatLog _chat;
     private readonly TuringTownOptions _opt;
     private readonly ILogger _logger;
-    private readonly Action<TuringTownEngine>? _onFinished;
     private readonly NightContext? _night;
     private readonly CancellationTokenSource _cts = new();
 
@@ -72,7 +71,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
-    private Task? _loop;
     private Task _archiveTask = Task.CompletedTask;
 
     public TuringTownEngine(
@@ -86,7 +84,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         TimeProvider time,
         TuringTownOptions options,
         ILogger logger,
-        Action<TuringTownEngine>? onFinished = null,
         NightContext? night = null,
         IShowHost? host = null,
         IRandomSource? random = null)
@@ -107,7 +104,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         _results = new ContinueGate(room, TuringTownStages.Results);
         _chat = new ChatLog(options.TranscriptLimit, options.ChatMinIntervalMs);
         _logger = logger;
-        _onFinished = onFinished;
         _night = night;
     }
 
@@ -120,11 +116,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     internal Guid GameId => _gameId;
 
     public string GameKey => TuringTownModule.Id;
-
-    /// <summary>
-    /// Completes when a game started with <see cref="Start"/> has ended and the room is back in the lobby.
-    /// </summary>
-    public Task Completion => _loop ?? Task.CompletedTask;
 
     /// <summary>What the rounds have earned each side so far (see <see cref="TuringTownOptions.RoundPoints"/>).</summary>
     internal TeamTotals RoundPointTotals => new(_humanPoints, _aiPoints);
@@ -139,28 +130,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     }
 
     /// <summary>
-    /// Plays this one game on its own (outside a game night, as the tests do) and puts the room back in the lobby
-    /// at the end. The room must already be out of the lobby (see <see cref="Room.TryStart"/>).
-    /// </summary>
-    public void Start() => _loop = Task.Run(async () =>
-    {
-        await PlayAsync();
-        try
-        {
-            _room.ResetToLobby();
-            await _broadcaster.StateChanged(_room, _room.State);
-            await _broadcaster.RosterChanged(_room);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not reset room {Room}", _room.Code);
-        }
-
-        _onFinished?.Invoke(this);
-    });
-
-    /// <summary>
-    /// Stops the game early (the host closed the room). The loop winds down and calls <c>onFinished</c>, which disposes the engine.
+    /// Stops the game early (the host closed the room). <see cref="PlayAsync"/> winds down and returns a failed result.
     /// </summary>
     public void Cancel()
     {
