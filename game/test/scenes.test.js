@@ -21,11 +21,11 @@ function filesUnder(dir) {
     });
 }
 
-/** Every scene key a scene passes to its base class: super('Key') or super('Key', ...). */
+/** Every scene key a scene passes to its base class: super('Key'), super("Key") or super('Key', ...). */
 function sceneKeys() {
     const keys = [];
     for (const file of filesUnder(src)) {
-        for (const match of readFileSync(file, 'utf8').matchAll(/super\(\s*'(\w+)'/g)) keys.push(match[1]);
+        for (const match of readFileSync(file, 'utf8').matchAll(/super\(\s*(['"])(\w+)\1/g)) keys.push(match[2]);
     }
     return keys;
 }
