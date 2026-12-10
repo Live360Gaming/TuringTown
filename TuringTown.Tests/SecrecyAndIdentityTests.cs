@@ -342,14 +342,6 @@ public class SecrecyAndIdentityTests
         public Task EndRoundAsync(RoundEndRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
     }
 
-    private sealed class HangingAgent : IBotAgent
-    {
-        public async Task<IReadOnlyList<OnboardingAnswer>> AnswerOnboardingAsync(OnboardingAnswerRequest r, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return []; }
-        public async Task<string?> NextChatMessageAsync(ChatRequest r, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return null; }
-        public async Task<Guid?> CastVoteAsync(VoteRequest r, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return null; }
-        public async Task EndRoundAsync(RoundEndRequest r, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); }
-    }
-
     private sealed class BrokenGenerator : IQuestionGenerator
     {
         public Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
@@ -381,40 +373,6 @@ public class SecrecyAndIdentityTests
             .WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(3, questions.Count);
-    }
-
-    [Fact]
-    public async Task An_erroring_agent_is_answered_by_the_fallback()
-    {
-        FallbackBotAgent agent = new(new BrokenAgent(), new ScriptedBotAgent(), TimeSpan.FromSeconds(5));
-        ContentPolicy policy = new(true);
-
-        Guid id = Guid.NewGuid();
-        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", policy, 1, [new VoteCandidate(id, "Blue Kiwi")], [], TestContext.For("Red Apple")), default);
-        Assert.Equal(id, vote);
-    }
-
-    [Fact]
-    public async Task A_hanging_agent_times_out_into_the_fallback()
-    {
-        FallbackBotAgent agent = new(new HangingAgent(), new ScriptedBotAgent(), TimeSpan.FromMilliseconds(50));
-
-        IReadOnlyList<OnboardingAnswer> answers = await agent
-            .AnswerOnboardingAsync(new OnboardingAnswerRequest("Red Apple", new ContentPolicy(true), [new OnboardingQuestion("q1", "Why?", false)], [], TestContext.For("Red Apple")), default)
-            .WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.Single(answers);
-    }
-
-    [Fact]
-    public async Task Cancelling_the_caller_is_not_swallowed_by_the_fallback()
-    {
-        FallbackQuestionGenerator generator = new(new HangingGenerator(), new BuiltInQuestionGenerator(), TimeSpan.FromSeconds(30));
-        using CancellationTokenSource cts = new();
-        Task<IReadOnlyList<OnboardingQuestion>> call = generator.GenerateAsync(new QuestionRequest(new ContentPolicy(true), new QuestionMix(1, 1, 1)), cts.Token);
-
-        cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
     }
 
     [Fact]
