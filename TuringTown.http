@@ -1,11 +1,43 @@
 @TuringTown_HostAddress = http://localhost:5278
 
+### Health check (CI and deploys depend on it)
+GET {{TuringTown_HostAddress}}/api/test
+
+### Season and other client config
+GET {{TuringTown_HostAddress}}/api/config
+Accept: application/json
+
+### Create a room: copy roomCode and hostToken from the answer into the variables below
+# @name create
+POST {{TuringTown_HostAddress}}/api/room/create
+Accept: application/json
+
+###
+@roomCode = {{create.response.body.roomCode}}
+@hostToken = {{create.response.body.hostToken}}
+
+### Join the room as a player
+POST {{TuringTown_HostAddress}}/api/room/join
+Content-Type: application/json
+
+{
+  "roomCode": "{{roomCode}}"
+}
+
+### The room's settings and limits
+GET {{TuringTown_HostAddress}}/api/room/{{roomCode}}
+Accept: application/json
+
+### Change settings (host only)
+PUT {{TuringTown_HostAddress}}/api/room/{{roomCode}}/settings
+Content-Type: application/json
+X-Host-Token: {{hostToken}}
+
+{
+  "familyFriendly": true,
+  "maxPlayers": 6
+}
+
+### OpenAPI document (Development only)
 GET {{TuringTown_HostAddress}}/openapi/v1.json
 Accept: application/json
-
-###
-
-GET {{TuringTown_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###
