@@ -1,0 +1,90 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using TuringTown.Models;
+
+namespace TuringTown.Tests;
+
+/// <summary>The HTTP side a client meets before the hub: room codes, joining, the config and the cache headers.</summary>
+public class HttpApiTests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public HttpApiTests(WebApplicationFactory<Program> factory) => _factory = factory;
+
+    // ---------------------------------------------------------------- room codes
+
+    [Fact]
+    public void A_room_code_reads_back_as_itself_however_it_is_typed()
+    {
+        RoomCode code = RoomCode.CreateRandomRoomCode();
+        string shown = code.ToString();
+
+        Assert.Matches("^[0-9A-F]{4}-[0-9A-F]{4}$", shown);
+        foreach (string typed in new[] { shown, shown.ToLowerInvariant(), shown.Replace("-", ""), $" {shown[..4]} {shown[5..]} " })
+        {
+            Assert.True(RoomCode.TryFromString(typed, out RoomCode read), typed);
+            Assert.Equal(code, read);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("ABCD")]
+    [InlineData("ABCD-EF01-23")]
+    [InlineData("WXYZ-WXYZ")]
+    public void A_code_that_is_not_eight_hex_digits_is_refused(string typed) =>
+        Assert.False(RoomCode.TryFromString(typed, out _));
+
+    // ---------------------------------------------------------------- joining over HTTP
+
+    private static async Task<(HttpStatusCode Status, string? Code)> JoinAsync(HttpClient http, string roomCode)
+    {
+        using HttpResponseMessage response = await http.PostAsJsonAsync("/api/room/join", new { roomCode });
+        JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return (response.StatusCode, body.TryGetProperty("code", out JsonElement code) ? code.GetString() : null);
+    }
+
+    [Fact]
+    public async Task A_join_with_a_bad_or_unknown_code_is_refused_with_its_reason()
+    {
+        HttpClient http = _factory.CreateClient();
+
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid_code"), await JoinAsync(http, "not a code"));
+        Assert.Equal((HttpStatusCode.NotFound, "room_not_found"), await JoinAsync(http, RoomCode.CreateRandomRoomCode().ToString()));
+    }
+
+    [Fact]
+    public async Task A_full_room_refuses_the_next_player()
+    {
+        HttpClient http = _factory.CreateClient();
+        JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
+        string code = room.GetProperty("roomCode").GetString()!;
+
+        (HttpStatusCode Status, string? Code) last = default;
+        for (int i = 0; i < 20 && last.Status != HttpStatusCode.Conflict; i++)
+            last = await JoinAsync(http, code);
+
+        Assert.Equal((HttpStatusCode.Conflict, "room_full"), last);
+    }
+
+    // ---------------------------------------------------------------- config and caching
+
+    [Fact]
+    public async Task The_config_names_the_season()
+    {
+        JsonElement config = await _factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/config");
+
+        Assert.Contains(config.GetProperty("season").GetString(), new[] { "default", "christmas" });
+    }
+
+    [Fact]
+    public async Task A_request_that_changes_something_is_never_cached()
+    {
+        using HttpResponseMessage post = await _factory.CreateClient().PostAsync("/api/room/create", null);
+
+        Assert.True(post.Headers.CacheControl?.NoStore, "a POST must be sent with no-store");
+        Assert.Contains("no-cache", post.Headers.Pragma.ToString());
+    }
+}
