@@ -154,7 +154,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     public async Task<GameResult> PlayAsync()
     {
-        string? won = null;
+        Side? won = null;
         try
         {
             await _broadcaster.RosterChanged(_room);
@@ -201,7 +201,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
                 _roundKind = RoundKind.Final;
             // The tap, meter, discussion and final lines play over their own screens, so they need no stage of their own.
             await RunDiscussionAsync(round, _opt.DiscussionSeconds);
-            string winner = await RunVotingAndRevealAsync(round, final: true) ?? "Bots";
+            Side winner = await RunVotingAndRevealAsync(round, final: true) ?? Side.Ai;
 
             await RunResultsAsync(winner);
             won = winner;
@@ -229,7 +229,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         lock (_gate)
         {
             // The winning side's bonus, what each side earned in the votes, and what the Saboteur earned the AI.
-            List<Award> awards = [Award.ForTeam(won == "Humans" ? Side.Humans : Side.Ai, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town")];
+            List<Award> awards = [Award.ForTeam(won.Value, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town")];
             if (_humanPoints != 0) awards.Add(Award.ForTeam(Side.Humans, _humanPoints, "the votes"));
             if (_aiPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _aiPoints, "the votes"));
             if (_saboteurPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _saboteurPoints, "the Saboteur"));
@@ -301,7 +301,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         await Task.WhenAll(bots);
     }
 
-    private async Task<string?> RunVotingAndRevealAsync(int round, bool final)
+    private async Task<Side?> RunVotingAndRevealAsync(int round, bool final)
     {
         TimeSpan duration = TimeSpan.FromSeconds(_opt.VotingSeconds);
         lock (_gate)
@@ -361,7 +361,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         await _clock.WaitAsync(revealTime);
 
         // The Final vote is the decision: the humans win only if it caught a bot.
-        return final ? reveal.WasBot == true ? "Humans" : "Bots" : null;
+        return final ? reveal.WasBot == true ? Side.Humans : Side.Ai : null;
     }
 
     // ---------------------------------------------------------------- the meter
@@ -496,8 +496,10 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         });
     }
 
-    private async Task RunResultsAsync(string winner)
+    private async Task RunResultsAsync(Side side)
     {
+        // The word the clients and the archive use for the winning side (the wire says "Bots", not "Ai").
+        string winner = side == Side.Humans ? "Humans" : "Bots";
         // Every bot is shown; the night's Saboteur stays a human here until the Finale.
         IReadOnlyList<RoleReveal> roles = _room.GetSeats().Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot)).ToArray();
         Guid[] bots = roles.Where(r => r.WasBot).Select(r => r.PlayerId).ToArray();
