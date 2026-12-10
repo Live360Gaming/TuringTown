@@ -30,26 +30,6 @@ public sealed class FallbackQuestionGenerator(
 {
     private readonly ILogger _logger = logger ?? (ILogger)Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
-    public async Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest request, CancellationToken ct)
-    {
-        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(timeout);
-        try
-        {
-            return await primary.GenerateAsync(request, limit.Token);
-        }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            AiMetrics.Fallbacks.Add(1, new KeyValuePair<string, object?>("kind", "questions"));
-            _logger.LogWarning(ex, "Onboarding question generation timed out after {Timeout}s, using the built-in questions", timeout.TotalSeconds);
-            return await fallback.GenerateAsync(request, ct);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            AiMetrics.Fallbacks.Add(1, new KeyValuePair<string, object?>("kind", "questions"));
-            _logger.LogWarning(ex, "Onboarding question generation failed ({Error}: {Message}), using the built-in questions",
-                ex.GetType().Name, ex.Message);
-            return await fallback.GenerateAsync(request, ct);
-        }
-    }
+    public Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest request, CancellationToken ct) =>
+        AiFallback.RunAsync("questions", timeout, c => primary.GenerateAsync(request, c), c => fallback.GenerateAsync(request, c), _logger, ct);
 }

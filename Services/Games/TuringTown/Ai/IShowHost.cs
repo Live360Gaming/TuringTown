@@ -85,20 +85,6 @@ public sealed class FallbackShowHost(IShowHost primary, TimeSpan planTimeout, Ti
     public Task<string?> TopicAsync(TopicRequest request, CancellationToken ct) =>
         Guard(t => primary.TopicAsync(request, t), () => null, topicTimeout, "show_topic", ct);
 
-    private async Task<T> Guard<T>(Func<CancellationToken, Task<T>> call, Func<T> fallback, TimeSpan timeout, string kind, CancellationToken ct)
-    {
-        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(timeout);
-        try
-        {
-            // WaitAsync as well, so a host that ignores its token still cannot stall the game.
-            return await call(limit.Token).WaitAsync(limit.Token);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            AiMetrics.Fallbacks.Add(1, new KeyValuePair<string, object?>("kind", kind));
-            _logger.LogWarning(ex, "The AI show host failed ({Kind}), using the built-in content", kind);
-            return fallback();
-        }
-    }
+    private Task<T> Guard<T>(Func<CancellationToken, Task<T>> call, Func<T> fallback, TimeSpan timeout, string kind, CancellationToken ct) =>
+        AiFallback.RunAsync(kind, timeout, call, _ => Task.FromResult(fallback()), _logger, ct);
 }

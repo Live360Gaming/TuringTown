@@ -164,17 +164,12 @@ public sealed class FallbackWittyPromptGenerator(IWittyPromptGenerator inner, Ti
 {
     public async Task<IReadOnlyList<WittyPrompt>> GenerateAsync(WittyPromptRequest request, CancellationToken ct)
     {
-        try
+        AiAttempt<IReadOnlyList<WittyPrompt>> attempt = await AiFallback.TryAsync("witty_prompts", timeout, c => inner.GenerateAsync(request, c), logger, ct);
+        if (attempt is { Ok: true, Value: { } prompts })
         {
-            using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(timeout);
-            IReadOnlyList<WittyPrompt> prompts = await inner.GenerateAsync(request, limit.Token).WaitAsync(timeout, ct);
             if (WittyPromptValidator.Problem(prompts, request.Policy, request.Count) is not { } problem) return prompts;
+            AiFallback.Count("witty_prompts_validation");
             logger.LogWarning("Generated Witty Bits prompts were rejected: {Problem}", problem);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Witty Bits prompts could not be generated");
         }
 
         return BuiltInWittyPrompts.Pick(request.Policy, request.Count);
@@ -221,25 +216,17 @@ public sealed class ScriptedWittyBotAgent : IWittyBotAgent
 public sealed class FallbackWittyBotAgent(IWittyBotAgent inner, IWittyBotAgent fallback, TimeSpan answerTimeout, TimeSpan voteTimeout, ILogger logger) : IWittyBotAgent
 {
     public Task<string?> WriteAnswerAsync(WittyAnswerRequest request, CancellationToken ct) =>
-        CallAsync(c => inner.WriteAnswerAsync(request, c), c => fallback.WriteAnswerAsync(request, c), answerTimeout, ct);
+        CallAsync("witty_answer", c => inner.WriteAnswerAsync(request, c), c => fallback.WriteAnswerAsync(request, c), answerTimeout, ct);
 
     public Task<string?> VoteAsync(WittyVoteRequest request, CancellationToken ct) =>
-        CallAsync(c => inner.VoteAsync(request, c), c => fallback.VoteAsync(request, c), voteTimeout, ct);
+        CallAsync("witty_vote", c => inner.VoteAsync(request, c), c => fallback.VoteAsync(request, c), voteTimeout, ct);
 
-    private async Task<string?> CallAsync(Func<CancellationToken, Task<string?>> call, Func<CancellationToken, Task<string?>> safe, TimeSpan timeout, CancellationToken ct)
+    // An empty answer is no answer: the scripted bot fills in, so a matchup is never one-sided.
+    private async Task<string?> CallAsync(string kind, Func<CancellationToken, Task<string?>> call, Func<CancellationToken, Task<string?>> safe, TimeSpan timeout, CancellationToken ct)
     {
-        try
-        {
-            using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(timeout);
-            string? result = await call(limit.Token).WaitAsync(timeout, ct);
-            if (!string.IsNullOrWhiteSpace(result)) return result;
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "A Witty Bits bot call failed, using the scripted bot");
-        }
-
+        AiAttempt<string?> attempt = await AiFallback.TryAsync(kind, timeout, call, logger, ct);
+        if (attempt is { Ok: true, Value: { } result } && !string.IsNullOrWhiteSpace(result)) return result;
+        if (attempt.Ok) AiFallback.Count($"{kind}_empty");
         return await safe(ct);
     }
 }

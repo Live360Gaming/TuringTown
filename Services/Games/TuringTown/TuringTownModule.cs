@@ -72,7 +72,8 @@ public sealed class TuringTownModule(
             new FoundryBotAgent(ai.Llm, ai.Get<IBotMemoryStore>(), ai.Prompts, ai.Options, ai.Logs.CreateLogger<FoundryBotAgent>()),
             scripted,
             new AgentTimeouts(ai.Wait(TuringTownAiCalls.Chat), ai.Wait(TuringTownAiCalls.Vote), ai.Wait(TuringTownAiCalls.Onboarding),
-                ai.Wait(TuringTownAiCalls.RoundNotes))));
+                ai.Wait(TuringTownAiCalls.RoundNotes)),
+            ai.Logs.CreateLogger<FallbackBotAgent>()));
         services.AddAiAgent<IQuestionGenerator>(sp => sp.GetRequiredService<BuiltInQuestionGenerator>(), (ai, scripted) => new FallbackQuestionGenerator(
             new FoundryQuestionGenerator(ai.Llm, ai.Prompts, ai.Options),
             scripted, ai.Wait(TuringTownAiCalls.Questions), ai.Logs.CreateLogger<FallbackQuestionGenerator>()));

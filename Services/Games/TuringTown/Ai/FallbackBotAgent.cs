@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TuringTown.Models;
 
 namespace TuringTown.Services.Ai;
@@ -18,8 +20,10 @@ public sealed record AgentTimeouts(TimeSpan Chat, TimeSpan Vote, TimeSpan Onboar
 /// <item>End-of-round notes: nothing (the bot keeps its old notes).</item>
 /// </list>
 /// </summary>
-public sealed class FallbackBotAgent(IBotAgent primary, IBotAgent fallback, AgentTimeouts timeouts) : IBotAgent
+public sealed class FallbackBotAgent(IBotAgent primary, IBotAgent fallback, AgentTimeouts timeouts, ILogger? logger = null) : IBotAgent
 {
+    private readonly ILogger _logger = logger ?? NullLogger.Instance;
+
     public FallbackBotAgent(IBotAgent primary, IBotAgent fallback, TimeSpan timeout)
         : this(primary, fallback, AgentTimeouts.All(timeout))
     {
@@ -44,19 +48,6 @@ public sealed class FallbackBotAgent(IBotAgent primary, IBotAgent fallback, Agen
             _ => Task.FromResult<object?>(null),
             ct);
 
-    private static async Task<T> Run<T>(string kind, TimeSpan timeout, Func<CancellationToken, Task<T>> call, Func<CancellationToken, Task<T>> backup, CancellationToken ct)
-    {
-        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(timeout);
-        try
-        {
-            return await call(limit.Token);
-        }
-        catch (Exception) when (!ct.IsCancellationRequested)
-        {
-            // Timed out or failed; the game keeps moving.
-            AiMetrics.Fallbacks.Add(1, new KeyValuePair<string, object?>("kind", kind));
-            return await backup(ct);
-        }
-    }
+    private Task<T> Run<T>(string kind, TimeSpan timeout, Func<CancellationToken, Task<T>> call, Func<CancellationToken, Task<T>> backup, CancellationToken ct) =>
+        AiFallback.RunAsync(kind, timeout, call, backup, _logger, ct);
 }

@@ -214,20 +214,15 @@ public sealed class FallbackTriviaGenerator(ITriviaGenerator inner, TimeSpan tim
     public async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(TriviaRequest request, CancellationToken ct)
     {
         IReadOnlyList<TriviaQuestion> usable = [];
-        try
+        AiAttempt<IReadOnlyList<TriviaQuestion>> attempt = await AiFallback.TryAsync("trivia", timeout, c => inner.GenerateAsync(request, c), logger, ct);
+        if (attempt is { Ok: true, Value: { } generated })
         {
-            using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(timeout);
-            IReadOnlyList<TriviaQuestion> generated = await inner.GenerateAsync(request, limit.Token).WaitAsync(timeout, ct);
             usable = TriviaValidator.Usable(generated, request.Policy);
             if (usable.Count < generated.Count)
                 logger.LogWarning("{Rejected} of {Total} generated trivia questions were rejected", generated.Count - usable.Count, generated.Count);
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Trivia questions could not be generated");
-        }
 
+        if (usable.Count < request.Count && attempt.Ok) AiFallback.Count("trivia_topup");
         if (usable.Count >= request.Count) return usable.Take(request.Count).ToArray();
         return [.. usable, .. BuiltInTrivia.Pick(request, request.Count - usable.Count, usable.Select(q => q.Text))];
     }
