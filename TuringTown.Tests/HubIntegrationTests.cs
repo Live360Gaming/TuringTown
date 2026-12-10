@@ -49,7 +49,9 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
             {
                 ["TuringTown:TutorialMaxSeconds"] = "30",
                 ["TuringTown:OnboardingSeconds"] = "30",
-                ["TuringTown:DiscussionSeconds"] = "1",
+                // Long enough for two chat lines to cross the server on a loaded CI runner; the test does not wait it out
+                // before chatting, only after.
+                ["TuringTown:DiscussionSeconds"] = "8",
                 ["TuringTown:VotingSeconds"] = "30",
                 ["TuringTown:RevealSeconds"] = "1",
                 ["TuringTown:ResultsSeconds"] = "30",
