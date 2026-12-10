@@ -57,51 +57,38 @@ served under a sub-path).
   closes a room nobody (no TV, no player) has been connected to for `Game:AbandonedRoomMinutes`; `RoomCloser` is the one
   way a room closes.
 - `Room` owns phase, players, settings and the player-limit rules. Controllers are thin and call `Room` methods; the
-  server is authoritative for rules (limits come from `GameOptions`, bound from the `Game` section of `appsettings.json`
-  and validated on start).
+  server is authoritative for rules (limits come from `GameOptions`, the `Game` config section, validated on start).
+  Every setting's default is in its options class; `appsettings.json` holds only what differs, and
+  `TuringTown.Tests/Baselines/settings.txt` lists every key with the value the app ends up with.
 - `POST /api/room/create` returns a room code plus a `HostToken`. Host-only calls send it in the `X-Host-Token` header.
   `POST /api/room/join` adds a player (it never creates a room).
 - `GET /api/test` is the health check CI and deploy depend on. Do not remove or rename it.
-- `Hubs/GameHub.cs` is the SignalR hub at `/hubs/game` (one group per room code). `POST /api/room/join` returns
-  `roomCode`, `playerId`, `playerToken`, and the random `alias` ("Purple Mango"), `color` and `characterId`; the client
-  then calls `JoinAsPlayer`. The host calls `JoinAsHost` with its `HostToken`. Joins return the current state, roster
-  and chat so a late or refreshed client can render at once, plus the lobby's settings and limits (`room`), which the
-  server pushes again as `RoomChanged` on every roster or settings change (nothing polls `GET /api/room/<code>`).
-  A join is one consistent `Room.Snapshot()`, and also carries `yours` (what this player already did in the stage) and
-  the current `progress`. Every published state has a rising `seq` (clients drop older ones) and a `stageSeq` per stage
-  entry. `ContinueNight(stageSeq)` and `Progress` name the stage they are for, so a late or double press never skips a
-  screen. A seat joined from a new connection sends `SeatTaken` to the old one, which can no longer act.
-  Players act in a game through one hub method, `Act(ActRequest)` (`GameActionRouter` checks seat, game, stage entry
-  and stage, then the game's `IHasActions` handler); refusals come back as an `ActResult` code.
-- **The game night.** `StartGame` starts a `Services/Games/GameNight` (one per room, started by `GameCoordinator`):
-  Planning (the AI team picks the order of the games) → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on
-  points, on the same seats (`GameCatalog.BotCountFor`). Each game is an `IGameModule` (registered with `AddGames` in
-  `Program.cs`, titled and described for the planner by its `game.json`) that makes an `IGameEngine` (play and cancel;
-  pause, tutorial, chat, secrets, actions and the rest are opt-in capabilities, `EngineCapabilities.cs`), which returns a
-  `GameResult` (awards to seats or sides; the night adds them up) and never resets the room. The host can replace the AI's order with its own, or play one game
-  (`RoomSettings.Games` and `FinalReveal`), and the room's player limits follow the games picked. The night keeps the
-  score and hides the team totals until every bot is unmasked. The host can add a **Saboteur** (`RoomSettings.Saboteur`:
-  Off by default, On, or AI decides): one human, picked at random by the night (never by a model), secretly plays for the
-  AI all night (`Player.IsSaboteur`, server only, `PlayerSeat.OnAiSide` for scoring), is told alone through a `game-night`
-  secret card, and is revealed only at the Finale; while the setting is on, team totals stay hidden until the Finale.
-  Details in [docs/game-night.md](docs/game-night.md).
-- **The games.** Turing Town (a social-deduction game: AI bots hide among humans, then chat and vote) is run by
-  `Services/Games/TuringTown/TuringTownEngine`. It walks the stages
-  Tutorial → Onboarding → RapidFire → Voting → Reveal → HotTopic → Discussion (hot seat) → Discussion → Voting → Reveal →
-  Results (an AI show host, `IShowHost`, writes the content; `Transition` stages explain each part; only the last vote
-  decides) and broadcasts a full `GameState` on every
-  change. Witty Bits (prompts, funny answers, head-to-head votes) is `Services/Games/WittyBits/WittyBitsEngine`, see
-  [docs/witty-bits.md](docs/witty-bits.md). Shout Out (buzz-in trivia written for the room's decades) is
-  `Services/Games/ShoutOut/ShoutOutEngine`, see [docs/shout-out.md](docs/shout-out.md). Close Call (estimation, no AI) is an
-  experimental game shipped disabled (`"enabled": false`), the smallest example of a game. All share `GameClock` and `GameStages`. **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`, and
-  `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster is
-  anonymous (`PlayerSeat.ToLobbyInfo`: bots join at the start, so a lobby name would mark the bots), bots and humans get
-  the same defaults (ready, faces picked the same way), and unmasking is published together with the stage that
-  reveals it (`Room.SetState(state, unmask)`). See "The secret" in docs/game-flow.md. Bots use `IBotAgent`
-  (`Services/Games/TuringTown/Ai/`); `ScriptedBotAgent` works offline and is the fallback when the real AI is not available.
-  Timings are the `TuringTown`, `WittyBits` and `GameNight` config sections (all optional). Full details and win rules are in [docs/game-flow.md](docs/game-flow.md), the hub contract in
-  [docs/hub-contract.md](docs/hub-contract.md). The bots of a night are one team: every bot request carries
-  the night's public `TeamContext` (`NightContext`), which never names a bot.
+- `Hubs/GameHub.cs` is the SignalR hub at `/hubs/game` (one group per room code); its contract is
+  [docs/hub-contract.md](docs/hub-contract.md). After `POST /api/room/join` the client calls `JoinAsPlayer`; the host
+  calls `JoinAsHost` with its `HostToken`. A join is one consistent `Room.Snapshot()`, so a late or refreshed client
+  renders at once; lobby settings and limits are pushed as `RoomChanged` (nothing polls). Every published state has a
+  rising `seq` (clients drop older ones) and a `stageSeq` per stage entry, which `ContinueNight` and `Progress` name, so a
+  late or double press never skips a screen. Players act in a game through one hub method, `Act(ActRequest)`
+  (`GameActionRouter` checks seat, game, stage entry and stage, then the game's `IHasActions` handler); refusals come
+  back as an `ActResult` code.
+- **The game night** ([docs/game-night.md](docs/game-night.md)). `StartGame` starts a `Services/Games/GameNight` (one per
+  room, via `GameCoordinator`): Planning → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on points, on the
+  same seats. Each game is an `IGameModule` (registered with `AddGames` in `Program.cs`, described by its `game.json`)
+  that makes an `IGameEngine` (play and cancel; everything else is an opt-in capability, `EngineCapabilities.cs`), which
+  returns a `GameResult` and never resets the room. The optional **Saboteur** is one human, picked at random by the
+  night (never by a model), who secretly plays for the AI; it is server only (`Player.IsSaboteur`) until the Finale.
+- **The games.** Turing Town (`Services/Games/TuringTown/TuringTownEngine`, social deduction:
+  [docs/game-flow.md](docs/game-flow.md)) walks Tutorial → Onboarding → RapidFire → Voting → Reveal → HotTopic →
+  Discussion (hot seat) → Discussion → Voting → Reveal → Results. Witty Bits ([docs/witty-bits.md](docs/witty-bits.md))
+  and Shout Out ([docs/shout-out.md](docs/shout-out.md)) live beside it; Close Call (estimation, no AI) ships disabled
+  and is the smallest example of a game. All share `GameClock` and `GameStages`. Timings are each game's config section
+  and `GameNight` (all optional).
+- **The secret.** **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`,
+  and `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster
+  is anonymous (`PlayerSeat.ToLobbyInfo`), bots and humans get the same defaults, and unmasking is published together
+  with the stage that reveals it (`Room.SetState(state, unmask)`); see "The secret" in docs/game-flow.md. Bots use
+  `IBotAgent` (`ScriptedBotAgent` offline and as the fallback). The bots of a night are one team: every bot request
+  carries the night's public `TeamContext`, which never names a bot.
 - Non-GET requests get `no-store` cache headers via middleware in `Program.cs`.
 - Room create/join are rate limited per client address (`RateLimits:RoomRequestsPerMinute`, the `rooms` policy).
 - `Services/Storage/`: `IBotMemoryStore` is per-bot memory keyed by `BotKey` (one game only, no way to list keys, never
@@ -204,7 +191,10 @@ and the evaluation tests are in [docs/ai-agents.md](docs/ai-agents.md). `AllowAl
 
 - Keep each file's own line endings: most `game/src` files are **CRLF**, but some (e.g. `scenes/boot/Preloader.js`,
   `scenes/host/overlays/HostSettings.js`) and all of `game/test/` and the server's C# are LF. Never normalize a file you only touch.
-  Git Bash `sed -i` rewrites CRLF as LF without saying so: use `sed -b` or the Edit tool on CRLF files.
+  Git Bash `sed -i` rewrites CRLF as LF without saying so: use `sed -b` or the Edit tool on CRLF files. To check a
+  file's endings, count them with `perl` in `:raw` mode (`grep -c $'\r'` is unreliable in Git Bash). `.editorconfig`
+  sets indentation only, for the same reason.
+- `Directory.Build.props` holds the settings every C# project shares; nullable warnings are errors.
 - When asked to reorganize or restructure, only **move existing files** (`git mv`) and fix imports. Do not scaffold
   files from a target layout and do not rename files unless asked.
 - API testing requests live in `Turing Town Bruno/` (a Bruno collection) and `TuringTown.http`.
