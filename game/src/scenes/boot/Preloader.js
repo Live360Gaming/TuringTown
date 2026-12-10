@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { Scene } from 'phaser';
 import { fitImageToScreen } from '../../core/scaling.js';
 import { LoadingIndicator } from '../../core/ui/LoadingIndicator.js';
-import { CHARACTER_KEYS, PLACEHOLDER_KEYS, PLACEHOLDER_ROBOT_KEY, ROBOT_KEYS } from '../../constants.js';
+import { CHARACTER_KEYS, PLACEHOLDER_KEYS, ROBOT_KEYS } from '../../constants.js';
 import { loadFonts } from '../../core/theme.js';
 import { assetPath } from '../../core/season.js';
 import { LOBBY_TRACK, TRACKS } from '../../core/music.js';
@@ -51,16 +51,13 @@ export class Preloader extends Scene
 
         // The characters, and the robots that are only shown once a bot has been found (see core/session.js).
         this.load.setPath('assets/characters');
-        [...CHARACTER_KEYS, ...ROBOT_KEYS, ...PLACEHOLDER_KEYS, PLACEHOLDER_ROBOT_KEY].forEach(key => this.load.image(key, `${key}.png`));
+        [...CHARACTER_KEYS, ...ROBOT_KEYS, ...PLACEHOLDER_KEYS].forEach(key => this.load.image(key, `${key}.png`));
 
         this.load.setPath('audio');
         // Only the lobby track here: phones never play music, so the TV loads the rest itself (see Host).
         this.load.audio(LOBBY_TRACK, TRACKS[LOBBY_TRACK].file);
-        // Chat sounds shared by every game: message sent, message received, and a message that mentions you.
-        this.load.audio('message_sfx1', 'shared/sfx/message_sfx1.mp3');
+        // The chat sound shared by every game (a message arrives on the TV).
         this.load.audio('message_sfx2', 'shared/sfx/message_sfx2.mp3');
-        this.load.audio('message_sfx3', 'shared/sfx/message_sfx3.mp3');
-        this.load.audio('message_sfx4', 'shared/sfx/message_sfx4.mp3');
         // A player readying up in the lobby.
         this.load.audio('ready_sfx', 'shared/sfx/ready_sfx.mp3');
     }
