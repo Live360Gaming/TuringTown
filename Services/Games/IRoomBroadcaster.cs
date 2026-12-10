@@ -22,7 +22,7 @@ public interface IRoomBroadcaster
 
     /// <summary>
     /// How many of the required players have finished the stage <see cref="ProgressInfo.StageSeq"/> (answers or votes
-    /// in). The room keeps the latest count for joining clients; a count for a stage that is already over is dropped.
+    /// in). Only sends: the engine records the count in the room first (<see cref="Room.RecordProgress"/>).
     /// </summary>
     Task Progress(Room room, ProgressInfo progress);
 
@@ -62,8 +62,7 @@ public sealed class SignalRRoomBroadcaster(IHubContext<GameHub> hub) : IRoomBroa
 
     public Task Typing(Room room, Guid playerId, bool typing) => Group(room).SendAsync("Typing", new { playerId, typing });
 
-    public Task Progress(Room room, ProgressInfo progress) =>
-        room.RecordProgress(progress) ? Group(room).SendAsync("Progress", progress) : Task.CompletedTask;
+    public Task Progress(Room room, ProgressInfo progress) => Group(room).SendAsync("Progress", progress);
 
     public Task SeatTaken(Room room, string connectionId) => hub.Clients.Client(connectionId).SendAsync("SeatTaken");
 

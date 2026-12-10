@@ -124,7 +124,6 @@ internal sealed class ShoutOutHarness : IRoomBroadcaster
 
     public Task Progress(Room room, ProgressInfo progress)
     {
-        room.RecordProgress(progress);
         lock (ProgressEvents) ProgressEvents.Add((progress.Done, progress.Total));
         return Task.CompletedTask;
     }

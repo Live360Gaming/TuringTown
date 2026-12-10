@@ -49,7 +49,9 @@ internal sealed class EngineKit(Room room, IRoomBroadcaster broadcaster) : IDisp
     /// </summary>
     public async Task ReportProgressAsync(long stageSeq, int done, int total, TaskCompletionSource stageDone)
     {
-        await broadcaster.Progress(room, new ProgressInfo(stageSeq, done, total));
+        var progress = new ProgressInfo(stageSeq, done, total);
+        // The room keeps the latest count for joining clients and drops one for a stage that is already over.
+        if (room.RecordProgress(progress)) await broadcaster.Progress(room, progress);
         if (done >= total) stageDone.TrySetResult();
     }
 

@@ -290,7 +290,6 @@ internal sealed class Harness : IRoomBroadcaster
 
     public Task Progress(Room room, ProgressInfo progress)
     {
-        room.RecordProgress(progress);
         Record("progress", progress);
         return Task.CompletedTask;
     }

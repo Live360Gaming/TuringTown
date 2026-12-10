@@ -49,7 +49,6 @@ public class GameModuleContractTests
         public Task Typing(Room room, Guid playerId, bool typing) => Record(new { playerId, typing });
         public Task Progress(Room room, ProgressInfo progress)
         {
-            room.RecordProgress(progress);
             return Record(progress);
         }
 

@@ -131,7 +131,6 @@ internal sealed class WittyHarness : IRoomBroadcaster
 
     public Task Progress(Room room, ProgressInfo progress)
     {
-        room.RecordProgress(progress);
         lock (ProgressEvents) ProgressEvents.Add((progress.Done, progress.Total));
         return Task.CompletedTask;
     }
