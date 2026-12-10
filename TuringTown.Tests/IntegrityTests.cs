@@ -14,25 +14,6 @@ namespace TuringTown.Tests;
 /// </summary>
 public class IntegrityTests
 {
-    /// <summary>A broadcaster that only remembers the states, for tests that drive a room by hand.</summary>
-    private sealed class Quiet : IRoomBroadcaster
-    {
-        public List<GameState> States { get; } = [];
-        public Task StateChanged(Room room, GameState state)
-        {
-            lock (States) States.Add(state);
-            return Task.CompletedTask;
-        }
-        public Task RosterChanged(Room room) => Task.CompletedTask;
-        public Task RoomChanged(Room room) => Task.CompletedTask;
-        public Task ChatMessage(Room room, ChatMessage message) => Task.CompletedTask;
-        public Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
-        public Task Progress(Room room, ProgressInfo progress) => Task.CompletedTask;
-        public Task GameError(Room room, string message) => Task.CompletedTask;
-        public Task Secret(Room room, Guid playerId, SecretInfo secret) => Task.CompletedTask;
-        public Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
-    }
-
     private static Room LobbyWith(int humans, Func<int, int>? random = null)
     {
         Room room = new(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 8, MinPlayers = 2 }, random: random);
@@ -153,7 +134,7 @@ public class IntegrityTests
         room.SetState(new GameState(TuringTownModule.Id, TuringTownStages.Transition, 3, 0, null, null));
 
         GameClock clock = new(new FakeTimeProvider(), CancellationToken.None);
-        GameStages stages = new(room, new Quiet(), clock, TuringTownModule.Id, CancellationToken.None);
+        GameStages stages = new(room, new TestBroadcaster(), clock, TuringTownModule.Id, CancellationToken.None);
         Assert.True(clock.Pause());
         long before = room.State.Seq;
 
@@ -297,8 +278,8 @@ public class IntegrityTests
         room.SetConnected(here!.Id, "conn");
         FakeTimeProvider time = new();
 
-        Task<bool> first = RoomCleanup.RemoveSeatAfterGraceAsync(room, abandoned!.Id, 0, TimeSpan.FromSeconds(60), time, new Quiet());
-        Task<bool> second = RoomCleanup.RemoveSeatAfterGraceAsync(room, here.Id, 0, TimeSpan.FromSeconds(60), time, new Quiet());
+        Task<bool> first = RoomCleanup.RemoveSeatAfterGraceAsync(room, abandoned!.Id, 0, TimeSpan.FromSeconds(60), time, new TestBroadcaster());
+        Task<bool> second = RoomCleanup.RemoveSeatAfterGraceAsync(room, here.Id, 0, TimeSpan.FromSeconds(60), time, new TestBroadcaster());
         time.Advance(TimeSpan.FromSeconds(59));
         Assert.False(first.IsCompleted);
         time.Advance(TimeSpan.FromSeconds(2));

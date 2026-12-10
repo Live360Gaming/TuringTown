@@ -63,12 +63,11 @@ public class GameNightTests
     }
 
     /// <summary>A room with <c>humans</c> players and a night of games "a" and "b" on a fake clock.</summary>
-    private sealed class NightHarness : IRoomBroadcaster
+    private sealed class NightHarness : TestBroadcaster
     {
         public Room Room { get; }
         public FakeTimeProvider Time { get; } = new();
         public GameNight Night { get; }
-        public List<GameState> States { get; } = [];
         public Dictionary<string, FakeEngine> Engines { get; } = [];
         public List<(Guid PlayerId, SecretInfo Secret)> Secrets { get; } = [];
 
@@ -136,29 +135,9 @@ public class GameNightTests
             lock (States) return (T)States.Last(s => s.Stage == stage && s.GameId == GameIds.Night).Data!;
         }
 
-        public Task StateChanged(Room room, GameState state)
-        {
-            lock (States) States.Add(state);
-            return Task.CompletedTask;
-        }
-
-        public Task RosterChanged(Room room) => Task.CompletedTask;
-        public Task RoomChanged(Room room) => Task.CompletedTask;
-        public Task Secret(Room room, Guid playerId, SecretInfo secret)
+        public override Task Secret(Room room, Guid playerId, SecretInfo secret)
         {
             lock (Secrets) Secrets.Add((playerId, secret));
-            return Task.CompletedTask;
-        }
-
-        public Task ChatMessage(Room room, ChatMessage message) => Task.CompletedTask;
-        public Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
-        public Task Progress(Room room, ProgressInfo progress) => Task.CompletedTask;
-        public Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
-        public List<string> Errors { get; } = [];
-
-        public Task GameError(Room room, string message)
-        {
-            lock (Errors) Errors.Add(message);
             return Task.CompletedTask;
         }
     }

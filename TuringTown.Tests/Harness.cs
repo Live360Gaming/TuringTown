@@ -76,6 +76,42 @@ internal sealed class TestQuestionGenerator(IReadOnlyList<OnboardingQuestion>? q
 }
 
 /// <summary>
+/// A broadcaster for tests: keeps every published state, progress count and error, and ignores the rest. A harness
+/// derives from it and overrides only what it watches.
+/// </summary>
+internal class TestBroadcaster : IRoomBroadcaster
+{
+    public List<GameState> States { get; } = [];
+    public List<(int Done, int Total)> ProgressEvents { get; } = [];
+    public List<string> Errors { get; } = [];
+
+    public virtual Task StateChanged(Room room, GameState state)
+    {
+        lock (States) States.Add(state);
+        return Task.CompletedTask;
+    }
+
+    public virtual Task Progress(Room room, ProgressInfo progress)
+    {
+        lock (ProgressEvents) ProgressEvents.Add((progress.Done, progress.Total));
+        return Task.CompletedTask;
+    }
+
+    public virtual Task GameError(Room room, string message)
+    {
+        lock (Errors) Errors.Add(message);
+        return Task.CompletedTask;
+    }
+
+    public virtual Task RosterChanged(Room room) => Task.CompletedTask;
+    public virtual Task RoomChanged(Room room) => Task.CompletedTask;
+    public virtual Task ChatMessage(Room room, ChatMessage message) => Task.CompletedTask;
+    public virtual Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
+    public virtual Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
+    public virtual Task Secret(Room room, Guid playerId, SecretInfo secret) => Task.CompletedTask;
+}
+
+/// <summary>
 /// A room with a running engine on a fake clock. It records everything the engine broadcasts as JSON, exactly
 /// as SignalR would send it, so tests can check what clients could see.
 /// </summary>

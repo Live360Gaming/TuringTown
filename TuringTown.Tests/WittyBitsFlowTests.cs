@@ -25,7 +25,7 @@ internal sealed class TestWittyAgent : IWittyBotAgent
 }
 
 /// <summary>A room playing one Witty Bits game on a fake clock, recording every broadcast as the JSON a client gets.</summary>
-internal sealed class WittyHarness : IRoomBroadcaster
+internal sealed class WittyHarness : TestBroadcaster
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -35,7 +35,6 @@ internal sealed class WittyHarness : IRoomBroadcaster
     public WittyBitsEngine Engine { get; }
     public Task<GameResult> Outcome { get; }
     public List<Player> Humans { get; } = [];
-    public List<GameState> States { get; } = [];
     public List<(string Stage, string Json)> Messages { get; } = [];
 
     public WittyBitsOptions Options { get; } = new()
@@ -110,38 +109,16 @@ internal sealed class WittyHarness : IRoomBroadcaster
 
     public MatchupResultData LastResult() => (MatchupResultData)States.Last(s => s.Stage == WittyBitsStages.MatchupResult).Data!;
 
-    public Task StateChanged(Room room, GameState state)
+    public override Task StateChanged(Room room, GameState state)
     {
-        lock (States) States.Add(state);
+        base.StateChanged(room, state);
         lock (Messages) Messages.Add((state.Stage, JsonSerializer.Serialize(state, Json)));
         return Task.CompletedTask;
     }
 
-    public Task RosterChanged(Room room)
+    public override Task RosterChanged(Room room)
     {
         lock (Messages) Messages.Add((room.State.Stage, JsonSerializer.Serialize(room.GetRoster(), Json)));
-        return Task.CompletedTask;
-    }
-
-    public Task RoomChanged(Room room) => Task.CompletedTask;
-    public Task Secret(Room room, Guid playerId, SecretInfo secret) => Task.CompletedTask;
-    public Task ChatMessage(Room room, ChatMessage message) => Task.CompletedTask;
-    public Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
-    public List<(int Done, int Total)> ProgressEvents { get; } = [];
-
-    public Task Progress(Room room, ProgressInfo progress)
-    {
-        lock (ProgressEvents) ProgressEvents.Add((progress.Done, progress.Total));
-        return Task.CompletedTask;
-    }
-
-    public Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
-
-    public List<string> Errors { get; } = [];
-
-    public Task GameError(Room room, string message)
-    {
-        lock (Errors) Errors.Add(message);
         return Task.CompletedTask;
     }
 }
