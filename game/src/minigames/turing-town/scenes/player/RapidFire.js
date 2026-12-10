@@ -5,6 +5,10 @@ import {roundTitle} from '../../rounds.js';
 import {COLORS} from '../../../../core/theme.js';
 import {submitRapidAnswer} from '../../api.js';
 
+// How long typing must pause before the answer is sent, and how long to wait before the one retry of a failed send.
+const SEND_AFTER_MS = 400;
+const RETRY_AFTER_MS = 1500;
+
 // The five public questions, one at a time. Each answer is sent as it is typed, so nothing is lost when time runs out.
 export class TuringTownPlayerRapidFire extends PlayerStage {
     constructor() {
@@ -30,10 +34,14 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         input.maxLength = 200;
         input.autocomplete = 'off';
         input.addEventListener('input', () => {
-            this.answers[this.index] = input.value;
+            const index = this.index;
+            this.answers[index] = input.value;
             this.pending?.remove();
-            this.pending = this.time.delayedCall(900, () => this.send(this.index));
+            this.pending = this.time.delayedCall(SEND_AFTER_MS, () => this.send(index));
         });
+        // Leaving the box (the keyboard closes, the phone locks) sends at once, and so does the screen closing.
+        input.addEventListener('blur', () => this.flush());
+        this.events.once('shutdown', () => this.flush());
         input.addEventListener('keydown', e => {
             if (e.key === 'Enter') this.move(1);
         });
@@ -54,9 +62,15 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         if (this.metrics) this.relayout();
     }
 
-    move(step) {
+    /** Sends the answer being typed now instead of waiting for the pause after the last keystroke. */
+    flush() {
         this.pending?.remove();
-        this.send(this.index);
+        this.pending = null;
+        if (this.answers) this.send(this.index);
+    }
+
+    move(step) {
+        this.flush();
         const next = this.index + step;
         if (next >= 0 && next < this.questions.length) {
             this.index = next;
@@ -70,17 +84,29 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
     }
 
     async send(index) {
-        const text = this.answers[index].trim();
+        const text = (this.answers[index] ?? '').trim();
         if (!text || text === this.sent[index]) return;
         this.sent[index] = text;
         const visit = this.visit;
-        try {
-            await submitRapidAnswer(this.session, `q${index + 1}`, text);
-        } catch (err) {
-            if (!this.isCurrent(visit)) return;
-            this.sent[index] = '';
-            this.statusText.setText(`Question ${index + 1}: ${hubErrorMessage(err)}`).setColor(COLORS.danger);
-            this.relayout();
+        // One quiet retry: a send that failed on a flaky connection usually goes through a moment later.
+        for (let attempt = 0; ; attempt++) {
+            try {
+                await submitRapidAnswer(this.session, `q${index + 1}`, text);
+                return;
+            } catch (err) {
+                if (!this.isCurrent(visit)) return;
+                if (attempt === 0) {
+                    await new Promise(resolve => setTimeout(resolve, RETRY_AFTER_MS));
+                    if (!this.isCurrent(visit)) return;
+                    // A newer answer for the same question replaced this one while waiting: that one is sent instead.
+                    if (this.sent[index] !== text) return;
+                    continue;
+                }
+                if (this.sent[index] === text) this.sent[index] = '';
+                this.statusText.setText(`Question ${index + 1}: ${hubErrorMessage(err)}`).setColor(COLORS.danger);
+                this.relayout();
+                return;
+            }
         }
     }
 
