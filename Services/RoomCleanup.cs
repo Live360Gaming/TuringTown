@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Games;
 
@@ -17,7 +18,7 @@ internal static class RoomCleanup
     /// </summary>
     /// <returns>True if the seat was freed.</returns>
     public static async Task<bool> RemoveSeatAfterGraceAsync(Room room, Guid playerId, int disconnectCount, TimeSpan grace, TimeProvider time,
-        IRoomBroadcaster broadcaster)
+        IRoomBroadcaster broadcaster, ILogger? logger = null)
     {
         try
         {
@@ -26,9 +27,10 @@ internal static class RoomCleanup
             await broadcaster.RosterChanged(room);
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Nothing to do: the seat stays, and is cleared the next time the player drops or the room closes.
+            // The seat stays, and is cleared the next time the player drops or the room closes.
+            logger?.LogWarning(ex, "Room {Room}: could not free an abandoned seat", room.Code);
             return false;
         }
     }
@@ -37,25 +39,26 @@ internal static class RoomCleanup
     /// A night just ended: every human who is away (a dead phone, or a player who quit mid-game) gets the lobby's grace
     /// to come back, as if they had dropped in the lobby. Otherwise their seat, never ready, would block the next Start.
     /// </summary>
-    public static void ClearAwaySeatsAfterNight(Room room, TimeProvider time, IRoomBroadcaster broadcaster)
+    public static void ClearAwaySeatsAfterNight(Room room, TimeProvider time, IRoomBroadcaster broadcaster, ILogger? logger = null)
     {
         foreach ((Guid playerId, int disconnectCount) in room.AwaySeats())
-            _ = RemoveSeatAfterGraceAsync(room, playerId, disconnectCount, room.LobbyDisconnectGrace, time, broadcaster);
+            _ = RemoveSeatAfterGraceAsync(room, playerId, disconnectCount, room.LobbyDisconnectGrace, time, broadcaster, logger);
     }
 
     /// <summary>Removes a room no TV ever joined as the host (see <see cref="GameOptions.HostClaimGraceSeconds"/>).</summary>
     /// <param name="remove">Forgets the room (<see cref="RoomManager.Remove(Room)"/>).</param>
     /// <returns>True if the room was removed.</returns>
-    public static async Task<bool> RemoveUnclaimedRoomAsync(Room room, TimeSpan grace, TimeProvider time, Func<Room, bool> remove)
+    public static async Task<bool> RemoveUnclaimedRoomAsync(Room room, TimeSpan grace, TimeProvider time, Func<Room, bool> remove, ILogger? logger = null)
     {
         try
         {
             await Task.Delay(grace, time);
             return !room.IsHostClaimed && remove(room);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Nothing to do: the room stays until the server restarts.
+            // The room stays until the sweep of abandoned rooms closes it.
+            logger?.LogWarning(ex, "Room {Room}: could not remove a room no TV claimed", room.Code);
             return false;
         }
     }

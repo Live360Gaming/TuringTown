@@ -9,7 +9,8 @@ namespace TuringTown.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster broadcaster, TimeProvider time, IOptions<GameOptions> options) : ControllerBase
+public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster broadcaster, TimeProvider time, IOptions<GameOptions> options,
+    ILogger<RoomController> logger) : ControllerBase
 {
     public const string HostTokenHeader = "X-Host-Token";
 
@@ -25,7 +26,7 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
     {
         // A room with a new random code (never one already in use).
         Room room = roomManager.CreateRoom();
-        _ = RoomCleanup.RemoveUnclaimedRoomAsync(room, TimeSpan.FromSeconds(options.Value.HostClaimGraceSeconds), time, roomManager.Remove);
+        _ = RoomCleanup.RemoveUnclaimedRoomAsync(room, TimeSpan.FromSeconds(options.Value.HostClaimGraceSeconds), time, roomManager.Remove, logger);
 
         // Wrap the new code in the response
         return Ok(new CreateRoomResp(room.Code.ToString(), room.HostToken, room.GetSnapshot()));
@@ -83,7 +84,7 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
         }
 
         // A join the phone never follows up with a connection must not hold a seat (and block Start) for ever.
-        _ = RoomCleanup.RemoveSeatAfterGraceAsync(room, player.Id, disconnectCount: 0, TimeSpan.FromSeconds(options.Value.JoinConnectGraceSeconds), time, broadcaster);
+        _ = RoomCleanup.RemoveSeatAfterGraceAsync(room, player.Id, disconnectCount: 0, TimeSpan.FromSeconds(options.Value.JoinConnectGraceSeconds), time, broadcaster, logger);
 
         // Return the player id to the client.
         return Ok(new JoinRoomResp

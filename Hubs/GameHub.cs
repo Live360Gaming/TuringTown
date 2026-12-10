@@ -15,7 +15,8 @@ namespace TuringTown.Hubs;
 /// actions go through <see cref="Act"/> (checked by <see cref="GameActionRouter"/>).
 /// Client to server: the methods below. See docs/game-flow.md.
 /// </summary>
-public sealed class GameHub(RoomManager roomManager, GameCoordinator games, GameActionRouter router, IRoomBroadcaster broadcaster, RoomCloser closer, TimeProvider time) : Hub
+public sealed class GameHub(RoomManager roomManager, GameCoordinator games, GameActionRouter router, IRoomBroadcaster broadcaster, RoomCloser closer, TimeProvider time,
+    ILogger<GameHub> logger) : Hub
 {
     private const string RoleKey = "role";
     private const string RoomKey = "room";
@@ -119,7 +120,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
 
             // In the lobby the seat is only held for a short while (a refresh comes straight back).
             if (room.State.Stage == NightStages.Lobby)
-                _ = RoomCleanup.RemoveSeatAfterGraceAsync(room, playerId, room.GetDisconnectCount(playerId), room.LobbyDisconnectGrace, time, broadcaster);
+                _ = RoomCleanup.RemoveSeatAfterGraceAsync(room, playerId, room.GetDisconnectCount(playerId), room.LobbyDisconnectGrace, time, broadcaster, logger);
         }
         else if (Context.Items.TryGetValue(RoleKey, out object? role) && role as string == "host"
                  && Context.Items.TryGetValue(RoomKey, out object? hr) && hr is Room hostRoom)
