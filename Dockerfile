@@ -16,7 +16,7 @@ RUN npm run build
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["TuringTown.csproj", "./"]
+COPY ["TuringTown.csproj", "Directory.Build.props", "./"]
 RUN dotnet restore "TuringTown.csproj"
 COPY . .
 COPY --from=game-build /src/wwwroot ./wwwroot

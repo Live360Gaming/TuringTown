@@ -2,8 +2,6 @@
 
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
-        <Nullable>enable</Nullable>
-        <ImplicitUsings>enable</ImplicitUsings>
         <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
       <UserSecretsId>4295d1b4-28d5-4e6e-baaf-79201d9c609a</UserSecretsId>
   </PropertyGroup>

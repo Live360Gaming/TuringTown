@@ -1,0 +1,9 @@
+<Project>
+    <!-- Shared by every project in the repo (the server, its tests, the playground and tools/UiAudit). -->
+    <PropertyGroup>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <!-- The build has no nullable warnings; keep it that way. -->
+        <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+    </PropertyGroup>
+</Project>
