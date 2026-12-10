@@ -1,11 +1,11 @@
-﻿FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
 
 # 1. Build the Phaser 3 game (outputs to /src/wwwroot)
 # The same Node as CI (.github/workflows/ci.yml), and the exact versions in package-lock.json.
-FROM node:24-alpine AS game-build
+FROM node:25-alpine AS game-build
 WORKDIR /src/game
 COPY ["game/package*.json", "./"]
 RUN npm ci
