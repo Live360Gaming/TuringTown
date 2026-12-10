@@ -175,7 +175,6 @@ export class Host extends Scene {
 
     cleanup() {
         OVERLAYS.forEach(key => this.scene.stop(key));
-        this.network?.destroy();
         // Without a session (the room never opened) nothing else will stop the lobby music. With one, it carries on
         // into the game and the session stops it when the room is left.
         if (!getSession(this)) getMusic(this.game).stop(400);

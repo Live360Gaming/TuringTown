@@ -1,11 +1,3 @@
-import Phaser from 'phaser';
-
-export const NetworkEvents = {
-    REQUEST: 'request',   // (req)
-    RESPONSE: 'response', // (res)  res = {method, path, status, data}
-    ERROR: 'error',       // (err)  NetworkError
-};
-
 export class NetworkError extends Error {
     constructor(message, {status = 0, data = null, method, path, cause} = {}) {
         super(message, {cause});
@@ -18,14 +10,11 @@ export class NetworkError extends Error {
 }
 
 /**
- * HTTP network manager built on Phaser's event emitter.
- *
- * Every call both returns a promise AND emits events, so scenes can either
- * `await net.post(...)` or subscribe with `net.on('response', ...)`.
+ * A small JSON client over `fetch`: a base URL, default headers and a timeout. A failed call (no network, a timeout or
+ * an HTTP error) rejects with a NetworkError that carries the server's own error message when it sent one.
  */
-export class NetworkManager extends Phaser.Events.EventEmitter {
+export class NetworkManager {
     constructor({baseUrl = '', timeout = 10000, headers = {}} = {}) {
-        super();
         this.baseUrl = baseUrl.replace(/\/+$/, '');
         this.timeout = timeout;
         this.headers = {'Content-Type': 'application/json', ...headers};
@@ -43,8 +32,6 @@ export class NetworkManager extends Phaser.Events.EventEmitter {
         const onAbort = () => controller.abort();
         signal?.addEventListener('abort', onAbort);
         const timer = setTimeout(() => controller.abort(), timeout);
-
-        this.emit(NetworkEvents.REQUEST, {method, path, body});
 
         try {
             let res;
@@ -74,11 +61,7 @@ export class NetworkManager extends Phaser.Events.EventEmitter {
                 });
             }
 
-            this.emit(NetworkEvents.RESPONSE, {method, path, status: res.status, data});
             return data;
-        } catch (err) {
-            this.emit(NetworkEvents.ERROR, err);
-            throw err;
         } finally {
             clearTimeout(timer);
             signal?.removeEventListener('abort', onAbort);
@@ -89,8 +72,4 @@ export class NetworkManager extends Phaser.Events.EventEmitter {
     post(path, body, opts) { return this.request('POST', path, {...opts, body}); }
     put(path, body, opts) { return this.request('PUT', path, {...opts, body}); }
     delete(path, opts) { return this.request('DELETE', path, opts); }
-
-    destroy() {
-        this.removeAllListeners();
-    }
 }
