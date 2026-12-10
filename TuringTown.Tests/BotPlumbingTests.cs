@@ -137,7 +137,7 @@ public class BotPlumbingTests
         Guid id = Guid.NewGuid();
         Assert.Equal(id, await agent.CastVoteAsync(new VoteRequest("Red Apple", policy, 1, [new VoteCandidate(id, "Blue Kiwi")], [], context), default));
 
-        OnboardingQuestion[] questions = [.. ScriptedBotAgent.BuiltInQuestions(policy, new QuestionMix(1, 1, 1))];
+        OnboardingQuestion[] questions = [.. BuiltInQuestions.Form(policy, new QuestionMix(1, 1, 1))];
         IReadOnlyList<OnboardingAnswer> answers = await agent.AnswerOnboardingAsync(new OnboardingAnswerRequest("Red Apple", policy, questions, [], context), default);
         Assert.Null(OnboardingAnswerValidator.Validate(questions, [.. answers], 300, out _));
 

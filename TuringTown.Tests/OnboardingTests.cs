@@ -133,7 +133,7 @@ public class OnboardingTests
         {
             for (int i = 0; i < 40; i++)
             {
-                IReadOnlyList<OnboardingQuestion> questions = ScriptedBotAgent.BuiltInQuestions(policy, Mix);
+                IReadOnlyList<OnboardingQuestion> questions = BuiltInQuestions.Form(policy, Mix);
                 Assert.True(QuestionValidator.IsValid(questions, policy, Mix));
                 Assert.Equal(
                     [QuestionKind.Text, QuestionKind.SingleChoice, QuestionKind.MultiChoice],
@@ -142,7 +142,7 @@ public class OnboardingTests
 
             // A bigger form than there are built in still validates (the pools are reused).
             QuestionMix big = new(6, 7, 8);
-            Assert.True(QuestionValidator.IsValid(ScriptedBotAgent.BuiltInQuestions(policy, big), policy, big));
+            Assert.True(QuestionValidator.IsValid(BuiltInQuestions.Form(policy, big), policy, big));
         }
     }
 
@@ -151,7 +151,7 @@ public class OnboardingTests
     {
         for (int i = 0; i < 40; i++)
         {
-            foreach (OnboardingQuestion q in ScriptedBotAgent.BuiltInQuestions(Family, Mix))
+            foreach (OnboardingQuestion q in BuiltInQuestions.Form(Family, Mix))
             {
                 Assert.False(q.Mature);
                 Assert.All(q.Options, o => Assert.False(o.Mature));
@@ -169,7 +169,7 @@ public class OnboardingTests
         QuestionMix mix = new(text, single, multi);
         for (int i = 0; i < 40; i++)
         {
-            IReadOnlyList<OnboardingQuestion> form = ScriptedBotAgent.BuiltInQuestions(Mature, mix);
+            IReadOnlyList<OnboardingQuestion> form = BuiltInQuestions.Form(Mature, mix);
             Assert.True(QuestionValidator.IsValid(form, Mature, mix));
             Assert.Contains(form, q => q.Mature);
         }
@@ -355,7 +355,7 @@ public class OnboardingTests
         {
             for (int i = 0; i < 40; i++)
             {
-                IReadOnlyList<OnboardingQuestion> questions = ScriptedBotAgent.BuiltInQuestions(policy, Mix);
+                IReadOnlyList<OnboardingQuestion> questions = BuiltInQuestions.Form(policy, Mix);
                 // Once with no humans to copy, once copying some.
                 OnboardingAnswer[] none = [];
                 OnboardingAnswer[] humans = Harness.AnswersFor(questions, "hi");

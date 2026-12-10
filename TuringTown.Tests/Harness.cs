@@ -72,7 +72,7 @@ internal static class TestContext
 internal sealed class TestQuestionGenerator(IReadOnlyList<OnboardingQuestion>? questions = null) : IQuestionGenerator
 {
     public Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest request, CancellationToken ct) =>
-        Task.FromResult(questions ?? ScriptedBotAgent.BuiltInQuestions(request.Policy, request.Mix));
+        Task.FromResult(questions ?? BuiltInQuestions.Form(request.Policy, request.Mix));
 }
 
 /// <summary>

@@ -250,7 +250,7 @@ Two roles, both in `Services/Games/TuringTown/Ai/`, and every call takes the roo
   `MultiChoice` questions) during the Tutorial. It has no persona and no game context.
 
 - `ScriptedBotAgent` and `BuiltInQuestionGenerator` work offline and are the defaults. They are also the fallbacks.
-  The built-in questions (`ScriptedBotAgent.BuiltInQuestions`) are opinion questions of every kind; the scripted bot
+  The built-in questions (`BuiltInQuestions.Form`) are opinion questions of every kind; the scripted bot
   answers every kind validly, picking from what the humans picked. It is built not to be predictable: each bot has its
   own `BotVoice` (casing, punctuation, pet fillers, the odd typo or emoji, how chatty it is, leaning towards how the room
   wrote), chooses what to say by intent from large pools (react, answer, accuse with a reason, defend, joke), brings up

@@ -355,7 +355,7 @@ public class FoundryAgentTests
 
     // ---------------------------------------------------------------- the onboarding form
 
-    private static readonly OnboardingQuestion[] Form = [.. ScriptedBotAgent.BuiltInQuestions(AiKit.Family, new QuestionMix(1, 1, 1))];
+    private static readonly OnboardingQuestion[] Form = [.. BuiltInQuestions.Form(AiKit.Family, new QuestionMix(1, 1, 1))];
 
     private static OnboardingAnswerRequest AnswerRequest(BotContext ctx) => new(ctx.BotAlias, AiKit.Family, Form, [], ctx);
 

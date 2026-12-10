@@ -167,7 +167,7 @@ public class BotEvalTests(ITestOutputHelper output)
         Real real = BuildReal();
         BotContext ctx = AiKit.Ctx();
         ChatLine[] lines = [new("Blue Kiwi", "who is the bot here"), new("Green Pear", "no clue lol"), new("Blue Kiwi", "you have been quiet red apple")];
-        OnboardingQuestion[] form = [.. ScriptedBotAgent.BuiltInQuestions(AiKit.Family, new QuestionMix(1, 1, 1))];
+        OnboardingQuestion[] form = [.. BuiltInQuestions.Form(AiKit.Family, new QuestionMix(1, 1, 1))];
         List<string> failures = [];
 
         async Task Try(string name, Func<Task> call)

@@ -38,7 +38,7 @@ public sealed partial class TuringTownEngine
                     {
                         // An era question keeps its place: a plain single choice in its stead would break the mix.
                         if (adjusted[i].IsEra) continue;
-                        foreach (OnboardingQuestion candidate in ScriptedBotAgent.QuestionCandidates(policy, adjusted[i].Kind, matureOnly: true))
+                        foreach (OnboardingQuestion candidate in BuiltInQuestions.QuestionCandidates(policy, adjusted[i].Kind, matureOnly: true))
                         {
                             OnboardingQuestion replacement = candidate with { Id = adjusted[i].Id };
                             if (!QuestionValidator.IsValid([replacement], policy, 1) || !await QuestionsAllowedAsync([replacement], policy, toneSearch.Token, checkedTexts)) continue;
@@ -100,7 +100,7 @@ public sealed partial class TuringTownEngine
         {
             if (count <= 0) continue;
             List<OnboardingQuestion> accepted = [];
-            IReadOnlyList<OnboardingQuestion> candidates = ScriptedBotAgent.QuestionCandidates(policy, kind, kind == matureKind);
+            IReadOnlyList<OnboardingQuestion> candidates = BuiltInQuestions.QuestionCandidates(policy, kind, kind == matureKind);
             foreach (OnboardingQuestion candidate in candidates)
             {
                 OnboardingQuestion question = candidate with { Id = "candidate" };
@@ -116,7 +116,7 @@ public sealed partial class TuringTownEngine
         List<OnboardingQuestion> eras = [];
         if (_opt.Mix.Era > 0)
         {
-            foreach (OnboardingQuestion candidate in ScriptedBotAgent.EraCandidates())
+            foreach (OnboardingQuestion candidate in BuiltInQuestions.EraCandidates())
             {
                 OnboardingQuestion question = candidate with { Id = "candidate" };
                 if (QuestionValidator.IsValid([question], policy, 1) && await QuestionsAllowedAsync([question], policy, ct, checkedTexts))

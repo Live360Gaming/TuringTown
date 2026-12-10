@@ -18,7 +18,7 @@ public interface IQuestionGenerator
 public sealed class BuiltInQuestionGenerator : IQuestionGenerator
 {
     public Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest request, CancellationToken ct) =>
-        Task.FromResult(ScriptedBotAgent.BuiltInQuestions(request.Policy, request.Mix));
+        Task.FromResult(BuiltInQuestions.Form(request.Policy, request.Mix));
 }
 
 /// <summary>

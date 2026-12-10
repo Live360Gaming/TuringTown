@@ -65,12 +65,12 @@ public class EraQuestionTests
         {
             foreach (ContentPolicy policy in new[] { Family, Mature })
             {
-                IReadOnlyList<OnboardingQuestion> form = ScriptedBotAgent.BuiltInQuestions(policy, mix);
+                IReadOnlyList<OnboardingQuestion> form = BuiltInQuestions.Form(policy, mix);
                 Assert.True(QuestionValidator.IsValid(form, policy, mix), QuestionValidator.Problem(form, policy, mix));
                 Assert.Single(form, q => q.IsEra);
             }
         }
-        Assert.All(ScriptedBotAgent.EraCandidates(), q => Assert.True(QuestionValidator.IsValid([q with { Id = "q1" }], Family, 1)));
+        Assert.All(BuiltInQuestions.EraCandidates(), q => Assert.True(QuestionValidator.IsValid([q with { Id = "q1" }], Family, 1)));
     }
 
     [Fact]

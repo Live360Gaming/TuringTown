@@ -93,7 +93,7 @@ public class AnswerPrivacyTests
     [Fact]
     public void A_scripted_text_answer_never_copies_a_human()
     {
-        IReadOnlyList<OnboardingQuestion> form = ScriptedBotAgent.BuiltInQuestions(Family, new QuestionMix(1, 0, 0));
+        IReadOnlyList<OnboardingQuestion> form = BuiltInQuestions.Form(Family, new QuestionMix(1, 0, 0));
         OnboardingQuestion q = form[0];
 
         for (int i = 0; i < 50; i++)

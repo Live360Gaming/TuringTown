@@ -385,7 +385,7 @@ internal sealed class Session
     /// <summary>The form: the humans get scripted answers, then the bots answer like in the game (they see the humans' answers).</summary>
     private async Task OnboardAsync()
     {
-        IReadOnlyList<OnboardingQuestion> questions = ScriptedBotAgent.BuiltInQuestions(_opt.Policy, new QuestionMix(2, 1, 1));
+        IReadOnlyList<OnboardingQuestion> questions = BuiltInQuestions.Form(_opt.Policy, new QuestionMix(2, 1, 1));
         List<OnboardingAnswer> human = [];
         foreach (Seat _ in _seats.Where(x => !x.IsBot))
             human.AddRange(questions.Select(q => ScriptedBotAgent.ScriptedAnswer(q, human)));
