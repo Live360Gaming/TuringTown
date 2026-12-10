@@ -56,11 +56,16 @@ internal sealed class NightRun : IAsyncDisposable
         Assert.True(Coordinator.TryGetNight(Room, out GameNight? night));
 
         long pressed = 0;
+        bool left = false;
         for (int i = 0; i < 20000; i++)
         {
             if (night!.Completion.IsCompleted) break;
 
             GameState state = Room.State;
+            // Back in the lobby: the clock stops here, so lobby timers (the away seats' grace) start from the night's
+            // end. Advancing until the night's task completes let a slow machine eat that grace before a test looked.
+            if (state.Stage != NightStages.Lobby) left = true;
+            else if (left) break;
             if (state.StageSeq != pressed)
             {
                 if (state.Stage == CommonStages.Tutorial && Coordinator.TryGetEngine(Room, out IGameEngine? engine) && engine is IHasTutorial tutorial && tutorial.TutorialDone() is null)
