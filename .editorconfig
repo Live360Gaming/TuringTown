@@ -1,0 +1,13 @@
+root = true
+
+# Line endings, charset (some files keep a BOM) and final newlines are deliberately not set: files differ, and each
+# keeps its own (see CLAUDE.md). An editor must not rewrite a file it only touches.
+
+[*]
+indent_style = space
+
+[*.{cs,csproj,props,targets,slnx,js,mjs,html,css}]
+indent_size = 4
+
+[*.{json,yml,yaml,md}]
+indent_size = 2
