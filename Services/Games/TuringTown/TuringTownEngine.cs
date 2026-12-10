@@ -17,11 +17,11 @@ namespace TuringTown.Services.Games;
 /// </summary>
 public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasChat, IRevealsSeats
 {
-    private sealed class ContentUnavailableException : Exception { }
+    internal sealed class ContentUnavailableException : Exception { }
 
     private readonly Room _room;
     private readonly IBotAgent _agent;
-    private readonly IQuestionGenerator _questionGenerator;
+    private readonly OnboardingFormBuilder _form;
     private readonly IShowHost _host;
     private readonly IBotMemoryStore _memory;
     private readonly IGameArchive _archive;
@@ -99,7 +99,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         _room = room;
         _kit = new EngineKit(room, broadcaster);
         _agent = agent;
-        _questionGenerator = questionGenerator;
+        _form = new OnboardingFormBuilder(questionGenerator, contentFilter, options.Mix, _random, logger, room.Code);
         _memory = memory;
         _archive = archive;
         _contentFilter = contentFilter;
@@ -153,7 +153,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             await _broadcaster.RosterChanged(_room);
 
             // Question generation runs during the tutorial so the AI's latency is hidden.
-            Task<IReadOnlyList<OnboardingQuestion>> questions = GenerateQuestionsAsync();
+            Task<IReadOnlyList<OnboardingQuestion>> questions = _form.BuildAsync(_room.ContentPolicy, _cts.Token);
 
             Task<RunSheet> sheet = PlanShowAsync();
 

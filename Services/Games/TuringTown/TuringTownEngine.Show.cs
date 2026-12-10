@@ -58,7 +58,7 @@ public sealed partial class TuringTownEngine
     {
         OnboardingQuestion[] questions = texts.Select((t, i) => new OnboardingQuestion($"s{i}", t, false)).ToArray();
         return QuestionValidator.IsValid(questions, _room.ContentPolicy, questions.Length)
-               && await QuestionsAllowedAsync(questions, _room.ContentPolicy, _cts.Token);
+               && await _form.AllowedAsync(questions, _room.ContentPolicy, _cts.Token);
     }
 
     private async Task<string> LiveTopicAsync(ChatLine[] answers)
