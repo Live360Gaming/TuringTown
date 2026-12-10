@@ -5,10 +5,10 @@ info:
 
 http:
   method: PUT
-  url: "{{TURING_TOWN_API}}/room/2169-14B7/settings"
+  url: "{{TURING_TOWN_API}}/room/{{ROOM_CODE}}/settings"
   headers:
     - name: X-Host-Token
-      value: "<hostToken from Create Room>"
+      value: "{{HOST_TOKEN}}"
   body:
     type: json
     data: |-

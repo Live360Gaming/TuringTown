@@ -3,3 +3,9 @@ variables:
   - name: TURING_TOWN_API
     value: http://localhost:5278/api
     description: ""
+  - name: ROOM_CODE
+    value: ""
+    description: "The roomCode from Create Room (for example 2169-14B7)"
+  - name: HOST_TOKEN
+    value: ""
+    description: "The hostToken from Create Room, sent as X-Host-Token"
