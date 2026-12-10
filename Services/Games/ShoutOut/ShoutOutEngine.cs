@@ -33,7 +33,8 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     private readonly ILogger _logger;
     private readonly NightContext? _night;
     private readonly IRandomSource _random;
-    private readonly CancellationTokenSource _cts = new();
+    private readonly EngineKit _kit;
+    private CancellationTokenSource _cts => _kit.Lifetime;
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
@@ -65,6 +66,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     {
         _random = random ?? CryptoRandomSource.Instance;
         _room = room;
+        _kit = new EngineKit(room, broadcaster);
         _trivia = trivia;
         _contentFilter = contentFilter;
         _broadcaster = broadcaster;
@@ -80,23 +82,9 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
 
     public string GameKey => ShoutOutModule.Id;
 
-    public void Cancel()
-    {
-        try
-        {
-            _cts.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Already finished.
-        }
-    }
+    public void Cancel() => _kit.Cancel();
 
-    public void Dispose()
-    {
-        _cts.Cancel();
-        _cts.Dispose();
-    }
+    public void Dispose() => _kit.Dispose();
 
     // ---------------------------------------------------------------- the game
 
@@ -357,8 +345,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         lock (_gate)
-            return seats.Select(s => new Standing(s.Id, s.Alias, _points.GetValueOrDefault(s.Id)))
-                .OrderByDescending(s => s.Points).ThenBy(s => s.Alias, StringComparer.Ordinal).ToArray();
+            return EngineKit.Standings(seats, _points);
     }
 
     private void AddPoints(Guid player, int points)
@@ -474,14 +461,13 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         {
             if (_room.State.Stage != ShoutOutStages.Categories) return;
             stageSeq = _room.StageSeq;
-            PlayerSeat[] required = _room.GetSeats().Where(s => s.IsBot || s.Connected).ToArray();
+            PlayerSeat[] required = _kit.RequiredSeats();
             total = required.Length;
             done = required.Count(s => _categoryVotes.ContainsKey(s.Id));
             signal = _signal;
         }
 
-        await _broadcaster.Progress(_room, new ProgressInfo(stageSeq, done, total));
-        if (done >= total) signal.TrySetResult();
+        await _kit.ReportProgressAsync(stageSeq, done, total, signal);
     }
 
     // ---------------------------------------------------------------- calls from the hub (return an error message, or null)
@@ -533,7 +519,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     /// <summary>A player picks up to <see cref="ShoutOutOptions.MaxCategoryPicks"/> categories. They can change them until the vote ends.</summary>
     public async Task<string?> VoteCategoriesAsync(Guid playerId, IReadOnlyList<string>? categoryIds)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_clock.IsPaused) return "The game is paused.";
         string[] ids = (categoryIds ?? []).Distinct().ToArray();
         if (ids.Length is 0) return "Pick at least one category.";
@@ -552,14 +538,14 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
 
     public string? Buzz(Guid playerId)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_clock.IsPaused) return "The game is paused.";
         return TryBuzz(playerId, out string? error) ? null : error;
     }
 
     public string? Answer(Guid playerId, string? optionId)
     {
-        if (!_room.TryGetSeat(playerId, out PlayerSeat seat) || seat.IsBot) return "Unknown player.";
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
         if (_clock.IsPaused) return "The game is paused.";
         return TryAnswer(playerId, optionId, out string? error) ? null : error;
     }
