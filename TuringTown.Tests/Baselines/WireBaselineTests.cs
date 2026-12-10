@@ -23,7 +23,7 @@ using TuringTown.Services.Storage;
 namespace TuringTown.Tests.Baselines;
 
 /// <summary>
-/// Pins the contracts that the game-independence refactor must not change by accident (see Baseline): which data type
+/// Pins the contracts clients and deployments depend on, so a change shows up in review (see Baseline): which data type
 /// each stage of each game sends, the JSON shape of every type a client receives, the hub's methods and events, and
 /// every settings key with its value.
 /// </summary>
@@ -50,7 +50,8 @@ public partial class WireBaselineTests
 
     /// <summary>
     /// A whole night (every game, the AI's order) sends, for each stage, only the data type the golden file names for
-    /// it. Updating merges what this run saw into the file, so a stage a run happened to skip stays listed.
+    /// it. Updating merges what this run saw into the file, so a stage a run happened to skip stays listed, and drops a
+    /// line whose stage no longer exists in any <c>*Stages</c> class.
     /// </summary>
     [Fact]
     public async Task Every_stage_sends_the_data_type_the_baseline_names()
@@ -63,7 +64,9 @@ public partial class WireBaselineTests
 
         if (Baseline.Updating)
         {
-            // Lines added by hand (a stage a run where nobody acts never reaches) are kept, and so are the comments.
+            // Lines added by hand (a stage a run where nobody acts never reaches) are kept while their stage exists, and so
+            // are the comments.
+            golden.RemoveWhere(l => !KnownStages.Value.Contains(l.Split(' ')[1]));
             golden.UnionWith(seen);
             string[] comments = (Baseline.Read(StagesFile) ?? "").Split('\n').Where(l => l.StartsWith('#')).ToArray();
             Baseline.Write(StagesFile, string.Join('\n', comments.Concat(golden)) + "\n");
@@ -77,6 +80,22 @@ public partial class WireBaselineTests
         // Every registered game played, so each must be in the file.
         foreach (IGameModule module in run.Catalog.Modules)
             Assert.Contains(golden, l => l.StartsWith(module.GameId + " ", StringComparison.Ordinal));
+    }
+
+    /// <summary>Every stage name the server declares: the constants of each <c>*Stages</c> class.</summary>
+    private static readonly Lazy<HashSet<string>> KnownStages = new(() => typeof(NightStages).Assembly.GetTypes()
+        .Where(t => t.IsAbstract && t.IsSealed && t.Name.EndsWith("Stages", StringComparison.Ordinal))
+        .SelectMany(t => t.GetFields(BindingFlags.Public | BindingFlags.Static))
+        .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+        .Select(f => (string)f.GetRawConstantValue()!)
+        .ToHashSet(StringComparer.Ordinal));
+
+    /// <summary>A line of the golden file names a stage that no longer exists: regenerating would drop it.</summary>
+    [Fact]
+    public void Every_stage_in_the_baseline_still_exists()
+    {
+        string[] gone = Lines(Baseline.Read(StagesFile)).Where(l => !KnownStages.Value.Contains(l.Split(' ')[1])).ToArray();
+        Assert.True(gone.Length == 0, $"Baselines/{StagesFile} lists stages that no longer exist; regenerate it with {Baseline.UpdateVariable}=1:\n{string.Join('\n', gone)}");
     }
 
     private static string StageLine(GameState state) => $"{state.GameId} {state.Stage} {state.Data?.GetType().Name ?? "none"}";
