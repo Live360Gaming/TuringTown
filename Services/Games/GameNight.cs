@@ -375,8 +375,7 @@ public sealed partial class GameNight : IDisposable
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         lock (_gate)
-            return seats.Select(s => new Standing(s.Id, s.Alias, _seatPoints.GetValueOrDefault(s.Id)))
-                .OrderByDescending(s => s.Points).ThenBy(s => s.Alias, StringComparer.Ordinal).ToArray();
+            return EngineKit.Standings(seats, _seatPoints);
     }
 
     /// <summary>
