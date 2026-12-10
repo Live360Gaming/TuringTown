@@ -1,4 +1,5 @@
 using System.Text;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -60,7 +61,7 @@ public sealed class BotVoice
     /// Writes <paramref name="text"/> the way this bot types. Put any "@Alias" mention in front of the result, never
     /// through here, so the alias stays exact. <paramref name="chat"/> allows fillers and emoji (not used on the form).
     /// </summary>
-    public string Apply(string text, Random rng, bool chat = true)
+    public string Apply(string text, IRandomSource rng, bool chat = true)
     {
         string body = text.Trim();
 
@@ -78,7 +79,7 @@ public sealed class BotVoice
     }
 
     /// <summary>Swaps two neighbouring letters in one longer word, like a thumb slipping.</summary>
-    private static string Typo(string text, Random rng)
+    private static string Typo(string text, IRandomSource rng)
     {
         string[] words = text.Split(' ');
         int[] candidates = Enumerable.Range(0, words.Length).Where(i => words[i].Length > 4 && words[i].All(char.IsLetter)).ToArray();

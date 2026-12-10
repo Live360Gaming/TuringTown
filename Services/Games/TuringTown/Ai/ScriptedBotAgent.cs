@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using TuringTown.Models;
 using TuringTown.Services.Games;
@@ -11,15 +10,18 @@ namespace TuringTown.Services.Ai;
 ///
 /// It tries hard not to be predictable: every bot has its own <see cref="BotVoice"/>, picks what to say by intent
 /// (react, ask, accuse with a reason, defend, joke) from large pools, brings up its own form answers, never repeats
-/// one of its recent lines, and votes the way a person tends to (with the room, against whoever accused it).
+/// one of its recent lines, and votes the way a person tends to (with the room, against whoever accused it). Its dice
+/// are <paramref name="random"/> (the app's real ones by default), so a test can make it repeatable.
 /// </summary>
-public sealed partial class ScriptedBotAgent : IBotAgent
+public sealed partial class ScriptedBotAgent(IRandomSource? random = null) : IBotAgent
 {
+    private readonly IRandomSource _random = random ?? CryptoRandomSource.Instance;
+
     // ---------------------------------------------------------------- answering the form
 
     public Task<IReadOnlyList<OnboardingAnswer>> AnswerOnboardingAsync(OnboardingAnswerRequest request, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<OnboardingAnswer>>(request.Questions
-            .Select(q => ScriptedAnswer(q, request.HumanAnswers, request.Context.Key.BotId))
+            .Select(q => ScriptedAnswer(q, request.HumanAnswers, request.Context.Key.BotId, _random))
             .ToArray());
 
     /// <summary>
@@ -33,7 +35,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
     {
         random ??= CryptoRandomSource.Instance;
         if (question.Kind == QuestionKind.Text)
-            return new OnboardingAnswer(question.Id, ScriptedText(question, humanAnswers, botId ?? Guid.NewGuid()), []);
+            return new OnboardingAnswer(question.Id, ScriptedText(question, humanAnswers, botId ?? Guid.NewGuid(), random), []);
 
         List<string[]> humanPicks = humanAnswers
             .Where(a => a.QuestionId == question.Id && a.OptionIds is { Count: > 0 })
@@ -68,7 +70,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         return new OnboardingAnswer(question.Id, "", question.Options.Where(o => chosen.Contains(o.Id)).Select(o => o.Id).ToArray());
     }
 
-    private static string ScriptedText(OnboardingQuestion question, IReadOnlyList<OnboardingAnswer> humanAnswers, Guid botId)
+    private static string ScriptedText(OnboardingQuestion question, IReadOnlyList<OnboardingAnswer> humanAnswers, Guid botId, IRandomSource random)
     {
         string[] allHuman = humanAnswers.Select(a => a.Text ?? "").Where(t => t.Trim().Length > 0).ToArray();
         string[] forThis = humanAnswers.Where(a => a.QuestionId == question.Id).Select(a => a.Text ?? "").Where(t => t.Trim().Length > 0).ToArray();
@@ -86,15 +88,15 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         string result = "";
         for (int attempt = 0; attempt < 6; attempt++)
         {
-            string answer = Pick(pool);
+            string answer = random.Pick(pool);
             if (typical > 0)
             {
-                string other = Pick(pool);
+                string other = random.Pick(pool);
                 if (Math.Abs(other.Length - typical) < Math.Abs(answer.Length - typical)) answer = other;
             }
 
             // Checked again once typed in the bot's voice, which may have changed a word or two.
-            result = voice.Apply(answer, Random.Shared, chat: false);
+            result = voice.Apply(answer, random, chat: false);
             if (!Games.OnboardingAnswerValidator.IsNearCopy(result, forThis)) break;
         }
         return result;
@@ -166,7 +168,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
     {
         BotContext ctx = request.Context;
         BotVoice voice = BotVoice.For(ctx.Key.BotId, ctx.Style);
-        Random rng = Random.Shared;
+        IRandomSource rng = _random;
 
         HashSet<string> recentlySaid = new(ctx.OwnLines.Select(l => Normal(l.Text)).Concat(request.Recent.Select(l => Normal(l.Text))));
 
@@ -195,7 +197,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         return Task.FromResult<string?>(null);
     }
 
-    private static (string? Mention, string? Body) ReplyToMention(ChatRequest request, Random rng)
+    private static (string? Mention, string? Body) ReplyToMention(ChatRequest request, IRandomSource rng)
     {
         ChatLine said = request.Mentions[^1];
         BotContext ctx = request.Context;
@@ -204,7 +206,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         return rng.Next(100) < 70 ? result : (null, result.Body);
     }
 
-    private static (string? Mention, string? Body) ReplyBody(ChatRequest request, ChatLine said, BotContext ctx, Random rng)
+    private static (string? Mention, string? Body) ReplyBody(ChatRequest request, ChatLine said, BotContext ctx, IRandomSource rng)
     {
         string[] others = request.OtherPlayers.Where(p => p != said.Alias).ToArray();
 
@@ -240,7 +242,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         return words.Any(w => Regex.IsMatch(message, $@"\b{Regex.Escape(w)}\b", RegexOptions.IgnoreCase));
     }
 
-    internal static (string? Mention, string? Body) FreeLine(ChatRequest request, BotVoice voice, Random rng)
+    internal static (string? Mention, string? Body) FreeLine(ChatRequest request, BotVoice voice, IRandomSource rng)
     {
         BotContext ctx = request.Context;
         // ChatLine is a struct: cast first, or "none" would come back as an empty line instead of null.
@@ -283,7 +285,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
     }
 
     /// <summary>A short piece of an answer to quote: one picked option, or the first few words of a text answer.</summary>
-    private static string Quote(string answer, QuestionKind kind, Random rng)
+    private static string Quote(string answer, QuestionKind kind, IRandomSource rng)
     {
         if (kind != QuestionKind.Text)
         {
@@ -295,7 +297,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
         return string.Join(' ', words.Take(5)).TrimEnd('.', ',', '!').ToLowerInvariant();
     }
 
-    private static string? OwnAnswer(BotContext ctx, Random rng)
+    private static string? OwnAnswer(BotContext ctx, IRandomSource rng)
     {
         PersonaAnswer[] mine = ctx.Persona
             .Where(p => p.Kind == QuestionKind.Text ? !string.IsNullOrWhiteSpace(p.Text) : p.ChosenOptions.Count > 0)
@@ -327,7 +329,7 @@ public sealed partial class ScriptedBotAgent : IBotAgent
             return heat / (heat + 2);
         }).ToArray();
 
-        return Task.FromResult<Guid?>(request.Candidates[VoteChoice.Pick(suspicion, Random.Shared.NextDouble())].Id);
+        return Task.FromResult<Guid?>(request.Candidates[VoteChoice.Pick(suspicion, _random.NextDouble())].Id);
     }
 
     /// <summary>How much the room has been talking about <paramref name="alias"/>: 2 per accusing mention, 1 per other mention.</summary>
@@ -343,7 +345,6 @@ public sealed partial class ScriptedBotAgent : IBotAgent
 
     private static string Normal(string text) => new(text.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
-    private static T Pick<T>(T[] pool) => pool[RandomNumberGenerator.GetInt32(pool.Length)];
 
-    private static string Pick(string[] pool, Random rng) => pool[rng.Next(pool.Length)];
+    private static string Pick(string[] pool, IRandomSource rng) => pool[rng.Next(pool.Length)];
 }

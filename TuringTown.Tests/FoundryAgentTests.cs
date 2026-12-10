@@ -115,9 +115,12 @@ public class FoundryAgentTests
         Assert.NotEqual(BotPersonality.For(first.Key).Openers[0], BotPersonality.For(second.Key).Openers[0]);
     }
 
-    private sealed class FixedRandom : Random
+    private sealed class FixedRandom : IRandomSource
     {
-        public override int Next(int maxValue) => maxValue == 100 ? 42 : 0;
+        public int Next(int maxExclusive) => maxExclusive == 100 ? 42 : 0;
+        public int Next(int minInclusive, int maxExclusive) => minInclusive;
+        public double NextDouble() => 0;
+        public void Shuffle<T>(Span<T> items) { }
     }
 
     [Fact]

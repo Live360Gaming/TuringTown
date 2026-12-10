@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -139,80 +139,82 @@ public static class BuiltInQuestions
     /// Used by <see cref="BuiltInQuestionGenerator"/>, and directly by the engine when a generator returns questions
     /// that fail validation. Hand-written opinion questions of every kind, picked at random, in a random order.
     /// </summary>
-    public static IReadOnlyList<OnboardingQuestion> Form(ContentPolicy policy, QuestionMix mix)
+    public static IReadOnlyList<OnboardingQuestion> Form(ContentPolicy policy, QuestionMix mix, IRandomSource? random = null)
     {
+        random ??= CryptoRandomSource.Instance;
         List<OnboardingQuestion> picked = [];
 
         TextTemplate[] textPool = policy.FamilyFriendly ? FamilyText : [.. FamilyText, .. MatureText];
-        foreach (TextTemplate t in Draw(textPool, mix.Text))
+        foreach (TextTemplate t in Draw(textPool, mix.Text, random))
             picked.Add(new OnboardingQuestion("", QuestionKind.Text, t.Text, t.Mature, [], 0, 0));
 
         ChoiceTemplate[] singles = policy.FamilyFriendly ? FamilySingle : [.. FamilySingle, .. MatureSingle];
-        foreach (ChoiceTemplate t in Draw(singles, mix.SingleChoice))
-            picked.Add(ToQuestion(t, QuestionKind.SingleChoice));
+        foreach (ChoiceTemplate t in Draw(singles, mix.SingleChoice, random))
+            picked.Add(ToQuestion(t, QuestionKind.SingleChoice, random));
 
         ChoiceTemplate[] multis = policy.FamilyFriendly ? FamilyMulti : [.. FamilyMulti, .. MatureMulti];
-        foreach (ChoiceTemplate t in Draw(multis, mix.MultiChoice))
-            picked.Add(ToQuestion(t, QuestionKind.MultiChoice));
+        foreach (ChoiceTemplate t in Draw(multis, mix.MultiChoice, random))
+            picked.Add(ToQuestion(t, QuestionKind.MultiChoice, random));
 
         // A mature room gets one mature question; never in place of an era question, which keeps the mix.
         int[] swappable = picked.Select((q, i) => (q, i)).Where(x => !x.q.IsEra).Select(x => x.i).ToArray();
         if (!policy.FamilyFriendly && swappable.Length > 0 && !picked.Any(q => q.Mature))
         {
-            int index = swappable[RandomNumberGenerator.GetInt32(swappable.Length)];
-            picked[index] = MatureQuestion(picked[index].Kind);
+            int index = random.Pick(swappable);
+            picked[index] = MatureQuestion(picked[index].Kind, random);
         }
 
-        foreach (EraTemplate t in Draw(EraPool, mix.Era))
-            picked.Add(ToEraQuestion(t));
+        foreach (EraTemplate t in Draw(EraPool, mix.Era, random))
+            picked.Add(ToEraQuestion(t, random));
 
-        return picked
-            .OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+        return random.Shuffled(picked)
             .Select((q, i) => q with { Id = $"q{i + 1}" })
             .ToArray();
     }
 
-    internal static OnboardingQuestion MatureQuestion(QuestionKind kind) => kind switch
+    internal static OnboardingQuestion MatureQuestion(QuestionKind kind, IRandomSource random) => kind switch
     {
-        QuestionKind.Text => TextQuestion(Pick(MatureText)),
-        QuestionKind.SingleChoice => ToQuestion(Pick(MatureSingle), kind),
-        QuestionKind.MultiChoice => ToQuestion(Pick(MatureMulti), kind),
+        QuestionKind.Text => TextQuestion(random.Pick(MatureText)),
+        QuestionKind.SingleChoice => ToQuestion(random.Pick(MatureSingle), kind, random),
+        QuestionKind.MultiChoice => ToQuestion(random.Pick(MatureMulti), kind, random),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
     private static OnboardingQuestion TextQuestion(TextTemplate t) =>
         new("", QuestionKind.Text, t.Text, t.Mature, [], 0, 0);
 
-    internal static IReadOnlyList<OnboardingQuestion> QuestionCandidates(ContentPolicy policy, QuestionKind kind, bool matureOnly = false)
+    internal static IReadOnlyList<OnboardingQuestion> QuestionCandidates(ContentPolicy policy, QuestionKind kind, bool matureOnly = false,
+        IRandomSource? random = null)
     {
+        random ??= CryptoRandomSource.Instance;
         IEnumerable<OnboardingQuestion> questions = kind switch
         {
             QuestionKind.Text => FamilyText.Concat(MatureText).Select(TextQuestion),
-            QuestionKind.SingleChoice => FamilySingle.Concat(MatureSingle).Select(t => ToQuestion(t, kind)),
-            QuestionKind.MultiChoice => FamilyMulti.Concat(MatureMulti).Select(t => ToQuestion(t, kind)),
+            QuestionKind.SingleChoice => FamilySingle.Concat(MatureSingle).Select(t => ToQuestion(t, kind, random)),
+            QuestionKind.MultiChoice => FamilyMulti.Concat(MatureMulti).Select(t => ToQuestion(t, kind, random)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
-        return questions.Where(q => (!policy.FamilyFriendly || !q.Mature) && (!matureOnly || q.Mature))
-            .OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)).ToArray();
+        return random.Shuffled(questions.Where(q => (!policy.FamilyFriendly || !q.Mature) && (!matureOnly || q.Mature)));
     }
 
     /// <summary>The built-in era questions, in a random order, for the engine's fallback form.</summary>
-    internal static IReadOnlyList<OnboardingQuestion> EraCandidates() =>
-        EraPool.Select(ToEraQuestion).OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)).ToArray();
-
-    private static OnboardingQuestion ToEraQuestion(EraTemplate t)
+    internal static IReadOnlyList<OnboardingQuestion> EraCandidates(IRandomSource? random = null)
     {
-        QuestionOption[] options = t.Options
-            .OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+        random ??= CryptoRandomSource.Instance;
+        return random.Shuffled(EraPool.Select(t => ToEraQuestion(t, random)));
+    }
+
+    private static OnboardingQuestion ToEraQuestion(EraTemplate t, IRandomSource random)
+    {
+        QuestionOption[] options = random.Shuffled(t.Options)
             .Select((o, i) => new QuestionOption(((char)('a' + i)).ToString(), o.Option, false, o.Era))
             .ToArray();
         return new OnboardingQuestion("", QuestionKind.SingleChoice, t.Text, false, options, 1, 1);
     }
 
-    private static OnboardingQuestion ToQuestion(ChoiceTemplate t, QuestionKind kind)
+    private static OnboardingQuestion ToQuestion(ChoiceTemplate t, QuestionKind kind, IRandomSource random)
     {
-        QuestionOption[] options = t.Options
-            .OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue))
+        QuestionOption[] options = random.Shuffled(t.Options)
             .Select((text, i) => new QuestionOption(((char)('a' + i)).ToString(), text, false))
             .ToArray();
         return new OnboardingQuestion("", kind, t.Text, t.Mature, options, 1, kind == QuestionKind.SingleChoice ? 1 : Math.Min(t.MaxSelect, options.Length));
@@ -222,11 +224,11 @@ public static class BuiltInQuestions
     /// Takes <paramref name="count"/> distinct items at random, starting over with a fresh shuffle if the pool is
     /// smaller than the count (a game configured with more questions than there are built in).
     /// </summary>
-    private static List<T> Draw<T>(T[] pool, int count)
+    private static List<T> Draw<T>(T[] pool, int count, IRandomSource random)
     {
         List<T> result = [];
         while (result.Count < count && pool.Length > 0)
-            result.AddRange(pool.OrderBy(_ => RandomNumberGenerator.GetInt32(int.MaxValue)).Take(count - result.Count));
+            result.AddRange(random.Shuffled(pool).Take(count - result.Count));
         return result;
     }
 
@@ -234,5 +236,4 @@ public static class BuiltInQuestions
     internal static string[]? TextAnswers(string question) =>
         FamilyText.Concat(MatureText).FirstOrDefault(t => t.Text == question)?.Answers;
 
-    private static T Pick<T>(T[] pool) => pool[RandomNumberGenerator.GetInt32(pool.Length)];
 }
