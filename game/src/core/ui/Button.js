@@ -121,6 +121,5 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
         restyle();
         return button;
     };
-    button.buttonSize = () => ({...size});
     return button;
 }

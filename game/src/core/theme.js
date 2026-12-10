@@ -29,7 +29,7 @@ export const FONTS = {
     mono: '"Space Mono", Consolas, Menlo, "Courier New", monospace',
 };
 
-// Reference sizes are for the 1280x720 TV; phones scale them with fontPx().
+// Reference sizes are for the 1280x720 TV; phone screens set their own sizes from playerMetrics.
 const ROLES = {
     title: {fontFamily: FONTS.display, fontSize: 40, color: COLORS.text, stroke: COLORS.bgDeep, strokeThickness: 6},
     instruction: {fontFamily: FONTS.ui, fontStyle: '800', fontSize: 26, color: COLORS.text, stroke: COLORS.bgDeep, strokeThickness: 4},
@@ -49,11 +49,6 @@ export function textStyle(role, overrides = {}) {
     const style = {...(ROLES[role] ?? ROLES.body), ...overrides};
     if (typeof style.fontSize === 'number') style.fontSize = `${style.fontSize}px`;
     return style;
-}
-
-/** A font size scaled by `s` but never below `min` (px), so phone text stays readable. */
-export function fontPx(px, s = 1, min = 14) {
-    return Math.max(min, Math.round(px * s));
 }
 
 function toRgb(hex) {

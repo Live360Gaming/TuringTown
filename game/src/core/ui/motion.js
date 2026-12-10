@@ -1,5 +1,5 @@
 import {prefersReducedMotion} from '../theme.js';
-import {countUpValue, staggerDelays} from './motionMath.js';
+import {countUpValue} from './motionMath.js';
 
 /**
  * The game's small animations, all through one door so they keep the same rules:
@@ -98,13 +98,6 @@ export function fadeIn(scene, targets, {delay = 0, duration = 240} = {}) {
     return animate(scene, {targets: list, alpha: (target, key, value, i) => ends[i], delay, duration, ease: 'Sine.easeOut'}, {final});
 }
 
-/** popIn for a group, one after another, squeezed to fit the entrance budget. Returns {snap()} for all of them. */
-export function staggerIn(scene, targets, {start = 0, step = 80, duration = 260, from = 0.6} = {}) {
-    const delays = staggerDelays(targets.length, {start, step, duration});
-    const all = targets.map((target, i) => popIn(scene, target, {delay: delays[i], duration, from}));
-    return {snap: () => all.forEach(one => one.snap())};
-}
-
 /** A quick swell and back, to say "this just changed". */
 export function pulse(scene, target, {scale = 1.08, duration = 160, delay = 0} = {}) {
     return own(target, () => {
@@ -112,16 +105,6 @@ export function pulse(scene, target, {scale = 1.08, duration = 160, delay = 0} =
         const final = () => target.active !== false && target.setScale(end.scaleX, end.scaleY);
         return animate(scene, {targets: target, scaleX: end.scaleX * scale, scaleY: end.scaleY * scale, duration, delay,
             yoyo: true, ease: 'Sine.easeOut'}, {final});
-    });
-}
-
-/** A sideways wobble (a squash, not a move) to say "no". */
-export function shake(scene, target, {amount = 0.06, duration = 70, repeat = 2} = {}) {
-    return own(target, () => {
-        const end = {scaleX: target.scaleX};
-        const final = () => target.active !== false && target.setScale(end.scaleX, target.scaleY);
-        return animate(scene, {targets: target, scaleX: end.scaleX * (1 - amount), duration, yoyo: true, repeat,
-            ease: 'Sine.easeInOut'}, {final});
     });
 }
 
@@ -173,9 +156,4 @@ export function burst(scene, x, y, {count = 10, radius = 60, colors = [0xffffff]
     });
     const final = () => dots.forEach(dot => dot.destroy());
     return animate(scene, {targets: dots, scale: 1.2, alpha: 0, duration: 600, delay, ease: 'Cubic.easeOut'}, {final});
-}
-
-/** True when no animation made here is still on its way in `scene` (loops do not count). */
-export function settled(scene) {
-    return !scene.tweens.getTweens().some(t => t.ttMotion && !t.ttLoop && !t.isInfinite);
 }

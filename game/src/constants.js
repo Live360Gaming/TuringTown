@@ -12,9 +12,6 @@ export const HOST_CENTER_Y = HOST_HEIGHT / 2;
 export const PLAYER_WIDTH = 720;
 export const PLAYER_HEIGHT = 1280;
 
-export const PLAYER_CENTER_X = PLAYER_WIDTH / 2;
-export const PLAYER_CENTER_Y = PLAYER_HEIGHT / 2;
-
 
 // Image keys for the characters in assets/characters/ (512x512 transparent PNGs, loaded by the Preloader).
 // CHARACTER_KEYS are the human-looking characters. The server hands these out (Models/Characters.cs lists the

@@ -289,10 +289,4 @@ export class PlayerStage extends Scene {
         return this.add.text(0, 0, text, textStyle('body', {color: COLORS.text, wordWrap: {width: 300, useAdvancedWrap: true}, ...style}))
             .setOrigin(0.5).setResolution(window.devicePixelRatio);
     }
-
-    /** Sets a text's full content (for texts that fitText may have shortened). */
-    setFullText(text, value) {
-        text.setData('full', value).setText(value);
-        return text;
-    }
 }
