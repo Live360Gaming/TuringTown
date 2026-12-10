@@ -144,7 +144,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         catch (ContentUnavailableException)
         {
             _logger.LogWarning("Room {Room}: could not prepare acceptable Witty Bits prompts", _room.Code);
-            await _broadcaster.GameError(_room, "Could not prepare game content. Please try starting again.");
+            await _broadcaster.GameError(_room, "Could not prepare game content for this game.");
         }
         catch (Exception ex)
         {

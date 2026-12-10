@@ -56,7 +56,7 @@ in Witty Bits says whether that alias is a bot (it does not implement `IRevealsS
 `IWittyPromptGenerator` writes `PairRounds × N + 1` prompts during the tutorial. `WittyPromptValidator` checks them (the
 count, 8-140 characters, no duplicates, no personal details, nothing mature in a family room) and every prompt passes
 `IContentFilter`; otherwise the built-in prompts (`BuiltInWittyPrompts`, with a few answers each for the scripted bots)
-are used. If not even those pass the content filter, the game reports `GameError` and the night ends.
+are used. If not even those pass the content filter, the game reports `GameError` and the night skips it.
 
 ## Actions
 

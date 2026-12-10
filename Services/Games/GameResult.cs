@@ -5,7 +5,7 @@ namespace TuringTown.Services.Games;
 /// standings and the Humans vs AI totals, so a game can score any way it likes (single winners, its own teams, ties, a
 /// goal everyone shares) without a change to the night. A game never resets the room.
 /// </summary>
-/// <param name="Completed">False when the game failed or was cancelled; the night then ends.</param>
+/// <param name="Completed">False when the game failed or was cancelled. A failed game is skipped: the night goes on without its points.</param>
 /// <param name="Awards">The points the game gives for the night.</param>
 /// <param name="Unmasked">Bots whose reveal was announced during the game.</param>
 public sealed record GameResult(

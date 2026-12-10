@@ -243,7 +243,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         catch (ContentUnavailableException)
         {
             _logger.LogWarning("Room {Room}: could not prepare acceptable game content", _room.Code);
-            await _broadcaster.GameError(_room, "Could not prepare game content. Please try starting again.");
+            await _broadcaster.GameError(_room, "Could not prepare game content for this game.");
         }
         catch (Exception ex)
         {

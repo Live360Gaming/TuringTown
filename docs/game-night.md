@@ -73,8 +73,9 @@ so the client finds every screen by name (`<GameId><Role><Stage>`, see `core/dir
 | Scoreboard | Everyone's points so far, what is next, and the team totals once they are public | host or leader calls `ContinueNight`, or timer | `{played, next, standings: [{playerId, alias, points}], teams}` |
 | Finale | Humans vs AI totals, the winner (`Humans`, `AI` or `Tie`) and every role | host or leader calls `ContinueNight`, or timer | `{winner, teams: {humans, ai}, standings, roles}` |
 
-A game that fails (for example no acceptable content could be prepared) or a closed room ends the night: the room goes
-back to the lobby. The bots leave only then.
+A game that fails (for example no acceptable content could be prepared) is skipped: the room gets a `GameError`, the
+game scores nothing and is not listed as played, and the night goes on to its next screen. A closed room ends the night:
+the room goes back to the lobby. The bots leave only then.
 
 ## Seats
 

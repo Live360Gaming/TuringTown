@@ -154,7 +154,13 @@ public class GameNightTests
         public Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
         public Task Progress(Room room, ProgressInfo progress) => Task.CompletedTask;
         public Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
-        public Task GameError(Room room, string message) => Task.CompletedTask;
+        public List<string> Errors { get; } = [];
+
+        public Task GameError(Room room, string message)
+        {
+            lock (Errors) Errors.Add(message);
+            return Task.CompletedTask;
+        }
     }
 
     private static GameResult NoPoints(Room _) => new(true, [], []);
@@ -483,17 +489,32 @@ public class GameNightTests
     }
 
     [Fact]
-    public async Task A_game_that_fails_ends_the_night()
+    public async Task A_game_that_fails_is_skipped_and_the_night_goes_on()
     {
         NightHarness h = new(3, Plan("a", "b"), _ => GameResult.Failed, NoPoints);
 
         await h.AtAsync("a", CommonStages.Results);
         h.Continue();
-        await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await h.AtAsync(GameIds.Night, NightStages.Scoreboard);
+        // The failed game is not listed as played, and everyone is told why it ended.
+        Assert.Empty(h.Last<ScoreboardData>(NightStages.Scoreboard).Played);
+        lock (h.Errors) Assert.Contains(h.Errors, e => e.Contains("A ran into a problem"));
+        h.Continue();
+        await h.AtAsync("b", CommonStages.Results);
+        h.Continue();
+        await h.AtAsync(GameIds.Night, NightStages.Finale);
+    }
 
-        Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
-        Assert.False(h.Engines.ContainsKey("b"));
-        Assert.DoesNotContain(h.States, s => s.Stage is NightStages.Scoreboard or NightStages.Finale);
+    [Fact]
+    public async Task A_game_that_throws_is_skipped_like_one_that_fails()
+    {
+        NightHarness h = new(3, Plan("a", "b"), _ => throw new InvalidOperationException("boom"), NoPoints);
+
+        await h.AtAsync("a", CommonStages.Results);
+        h.Continue();
+        await h.AtAsync(GameIds.Night, NightStages.Scoreboard);
+        h.Continue();
+        await h.AtAsync("b", CommonStages.Results);
     }
 
     [Fact]

@@ -170,8 +170,8 @@ public sealed partial class GameNight : IDisposable
             for (int i = 0; i < order.Count; i++)
             {
                 NightGameEntry entry = order[i];
-                if (!await PlayAsync(entry)) return;
-                played.Add(ToNightGame(entry));
+                // A game that failed is left out of the night (no points), and the night goes on.
+                if (await PlayAsync(entry)) played.Add(ToNightGame(entry));
 
                 if (i < order.Count - 1)
                     await ScoreboardAsync(played, ToNightGame(order[i + 1]));
@@ -281,7 +281,7 @@ public sealed partial class GameNight : IDisposable
         return clean.Length == 0 ? null : clean;
     }
 
-    /// <summary>Plays one game. Returns false if it did not finish (an error or the room closed): the night then ends.</summary>
+    /// <summary>Plays one game. Returns false if it failed (the night skips it). A closed room throws OperationCanceledException.</summary>
     private async Task<bool> PlayAsync(NightGameEntry entry)
     {
         _room.ReviveAll();
@@ -295,6 +295,11 @@ public sealed partial class GameNight : IDisposable
         try
         {
             outcome = await engine.PlayAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Room {Room}: {Game} threw", _room.Code, entry.Info.GameId);
+            outcome = GameResult.Failed;
         }
         finally
         {
@@ -310,7 +315,13 @@ public sealed partial class GameNight : IDisposable
         }
 
         _cts.Token.ThrowIfCancellationRequested();
-        if (!outcome.Completed) return false;
+        if (!outcome.Completed)
+        {
+            // Only the night cancels a game, so this one failed. The night goes on without it and keeps its scores.
+            _logger.LogWarning("Room {Room}: {Game} failed and is skipped", _room.Code, entry.Info.GameId);
+            await _broadcaster.GameError(_room, $"{entry.Info.Title} ran into a problem, so the night moves on without it.");
+            return false;
+        }
 
         AddScore(outcome);
         return true;

@@ -343,7 +343,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
     }
 
     [Fact]
-    public async Task Rejected_questions_notify_the_room_before_returning_to_the_lobby()
+    public async Task Rejected_questions_notify_the_room_and_the_night_moves_on()
     {
         await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services => services.AddSingleton<IContentFilter>(new RejectContent())));
@@ -361,10 +361,11 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await host.Connection.InvokeAsync("StartGame");
         await p1.WaitForStageAsync("Tutorial");
         await host.Connection.InvokeAsync("TutorialDone");
-        await p1.WaitForStageAsync("Lobby");
+        // Every game is refused its content, so the first one is skipped: the night goes on to its next screen.
+        await WaitUntilAsync(() => p1.States.Any(s => s.GetProperty("stage").GetString() is "Scoreboard" or "Finale"));
         await WaitUntilAsync(() => !host.Errors.IsEmpty && !p1.Errors.IsEmpty && !p2.Errors.IsEmpty);
-        Assert.Equal(Assert.Single(host.Errors), Assert.Single(p1.Errors));
-        Assert.Equal(Assert.Single(host.Errors), Assert.Single(p2.Errors));
+        Assert.Equal(host.Errors.First(), p1.Errors.First());
+        Assert.Equal(host.Errors.First(), p2.Errors.First());
         Assert.DoesNotContain(p1.States, s => s.GetProperty("stage").GetString() == "Onboarding");
         await host.Connection.InvokeAsync("CloseRoom");
     }
