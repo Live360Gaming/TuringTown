@@ -11,6 +11,7 @@ import {hostSeat} from './hostSeat.js';
 import {leaveSession} from './leave.js';
 import {hideLinkBanner, showLinkBanner} from './ui/LinkBanner.js';
 import {keepRunning} from './background.js';
+import {acceptsProgress, acceptsState, mergeYou, presenceChanges, robotFor} from './sessionState.js';
 
 const REGISTRY_KEY = 'session';
 /** A typing indicator with no update for this long is dropped (a phone that went away mid-sentence). */
@@ -346,7 +347,7 @@ Thanks for playing. Goodbye!`);
 
     /** How many have answered, for the current stage only (a count for another stage is never shown). */
     setProgress(progress) {
-        if (!progress || (this.state && progress.stageSeq < this.state.stageSeq)) return;
+        if (!acceptsProgress(this.state, progress)) return;
         this.progress = progress;
         if (!this.state || progress.stageSeq === this.state.stageSeq) this.emit('progress', progress);
     }
@@ -376,7 +377,7 @@ Thanks for playing. Goodbye!`);
 
     setState(state) {
         // Never step back: a state the screen is already past (or already showing) is dropped.
-        if (this.state && state.seq <= this.state.seq) return;
+        if (!acceptsState(this.state, state)) return;
         if (this.state?.stage !== state.stage) this.clearTyping();
         // A game is on again (a new try after a failed start), so the old failure no longer applies.
         if (state.stage !== 'Lobby') this.gameError = null;
@@ -399,12 +400,7 @@ Thanks for playing. Goodbye!`);
      */
     spriteKey(player) {
         const id = player.id ?? player.playerId;
-        if (!this.unmasked.has(id)) return player.characterId;
-
-        // The same robot every time for the same player, spread over the robot art.
-        let hash = 0;
-        for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-        return ROBOT_KEYS[hash % ROBOT_KEYS.length];
+        return this.unmasked.has(id) ? robotFor(id, ROBOT_KEYS) : player.characterId;
     }
 
     /**
@@ -425,35 +421,15 @@ Thanks for playing. Goodbye!`);
     setRoster(roster) {
         const previous = this.roster;
         this.roster = roster;
-        if (this.you) {
-            // The player's own entry carries whether they are still in the game. In the lobby the roster is anonymous,
-            // so only the flags of this player's own seat (found by its lobby key) are taken; the rest of `you` stays.
-            const own = roster.find(p => p.id === this.you.id);
-            const seat = own ?? (this.youKey ? roster.find(p => p.id === this.youKey) : null);
-            // A game roster marks no one as leader (the leader is always human), so the flag this player already has stays.
-            if (own) this.you = {...own, leader: own.leader || !!this.you.leader};
-            else if (seat) this.you = {...this.you, ready: seat.ready, leader: seat.leader, connected: seat.connected, alive: seat.alive};
-        }
+        // The player's own entry carries whether they are still in the game (see mergeYou).
+        this.you = mergeYou(this.you, this.youKey, roster);
         this.emit('roster', roster);
         this.emitPresence(previous, roster);
     }
 
-    /** The lobby lists anonymous seats (no alias); a game lists players. */
-    static isLobbyRoster(roster) {
-        return roster.length > 0 && roster.every(p => !p.alias);
-    }
-
     /** Tells listeners who dropped, came back, or was cleared between two rosters. */
     emitPresence(previous, roster) {
-        // Between the lobby's anonymous seats and a game's players the ids differ by design: nobody left.
-        if (previous.length > 0 && roster.length > 0 && GameSession.isLobbyRoster(previous) !== GameSession.isLobbyRoster(roster)) return;
-        const now = new Map(roster.map(p => [p.id, p]));
-        for (const before of previous) {
-            const after = now.get(before.id);
-            if (!after) this.emit('presence', {player: before, status: 'removed'});
-            else if (before.connected && !after.connected) this.emit('presence', {player: after, status: 'disconnected'});
-            else if (!before.connected && after.connected) this.emit('presence', {player: after, status: 'reconnected'});
-        }
+        presenceChanges(previous, roster).forEach(change => this.emit('presence', change));
     }
 
     /**
