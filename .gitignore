@@ -6,3 +6,9 @@ riderModule.iml
 wwwroot/
 .idea
 transcripts/
+# Per-user IDE and tool files
+*.user
+*.DotSettings.user
+.vs/
+TestResults/
+.env
