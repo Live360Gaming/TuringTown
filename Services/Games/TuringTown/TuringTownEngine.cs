@@ -74,6 +74,11 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private readonly ContinueGate _results;
     private Task _archiveTask = Task.CompletedTask;
 
+    // The bots' round notes run in the background (RecordRound). The game stops and waits for them before it clears
+    // the bots' memory, so a late note is never written after the clear.
+    private readonly List<Task> _roundNotes = [];
+    private CancellationTokenSource? _roundNotesStop;
+
     public TuringTownEngine(
         Room room,
         IBotAgent agent,
@@ -210,6 +215,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         finally
         {
             await _archiveTask;
+            await StopRoundNotesAsync();
             await ClearMemoryAsync();
         }
 
@@ -426,14 +432,19 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         foreach (PlayerSeat bot in BotSeats())
         {
             BotContext context;
+            CancellationToken token;
             lock (_gate)
+            {
                 context = BuildContext(bot, round);
+                _roundNotesStop ??= CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                token = _roundNotesStop.Token;
+            }
 
-            _ = Task.Run(async () =>
+            Task note = Task.Run(async () =>
             {
                 try
                 {
-                    await _agent.EndRoundAsync(new RoundEndRequest(context, _room.ContentPolicy, transcript), _cts.Token);
+                    await _agent.EndRoundAsync(new RoundEndRequest(context, _room.ContentPolicy, transcript), token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -444,7 +455,26 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
                     _logger.LogWarning(ex, "Room {Room}: a bot could not write its round notes", _room.Code);
                 }
             });
+            lock (_gate) _roundNotes.Add(note);
         }
+    }
+
+    /// <summary>Stops the round notes still running (the game is over, nobody will read them) and waits for them.</summary>
+    private async Task StopRoundNotesAsync()
+    {
+        Task[] notes;
+        CancellationTokenSource? stop;
+        lock (_gate)
+        {
+            notes = _roundNotes.ToArray();
+            stop = _roundNotesStop;
+            _roundNotesStop = null;
+        }
+
+        if (stop is null) return;
+        stop.Cancel();
+        await Task.WhenAll(notes);
+        stop.Dispose();
     }
 
     /// <summary>
