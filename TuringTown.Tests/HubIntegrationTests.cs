@@ -554,6 +554,11 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await Assert.ThrowsAnyAsync<HubException>(() => ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[0].PlayerId, "wrong")));
         await Assert.ThrowsAnyAsync<HubException>(() => ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsHost", code, "wrong")));
 
+        // A connection keeps one seat: joining again as itself is a harmless retry, as anyone else is refused.
+        await p2.Connection.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[1].PlayerId, joined[1].PlayerToken);
+        HubException twice = await Assert.ThrowsAsync<HubException>(() => p2.Connection.InvokeAsync<JsonElement>("JoinAsHost", code, hostToken));
+        Assert.Contains("already joined", twice.Message);
+
         // Only the host or the first player (the leader) can start the game, and players cannot act before it begins.
         await Assert.ThrowsAnyAsync<HubException>(() => p2.Connection.InvokeAsync("StartGame"));
         await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SendChat", "hi"));

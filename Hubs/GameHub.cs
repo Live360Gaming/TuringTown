@@ -56,11 +56,25 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         };
     }
 
+    /// <summary>
+    /// A connection holds one seat for its whole life: joining again as the same host or player is a retry and is fine,
+    /// but anything else is refused, since the disconnect cleans up only the role the connection holds.
+    /// </summary>
+    private void RequireSameIdentity(string role, Room room, Guid? playerId)
+    {
+        if (!Context.Items.TryGetValue(RoleKey, out object? held)) return;
+        bool same = held as string == role
+                    && Context.Items.TryGetValue(RoomKey, out object? r) && ReferenceEquals(r, room)
+                    && (playerId is null || (Context.Items.TryGetValue(PlayerKey, out object? p) && p is Guid id && id == playerId));
+        if (!same) throw new HubException("This connection has already joined.");
+    }
+
     public async Task<JoinResult> JoinAsHost(string roomCode, string hostToken)
     {
         Room room = FindRoom(roomCode);
         if (!room.IsHost(hostToken))
             throw new HubException("Invalid host token.");
+        RequireSameIdentity("host", room, null);
 
         Context.Items[RoleKey] = "host";
         Context.Items[RoomKey] = room;
@@ -74,6 +88,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         Room room = FindRoom(roomCode);
         if (!room.TryGetPlayer(playerId, playerToken, out Player? player) || player is null)
             throw new HubException("Invalid player.");
+        RequireSameIdentity("player", room, player.Id);
 
         Context.Items[RoleKey] = "player";
         Context.Items[RoomKey] = room;
