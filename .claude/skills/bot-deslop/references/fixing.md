@@ -35,9 +35,9 @@ which is a tell of its own. Prefer stripping (as `LimitMentions` drops the `@`) 
 
 ## Tests
 
-- Guard: `TuringTown.Tests/GuardAndInjectionTests.cs`. Test the tell being caught, and the human version of the same
+- Guard: `TuringTown.Tests/Games/TuringTown/GuardAndInjectionTests.cs`. Test the tell being caught, and the human version of the same
   words staying allowed (for example, bot talk is fine once the room talks about bots).
-- Prompt wiring and hints: `TuringTown.Tests/FoundryAgentTests.cs` (it lists every template; add a new file's name there).
+- Prompt wiring and hints: `TuringTown.Tests/Games/TuringTown/FoundryAgentTests.cs` (it lists every template; add a new file's name there).
 - Scripted bot: `AnswerPrivacyTests`, and the scripted tests near the code you changed.
 - The real model: the playground is the evaluation. `BotEvalTests` (`TURINGTOWN_EVAL=1`) is the slow, numbers-only one.
 
