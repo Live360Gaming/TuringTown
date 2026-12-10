@@ -15,7 +15,7 @@ Frontend (run from `game/`):
 - `npm run build` : outputs straight into the repo-root `wwwroot/` (`outDir: '../wwwroot'`, `emptyOutDir`). `wwwroot/`
   is git-ignored. Each build gets an id (`version.json`); a page that loads with an older one reloads once
   (`core/version.js`). Open pages do not reload, but the build empties the `wwwroot/` a running server serves.
-- `npm test` : the frontend tests (`node --test`, `game/test/`). There is no lint script, and CI does not run these.
+- `npm test` : the frontend tests (`node --test`, `game/test/`). There is no lint script. CI runs these before the build.
 
 Full stack: `cd game && npm run build`, then from the repo root `dotnet run` (http://localhost:5278, profile `http`).
 The server serves `wwwroot/` through `UseDefaultFiles`/`UseStaticFiles`.

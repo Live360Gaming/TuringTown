@@ -31,10 +31,11 @@ jobs:
           cache: npm
           cache-dependency-path: game/package-lock.json
 
-      - name: Build frontend
+      - name: Test and build frontend
         working-directory: game
         run: |
           npm ci
+          npm test
           npm run build
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
