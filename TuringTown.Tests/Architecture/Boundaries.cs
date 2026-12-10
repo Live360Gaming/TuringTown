@@ -9,12 +9,12 @@ namespace TuringTown.Tests.Architecture;
 
 /// <summary>
 /// Finds every place where core code knows a game, or one game knows another, in the server and in the client. Each
-/// finding is one line, <c>rule subject [object]</c>, compared with the allow-list <c>boundaries.txt</c>.
+/// finding is one line, <c>rule subject [object]</c>; <see cref="BoundaryTests"/> requires there to be none.
 ///
 /// Who owns what:
 /// <list type="bullet">
 /// <item>Server: a top-level type belongs to a game when its file is in <c>Services/Games/&lt;Game&gt;/</c>, when its file
-/// name starts with the game's name (<c>ShoutOutEngine.cs</c>), or when a <c>place</c> line of the allow-list says so
+/// name starts with the game's name (<c>ShoutOutEngine.cs</c>), or when <c>declaredPlaces</c> says so
 /// (a type that has not moved into its game's folder yet). A prompt belongs to the one game whose code uses it.
 /// Everything else is core.</item>
 /// <item>Client: a file belongs to a game when it is in <c>game/src/minigames/&lt;id&gt;/</c> for a game with a
@@ -76,7 +76,7 @@ internal sealed partial class Boundaries
     public IReadOnlyList<string> Games => _games;
 
     /// <summary>
-    /// Every finding. <paramref name="declaredPlaces"/> are the allow-list's <c>place</c> lines (subject → game), which
+    /// Every finding. <paramref name="declaredPlaces"/> (subject → game; the self-test uses them, the real scan passes none)
     /// say what belongs to a game before it has moved.
     /// </summary>
     public static (IReadOnlyList<string> Found, Boundaries Scan) Run(string root, Dictionary<string, string> declaredPlaces)

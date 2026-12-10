@@ -1,65 +1,43 @@
 using System.Runtime.CompilerServices;
-using TuringTown.Tests.Baselines;
 
 namespace TuringTown.Tests.Architecture;
 
 /// <summary>
 /// Core code must not know a game, and a game must not know another game, so that a new game is its own server folder,
-/// its own client folder and one registration line. What still breaks that today is listed in <c>boundaries.txt</c>,
-/// each line tagged with the audit item that removes it. The list may only shrink: a new coupling fails, and a coupling
-/// that is gone fails until its line is removed (<c>TURINGTOWN_UPDATE_BASELINES=1</c> removes gone lines, never adds).
+/// its own client folder and one registration line. The scan (<see cref="Boundaries"/>) reports each coupling as
+/// "<c>rule subject [object]</c>":
+/// <list type="bullet">
+/// <item><c>place &lt;file or type&gt; &lt;game&gt;</c>: belongs to the game but is not in its folder (Services/Games/&lt;Game&gt;/).</item>
+/// <item><c>ref &lt;core type&gt; &lt;type&gt;</c>: core code names a game's type.</item>
+/// <item><c>cross &lt;type|file&gt; &lt;other&gt;</c>: a game names another game's type, or imports another game's file.</item>
+/// <item><c>stage &lt;core&gt; &lt;stage&gt;</c>: core names a game's stage.</item>
+/// <item><c>name &lt;core type&gt; &lt;name&gt;</c>: a core identifier carries a game's name.</item>
+/// <item><c>id &lt;core&gt; &lt;game id&gt;</c>: core spells a game's id.</item>
+/// <item><c>member &lt;Type.Member&gt;</c>: a core contract has a member only some games need.</item>
+/// <item><c>import &lt;core file&gt; &lt;file&gt;</c>: client core imports a game's file.</item>
+/// <item><c>borrow &lt;file&gt; &lt;key&gt;</c>: a file uses an asset key another game declares.</item>
+/// <item><c>invoke &lt;file&gt; &lt;hub method&gt;</c>: the client calls a hub method that is not a night command (game actions go through Act).</item>
+/// <item><c>narration &lt;key&gt;</c>: a game's narration line is in the shared manifest.</item>
+/// </list>
+/// Server subjects are top-level type names (Program is Program.cs's top-level code); client subjects are paths under
+/// game/src. There are none today, and there must stay none.
 /// </summary>
 public sealed class BoundaryTests
 {
-    private const string ListName = "boundaries.txt";
-
-    private sealed record Entry(string Tag, string Key, string Rule, string Subject, string? Object);
-
-    private sealed record AllowList(IReadOnlyList<string> Lines, IReadOnlyDictionary<string, string> Legend, IReadOnlyList<Entry> Entries);
-
     [Fact]
-    public void Core_and_games_know_each_other_only_where_the_allow_list_says()
+    public void Core_and_games_do_not_know_each_other()
     {
-        AllowList list = Read();
-        (IReadOnlyList<string> found, Boundaries scan) = Scan(list);
+        (IReadOnlyList<string> found, _) = Boundaries.Run(RepoRoot(), []);
 
-        string[] added = found.Except(list.Entries.Select(e => e.Key)).ToArray();
-        Assert.True(added.Length == 0,
-            "New couplings between core and a game, or between two games. Reach the game through a core contract instead " +
-            $"(see TuringTown.Tests/Architecture/{ListName} for what each rule means):\n  " + string.Join("\n  ", added));
-
-        Entry[] gone = list.Entries
-            .Where(e => !found.Contains(e.Key) && !(e.Rule == "place" && scan.StillMisplaced(e.Subject, e.Object!)))
-            .ToArray();
-        if (gone.Length > 0 && Baseline.Updating)
-        {
-            Prune(list, gone);
-            return;
-        }
-        Assert.True(gone.Length == 0,
-            $"These allowed couplings are gone: remove their lines from {ListName} (or run the tests with " +
-            $"{Baseline.UpdateVariable}=1), so the list keeps shrinking:\n  " + string.Join("\n  ", gone.Select(e => e.Key)));
-    }
-
-    [Fact]
-    public void Every_allowed_coupling_names_the_audit_item_that_removes_it()
-    {
-        AllowList list = Read();
-
-        string[] untagged = list.Entries.Where(e => !list.Legend.ContainsKey(e.Tag)).Select(e => $"{e.Tag} {e.Key}").ToArray();
-        string[] unused = list.Legend.Keys.Where(tag => list.Entries.All(e => e.Tag != tag)).ToArray();
-        string[] repeated = list.Entries.GroupBy(e => e.Key).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
-
-        Assert.True(untagged.Length == 0, "Lines whose tag is not in the legend:\n  " + string.Join("\n  ", untagged));
-        Assert.True(unused.Length == 0, "Legend items with no line left (remove them): " + string.Join(", ", unused));
-        Assert.True(repeated.Length == 0, "Lines listed twice:\n  " + string.Join("\n  ", repeated));
-        Assert.All(list.Entries.Where(e => e.Rule == "place"), e => Assert.NotNull(e.Object));
+        Assert.True(found.Count == 0,
+            "Couplings between core and a game, or between two games. Reach the game through a core contract instead " +
+            "(the rules are explained on BoundaryTests):\n  " + string.Join("\n  ", found));
     }
 
     [Fact]
     public void The_scan_finds_each_kind_of_coupling_in_a_made_up_repository()
     {
-        // Guards the scanner itself: if a rule silently stopped matching, the real allow-list would look clean.
+        // Guards the scanner itself: if a rule silently stopped matching, the real scan would look clean.
         string root = Directory.CreateTempSubdirectory("boundaries").FullName;
         try
         {
@@ -144,56 +122,13 @@ public sealed class BoundaryTests
     [Fact]
     public void The_games_are_read_from_their_game_json()
     {
-        (_, Boundaries scan) = Scan(Read());
+        (_, Boundaries scan) = Boundaries.Run(RepoRoot(), []);
 
         // Other games may have a folder too (a new game adds its own), so only the built-in ones are named here.
         Assert.Subset(scan.Games.ToHashSet(), new HashSet<string> { "shout-out", "turing-town", "witty-bits" });
         Assert.Equal(scan.Games.Order(StringComparer.Ordinal), scan.Games);
         Assert.Equal("ShoutOut", Boundaries.Pascal("shout-out"));
     }
-
-    private static (IReadOnlyList<string>, Boundaries) Scan(AllowList list) =>
-        Boundaries.Run(RepoRoot(), list.Entries.Where(e => e.Rule == "place").ToDictionary(e => e.Subject, e => e.Object!));
-
-    private static AllowList Read()
-    {
-        string[] lines = File.ReadAllLines(ListPath());
-        Dictionary<string, string> legend = [];
-        List<Entry> entries = [];
-        foreach (string raw in lines)
-        {
-            string line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#')) continue;
-            if (line.StartsWith('@'))
-            {
-                int space = line.IndexOf(' ');
-                legend[line[1..space]] = line[(space + 1)..];
-                continue;
-            }
-            string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            Assert.True(parts.Length is 3 or 4, $"{ListName}: a line is \"<tag> <rule> <subject> [<object>]\", not \"{line}\".");
-            entries.Add(new Entry(parts[0], string.Join(' ', parts[1..]), parts[1], parts[2], parts.Length == 4 ? parts[3] : null));
-        }
-        return new AllowList(lines, legend, entries);
-    }
-
-    /// <summary>Removes the lines of couplings that are gone, and legend items with no line left.</summary>
-    private static void Prune(AllowList list, IReadOnlyCollection<Entry> gone)
-    {
-        HashSet<string> goneKeys = gone.Select(e => e.Key).ToHashSet();
-        HashSet<string> usedTags = list.Entries.Where(e => !goneKeys.Contains(e.Key)).Select(e => e.Tag).ToHashSet();
-        IEnumerable<string> kept = list.Lines.Where(raw =>
-        {
-            string line = raw.Trim();
-            if (line.StartsWith('@')) return usedTags.Contains(line[1..line.IndexOf(' ')]);
-            if (line.Length == 0 || line.StartsWith('#')) return true;
-            string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return !goneKeys.Contains(string.Join(' ', parts[1..]));
-        });
-        File.WriteAllText(ListPath(), string.Join('\n', kept) + "\n");
-    }
-
-    private static string ListPath([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, ListName);
 
     private static string RepoRoot([CallerFilePath] string here = "")
     {
