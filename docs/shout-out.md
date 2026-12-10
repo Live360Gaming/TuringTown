@@ -53,7 +53,7 @@ Offline, the built-in bank is all there is.
 
 ## Actions
 
-Sent through the hub's `Act` (see [game-flow.md](game-flow.md)); the night's own calls (`TutorialStep`, `TutorialDone`,
+Sent through the hub's `Act` (see [hub-contract.md](hub-contract.md)); the night's own calls (`TutorialStep`, `TutorialDone`,
 `SetPaused`) are as in the other games.
 
 | Action | Payload | Who | When |

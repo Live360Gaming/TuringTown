@@ -31,7 +31,8 @@ cd game && npm test                                    # the frontend
 ## Read more
 
 - [docs/game-night.md](docs/game-night.md): how a night runs, scoring, the Saboteur
-- [docs/game-flow.md](docs/game-flow.md): Turing Town's stages, the hub contract and the secret of who is a bot
+- [docs/game-flow.md](docs/game-flow.md): Turing Town's stages, actions and the secret of who is a bot
+- [docs/hub-contract.md](docs/hub-contract.md): the SignalR hub every game shares
 - [docs/witty-bits.md](docs/witty-bits.md), [docs/shout-out.md](docs/shout-out.md): the other games
 - [docs/ai-agents.md](docs/ai-agents.md), [docs/content-policy.md](docs/content-policy.md),
   [docs/game-data.md](docs/game-data.md): the AI, its settings and the family-friendly policy

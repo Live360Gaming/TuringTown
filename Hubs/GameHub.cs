@@ -13,7 +13,7 @@ namespace TuringTown.Hubs;
 /// Progress, Secret, SeatTaken, GameError) and RoomClosed.
 /// Calls every game shares (pause, tutorial, continue) go through the room's <see cref="GameNight"/>; a game's own
 /// actions go through <see cref="Act"/> (checked by <see cref="GameActionRouter"/>).
-/// Client to server: the methods below. See docs/game-flow.md.
+/// Client to server: the methods below. See docs/hub-contract.md.
 /// </summary>
 public sealed class GameHub(RoomManager roomManager, GameCoordinator games, GameActionRouter router, IRoomBroadcaster broadcaster, RoomCloser closer, TimeProvider time,
     ILogger<GameHub> logger) : Hub

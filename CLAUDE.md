@@ -99,8 +99,8 @@ served under a sub-path).
   the same defaults (ready, faces picked the same way), and unmasking is published together with the stage that
   reveals it (`Room.SetState(state, unmask)`). See "The secret" in docs/game-flow.md. Bots use `IBotAgent`
   (`Services/Games/TuringTown/Ai/`); `ScriptedBotAgent` works offline and is the fallback when the real AI is not available.
-  Timings are the `TuringTown`, `WittyBits` and `GameNight` config sections (all optional). Full details, hub contract
-  and win rules are in [docs/game-flow.md](docs/game-flow.md). The bots of a night are one team: every bot request carries
+  Timings are the `TuringTown`, `WittyBits` and `GameNight` config sections (all optional). Full details and win rules are in [docs/game-flow.md](docs/game-flow.md), the hub contract in
+  [docs/hub-contract.md](docs/hub-contract.md). The bots of a night are one team: every bot request carries
   the night's public `TeamContext` (`NightContext`), which never names a bot.
 - Non-GET requests get `no-store` cache headers via middleware in `Program.cs`.
 - Room create/join are rate limited per client address (`RateLimits:RoomRequestsPerMinute`, the `rooms` policy).

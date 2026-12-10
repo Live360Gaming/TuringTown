@@ -60,7 +60,7 @@ are used. If not even those pass the content filter, the game reports `GameError
 
 ## Actions
 
-Sent through the hub's `Act` (see [game-flow.md](game-flow.md)); the night's own calls (`TutorialStep`, `TutorialDone`,
+Sent through the hub's `Act` (see [hub-contract.md](hub-contract.md)); the night's own calls (`TutorialStep`, `TutorialDone`,
 `SetPaused`) are as in Turing Town.
 
 | Action | Payload | Who | When |

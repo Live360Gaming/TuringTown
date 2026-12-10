@@ -1,0 +1,79 @@
+# Hub contract (`/hubs/game`)
+
+The contract every game shares: how a client joins, the events it gets, the hub methods and how a screen comes back.
+Each game's own actions are on its page. `TuringTown.Tests/Baselines/hub.txt` lists every method and event, and a test
+fails when the hub changes without it.
+
+One SignalR group per room code. Clients authenticate with the tokens from `POST /api/room/create` and `/join`.
+
+Server to client:
+
+| Event | Payload |
+|---|---|
+| `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq, unmasked?}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
+| `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out). Anonymous seats in the lobby |
+| `ChatMessage` | `{id, playerId, alias, color, characterId, text, sentAtUtcMs, mentions}` (`mentions` = ids of the players it @mentions) |
+| `Secret` | `{kind, title, text, gameId}` (the card shows only while that game runs; `gameId` `game-night` is the whole night), sent to **one** player's connection only (the night's Saboteur). Never to the group |
+| `Typing` | `{playerId, typing}`: a player started or stopped typing in the Discussion. Humans and bots look identical, and the client drops the flag when that player's message arrives, the stage changes, or 30 s pass |
+| `Progress` | `{stageSeq, done, total}`: how many seats are done with the stage `stageSeq` (answers or votes). Only sent while that stage is on |
+| `SeatTaken` | Sent to the old connection when the same seat joins from a new one. That connection is out of the group, and its calls are refused |
+| `GameError` | A generic message when a game fails (for example no acceptable content could be prepared). The night skips that game and goes on, see [game-night.md](game-night.md) |
+| `RoomClosed` | `reason` (`host` when the TV closed it, `abandoned` when `RoomSweeper` did). The room's code stops working |
+
+**Game actions go through `Act`.** `Act({gameId, stageSeq, action, payload, clientActionId?})` returns
+`{ok, code?, message?}`: a refused action is **returned**, not thrown, with a stable `code` and the text to show. Only a
+connection that has not joined throws ("Join the room first."). The actor is never in the request: the server takes it
+from the connection. The server checks, in this order: a game is running (`NoGame`), it is `gameId` (`WrongGame`), the
+action exists (`Invalid`), the sender may send it (`Forbidden`, or `SeatTaken` when another screen has the seat),
+`stageSeq` is the current stage entry (`Stale`), the action belongs to this stage (`NotNow`), the payload reads
+(`Invalid`), and then the game's own rules (`Rejected`, with the game's words). `Cancelled` means the game ended while
+the action was handled. A resend with the same `clientActionId` in the same stage entry gets the first result back.
+
+Each game declares its actions (`IHasActions`); the game's own page lists them (Turing Town's are in
+[game-flow.md](game-flow.md#actions)).
+
+Before `Act` (up to v0.0.15) each action was its own hub method (`SubmitOnboarding`, `CastVote`, `Buzz`, ...). Those
+are gone; a client built before them is reloaded by `ensureLatestBuild` after a deploy.
+
+Client to server (a refused call throws a `HubException` with a readable message):
+
+| Method | Who | When |
+|---|---|---|
+| `JoinAsHost(roomCode, hostToken)` / `JoinAsPlayer(roomCode, playerId, playerToken)` | host / player | any time. Returns `{state, roster, you, youKey, transcript, serverTimeUtcMs, unmasked, progress, yours, room, secret}`, read in one step (`Room.Snapshot`). `yours` is what this player already did in the current stage (`{stageSeq, submitted, choice, answers}`), for this player only, so a rejoined phone shows its answer or vote instead of an empty form |
+| `StartGame()` | host, or the leader player (first human to join) | Lobby. Starts the game night. Refused until `MinPlayers` have joined and all are ready |
+| `LeaveRoom()` | player | Any time (the Quit button). In the lobby the seat is freed at once and the next player leads; in a game the player is just away, like a dropped phone. `CloseRoom()` (the TV only; a player who quits, even the leader, only leaves) ends the room for everyone |
+| `SetReady(bool ready)` | player | Lobby. Shown on the TV as a green ring and badge |
+| `ChangeCharacter(characterId)` | player | Lobby. Faces may repeat. Returns the caller's own `PlayerInfo` (the lobby roster is anonymous, so it does not carry the face) |
+| `CloseRoom()` | host | Any time. Ends the room for everyone (`RoomClosed`) |
+| `SetPaused(bool paused)` | host | A game that can pause (`IHasPause`). The stage clock stops and nobody can chat or vote until it resumes |
+| `TutorialDone()` | host, or the leader player (to skip the intro) | Tutorial |
+| `Act(request)` | the host or a player | see above |
+| `ContinueNight(stageSeq)` | host or leader | Results: on to the night's Scoreboard or Finale. `stageSeq` names the screen the button was on: a press for a screen that is over is refused ("That part is already over."), and a second press for the same screen does nothing, so the night never skips a screen |
+
+`endsAtUtcMs` is the server's clock. Clients compute `serverTimeUtcMs - Date.now()` from the join result and count down
+with it, so every screen shows the same time even if a device clock is wrong (`GameSession.msLeft`).
+
+**Ordering.** A client keeps only a state with a higher `seq` than the one it shows, so neither a late broadcast nor a join
+result that crossed one can step the screen back.
+
+**Coming back.** Because the state is a snapshot, a phone that drops, refreshes or is closed mid-game just joins again and
+renders the current stage. The client:
+- keeps the seat in `localStorage` (`core/credentials.js`, 12 hours after last use, renewed while playing);
+- reconnects by itself with one coordinator (`core/reconnect.js`: waits of 0, 1, 2, 5 then 10 s, each ±30 %), showing
+  "Reconnecting..." and refusing taps until the join result is applied (nothing is queued or sent twice);
+- gives up only when the server says the seat or room is gone ("Room not found.", "Invalid player.", "Invalid host
+  token."), forgets the seat, and says why on the menu. A network error is always retried and the seat kept.
+
+Opening the site again with a saved seat goes straight back in, unless another tab of the same browser is playing that
+seat. Quit is different: the site never reopens a seat by itself after it. In the lobby Quit frees the seat; during a game
+the server keeps it (the player is only away), and the phone keeps it apart, so the join form offers that room code and
+Join goes back into the same seat (a new seat is refused once a game has started).
+
+The TV keeps its room for its own tab (`core/hostSeat.js`, sessionStorage), so a refreshed TV goes back into the same
+room and the game's current screen. ESC on the TV asks first (`QuitConfirm`), in the lobby and in a game, since quitting
+the TV closes the room for everyone.
+
+A second device with the same seat takes it over (`SeatTaken`), and the first one stops without taking it back.
+A seat made by `POST /api/room/join` that never connects is freed after `Game:JoinConnectGraceSeconds` (60), and a room
+whose TV never connects is removed after `Game:HostClaimGraceSeconds` (120). The seat stays reserved while disconnected. In the lobby only, a player who is still offline after `Game:LobbyDisconnectGraceSeconds` (default 15) is cleared, their seat is freed and the next player becomes leader; the room stays open (the TV owns it). A player who is away when a night ends gets the same grace once the room is back in the lobby. A room nobody is connected to (no TV, no player) for `Game:AbandonedRoomMinutes` (10) is closed by `RoomSweeper`: its game stops and the code stops working. The host TV shows a banner for every drop, return and clear (`PresenceToast`).
+
