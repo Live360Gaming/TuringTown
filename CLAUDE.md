@@ -87,7 +87,7 @@ served under a sub-path).
   Details in [docs/game-night.md](docs/game-night.md).
 - **The games.** Turing Town (a social-deduction game: AI bots hide among humans, then chat and vote) is run by
   `Services/Games/TuringTown/TuringTownEngine`. It walks the stages
-  Tutorial → Onboarding → RapidFire → Voting → HotTopic → Discussion (hot seat) → Discussion → Voting → Reveal →
+  Tutorial → Onboarding → RapidFire → Voting → Reveal → HotTopic → Discussion (hot seat) → Discussion → Voting → Reveal →
   Results (an AI show host, `IShowHost`, writes the content; `Transition` stages explain each part; only the last vote
   decides) and broadcasts a full `GameState` on every
   change. Witty Bits (prompts, funny answers, head-to-head votes) is `Services/Games/WittyBits/WittyBitsEngine`, see

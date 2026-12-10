@@ -38,8 +38,8 @@ player's action. Clients never reach it, never see a prompt, a key or a role.
 
 ### The game night agents
 
-The [game night](game-night.md) adds three (the planner in `Services/Ai/FoundryGameNightPlanner.cs`, the Witty Bits agents in
-`Services/Games/WittyBits/Ai/FoundryWittyBits.cs`), each with an offline version that is
+The [game night](game-night.md) adds four (the planner in `Services/Ai/FoundryGameNightPlanner.cs`, the Witty Bits agents in
+`Services/Games/WittyBits/Ai/FoundryWittyBits.cs`, the Shout Out trivia in `Services/Games/ShoutOut/Ai/FoundryTrivia.cs`), each with an offline version that is
 also its fallback:
 
 | Role | Real | Offline / fallback | When |

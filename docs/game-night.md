@@ -3,11 +3,11 @@
 A room plays a **game night**: several mini games in a row, **Humans vs AI**. When the host (or the leader) presses
 Start, the AI team chooses the order of the games, the same seats play every game, and at the end the side with more
 points wins the night. There are three games, [Turing Town](game-flow.md), [Witty Bits](witty-bits.md) and
-[Shout Out](shout-out.md) (buzz-in trivia); the night
+[Shout Out](shout-out.md) (buzz-in trivia), and a fourth, Close Call (estimation, no AI), that ships disabled; the night
 plays every **enabled** one and the AI only chooses the order.
 
 **Turning a game off.** Each game's `game/src/minigames/<id>/data/game.json` has an `"enabled"` flag (true when missing).
-The server embeds these files (`GameDefinitions`) and leaves a disabled game out of the night. All three games are enabled.
+The server embeds these files (`GameDefinitions`) and leaves a disabled game out of the night. Turing Town, Witty Bits and Shout Out are enabled; Close Call is not.
 Changing a flag needs a rebuild, since the files are compiled into the server.
 
 The server runs the night (`Services/Games/GameNight`, one per room, started by `GameCoordinator`). Each game is an
