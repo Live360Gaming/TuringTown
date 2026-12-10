@@ -73,7 +73,7 @@ public interface IContentFilter
 }
 
 /// <summary>
-/// Placeholder until a real content-safety service is wired in.
+/// The default filter: lets everything through. <c>ContentSafety:Provider=Azure</c> swaps in Azure AI Content Safety.
 /// </summary>
 public sealed class AllowAllContentFilter : IContentFilter
 {

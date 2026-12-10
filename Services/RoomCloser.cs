@@ -11,7 +11,7 @@ namespace TuringTown.Services;
 /// </summary>
 public sealed class RoomCloser(IHubContext<GameHub> hub, RoomManager rooms, GameCoordinator games)
 {
-    /// <param name="reason">Sent to the clients: <c>host</c>, <c>leader</c> or <c>abandoned</c>.</param>
+    /// <param name="reason">Sent to the clients: <c>host</c> (the TV quit) or <c>abandoned</c> (the sweep).</param>
     /// <param name="exceptConnectionId">The connection that asked, which is not told.</param>
     public async Task CloseAsync(Room room, string reason, string? exceptConnectionId = null)
     {

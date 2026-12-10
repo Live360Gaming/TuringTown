@@ -170,8 +170,6 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseRouting();
 app.UseRateLimiter();
 
-//app.UseHttpsRedirection();
-
 app.MapControllers();
 app.MapHub<TuringTown.Hubs.GameHub>("/hubs/game");
 
