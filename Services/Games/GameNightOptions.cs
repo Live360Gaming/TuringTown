@@ -16,7 +16,7 @@ public sealed class GameNightOptions
     public int PlanRevealSeconds { get; set; } = 6;
 
     /// <summary>The Scoreboard between games (the host or leader can continue sooner).</summary>
-    public int ScoreboardSeconds { get; set; } = 20;
+    public int ScoreboardSeconds { get; set; } = 12;
 
     /// <summary>The Finale (the host or leader can return to the lobby sooner).</summary>
     public int FinaleSeconds { get; set; } = 45;

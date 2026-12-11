@@ -71,7 +71,7 @@ so the client finds every screen by name (`<GameId><Role><Stage>`, see `core/dir
 | Planning | The AI team picks the order, then the TV shows it with a short line from the AI | the plan has been shown (`PlanRevealSeconds`) | `{order: [{gameId, title}], line}` (`order` is empty while the AI is choosing) |
 | *a game* | The game's own stages, ending with its Results | the host or leader continues past the Results | the game's own |
 | Scoreboard | Everyone's points so far, what is next, and the team totals once they are public | host or leader calls `ContinueNight`, or timer | `{played, next, standings: [{playerId, alias, points}], teams}` |
-| Finale | Humans vs AI totals, the winner (`Humans`, `AI` or `Tie`) and every role | host or leader calls `ContinueNight`, or timer | `{winner, teams: {humans, ai}, standings, roles}` |
+| Finale | The night's highlights and awards, then the Humans vs AI totals, the winner (`Humans`, `AI` or `Tie`) and every role | host or leader calls `ContinueNight`, or timer | `| Finale | Humans vs AI totals, the winner (`Humans`, `AI` or `Tie`) and every role | host or leader calls `ContinueNight`, or timer | `{winner, teams: {humans, ai}, standings, roles, highlights, superlatives}` |
 
 A game that fails (for example no acceptable content could be prepared) is skipped: the room gets a `GameError`, the
 game scores nothing and is not listed as played, and the night goes on to its next screen. A closed room ends the night:
@@ -101,6 +101,24 @@ knows no game's rules.
   so a table of four humans does not beat one bot just by having more players. The Saboteur's seat counts for the AI
   (`PlayerSeat.OnAiSide`).
 - The Finale names the side with the higher total.
+
+## Highlights and awards
+
+Each game can hand the night its best moments and the awards it would give (`GameResult.Highlights` and
+`Accolades`, optional). The night keeps up to `GameNight.MaxHighlightsPerGame` (2) highlights per game and sends them,
+with the players' aliases, **only in the Finale** (`FinaleData.highlights`), when every role is public anyway.
+`Superlatives.Pick` turns the awards into at most 4 `superlatives`: the night's top scorer first ("Player of the night"),
+then each award to its best candidate who has none yet, so one player never takes them all.
+
+| Game | Highlight | Award |
+|---|---|---|
+| Turing Town | "The hot seat": the answer shown, and whether it was theirs | "Most suspected" (votes drawn), "Master of disguise" (the AI that drew the fewest) |
+| Witty Bits | "Crowd favourite": the answer with the most votes | "Funniest" (votes won) |
+| Shout Out | "Stumped the room": a question nobody got right | "Trivia brain" (right answers) |
+| Close Call | "Bullseye": the closest guess for its question's size | "Human calculator" (times closest) |
+
+The TV shows the highlights page for 14 s (the host can move on sooner), then the winner and roles; each phone shows
+its own award.
 
 ## The secret across games
 
@@ -148,7 +166,7 @@ The optional `GameNight` section (`GameNightOptions`):
 |---|---|---|
 | `PlanningMaxSeconds` | 15 | the longest the AI may take to plan; then the order is random |
 | `PlanRevealSeconds` | 6 | how long the TV shows the order |
-| `ScoreboardSeconds` / `FinaleSeconds` | 20 / 45 | |
+| `ScoreboardSeconds` / `FinaleSeconds` | 12 / 45 | |
 | `SaboteurMinHumans` | 4 | the fewest humans a night needs before one can be the Saboteur |
 | `SaboteurChance` | 0.5 | the chance of a Saboteur when the AI decides but gives no answer |
 

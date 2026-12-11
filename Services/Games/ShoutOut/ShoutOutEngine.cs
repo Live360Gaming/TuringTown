@@ -41,6 +41,10 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
     private readonly Dictionary<Guid, int> _points = [];
+
+    // For the Finale: right answers per seat, and the questions nobody got (text, right answer, how many tried).
+    private readonly Dictionary<Guid, int> _right = [];
+    private readonly List<(string Text, string Answer, int Tries)> _stumpers = [];
     private IReadOnlyList<TriviaCategory> _offered = [];
     private readonly Dictionary<Guid, string[]> _categoryVotes = [];
     private Phase _phase;
@@ -123,7 +127,16 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
             await RunResultsAsync();
 
             lock (_gate)
-                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []);
+                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []) with
+                {
+                    // The question that beat the most buzzers (or, if all were beaten, none), and who knew the most.
+                    Highlights = _stumpers.OrderByDescending(s => s.Tries).Take(1)
+                        .Select(s => new Highlight("Stumped the room", s.Text,
+                            $"It was {s.Answer}{(s.Tries > 0 ? $" ({(s.Tries == 1 ? "1 wrong buzz" : $"{s.Tries} wrong buzzes")})" : "")}"))
+                        .ToArray(),
+                    Accolades = _right.Select(r => new Accolade("Trivia brain", r.Key, r.Value, r.Value == 1 ? "1 right answer" : $"{r.Value} right answers"))
+                        .ToArray()
+                };
         }
         catch (OperationCanceledException)
         {
@@ -390,6 +403,8 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
             int points = right ? value : -_opt.WrongPoints;
             AddPoints(who, points);
             attempts.Add(new TriviaAttempt(who, seat.Alias ?? "", picked, right, points));
+            if (right)
+                lock (_gate) _right[who] = _right.GetValueOrDefault(who) + 1;
             if (right) break;
 
             bool anyoneLeft;
@@ -402,7 +417,11 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
             first = false;
         }
 
-        lock (_gate) _phase = Phase.None;
+        lock (_gate)
+        {
+            _phase = Phase.None;
+            if (!attempts.Any(a => a.Correct)) _stumpers.Add((question.Text, options[question.Correct].Text, attempts.Count));
+        }
         TimeSpan show = TimeSpan.FromSeconds(_opt.RevealSeconds);
         await _stages.EnterAsync(ShoutOutStages.AnswerReveal, index + 1, 0, show,
             new AnswerRevealData(index, count, category, question.Text, options, correctId, attempts, Standings().Take(3).ToArray()));

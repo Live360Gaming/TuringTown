@@ -27,7 +27,7 @@ public sealed class TuringTownOptions
 
     public int VotingSeconds { get; set; } = 30;
     public int RevealSeconds { get; set; } = 8;
-    public int ResultsSeconds { get; set; } = 30;
+    public int ResultsSeconds { get; set; } = 20;
 
     /// <summary>The five public questions. 0 skips them and the vote on them.</summary>
     public int RapidFireSeconds { get; set; } = 120;

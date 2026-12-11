@@ -28,6 +28,9 @@ public sealed record NightLineup(IReadOnlyList<NightGameEntry> Order, bool Final
 /// </summary>
 public sealed partial class GameNight : IDisposable
 {
+    /// <summary>How many of a game's highlights the Finale shows.</summary>
+    public const int MaxHighlightsPerGame = 2;
+
     // A planner line that talks about a Saboteur could say whether there is one tonight.
     [GeneratedRegex(@"(?i)\b(?:sabot\w*|traitors?|moles?|spy|spies|turncoats?|double agents?|insiders?|one of (?:you|your own))\b")]
     private static partial Regex SaboteurTalk { get; }
@@ -56,6 +59,10 @@ public sealed partial class GameNight : IDisposable
     private readonly object _gate = new();
     private IGameEngine? _current;
     private readonly HashSet<Guid> _unmasked = [];
+
+    // What the games offered for the Finale: their highlights (with the game they came from) and award candidates.
+    private readonly List<(NightGame Game, Highlight Highlight)> _highlights = [];
+    private readonly List<Accolade> _accolades = [];
     private readonly Dictionary<Guid, int> _seatPoints = [];
     private int _humans;
     private int _ai;
@@ -323,6 +330,12 @@ public sealed partial class GameNight : IDisposable
             return false;
         }
 
+        lock (_gate)
+        {
+            NightGame game = new(entry.Info.GameId, entry.Info.Title);
+            _highlights.AddRange(outcome.Highlights.Take(MaxHighlightsPerGame).Select(h => (game, h)));
+            _accolades.AddRange(outcome.Accolades);
+        }
         AddScore(outcome);
         return true;
     }
@@ -416,7 +429,17 @@ public sealed partial class GameNight : IDisposable
         string goodbye = NarrationManifest.PickGoodbye(_room.LastGoodbye);
         _room.LastGoodbye = goodbye;
         // Every bot becomes public with the Finale state itself (see Room.SetState).
-        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, Standings(), roles) { Goodbye = goodbye }, bots);
+        IReadOnlyList<Standing> standings = Standings();
+        Dictionary<Guid, string> aliases = seats.ToDictionary(s => s.Id, s => s.Alias);
+        FinaleHighlight[] highlights;
+        IReadOnlyList<Superlative> superlatives;
+        lock (_gate)
+        {
+            highlights = _highlights.Select(x => new FinaleHighlight(x.Game.GameId, x.Game.Title, x.Highlight.Title, x.Highlight.Text,
+                x.Highlight.Detail, x.Highlight.PlayerId, x.Highlight.PlayerId is { } id ? aliases.GetValueOrDefault(id) : null)).ToArray();
+            superlatives = Superlatives.Pick(_accolades, standings);
+        }
+        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, standings, roles) { Goodbye = goodbye , Highlights = highlights, Superlatives = superlatives }, bots);
         lock (_gate)
             _unmasked.UnionWith(bots);
         await _clock.WaitAsync(duration, signal);

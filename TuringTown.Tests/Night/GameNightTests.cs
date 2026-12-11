@@ -537,4 +537,32 @@ public class GameNightTests
         Assert.DoesNotContain(h.States, s => s.Stage is NightStages.Planning or NightStages.Scoreboard);
         Assert.Equal(finalReveal, h.States.Any(s => s.Stage == NightStages.Finale));
     }
+
+    [Fact]
+    public async Task The_finale_shows_each_game_s_highlights_and_a_few_awards_and_nothing_before_it()
+    {
+        NightHarness h = new(2, Plan("a", "b"),
+            room =>
+            {
+                PlayerSeat[] humans = room.GetSeats().Where(s => !s.IsBot).ToArray();
+                return new GameResult(true, [Award.ForSeat(humans[0].Id, 500, "points")], [])
+                {
+                    Highlights = [new Highlight("Crowd favourite", "“A cat”", "Name a pet (3 votes)", humans[1].Id)],
+                    Accolades = [new Accolade("Funniest", humans[1].Id, 3, "3 votes for their jokes"), new Accolade("Funniest", humans[0].Id, 1, "1 vote")]
+                };
+            },
+            NoPoints);
+
+        await h.PlayThroughAsync("a", "b");
+
+        FinaleData finale = h.Last<FinaleData>(NightStages.Finale);
+        PlayerSeat[] people = h.Room.GetSeats().Where(s => !s.IsBot).ToArray();
+        FinaleHighlight highlight = Assert.Single(finale.Highlights);
+        Assert.Equal(("a", "Crowd favourite", people[1].Alias), (highlight.GameId, highlight.Title, highlight.Alias));
+        Assert.Equal([(Superlatives.Mvp, people[0].Alias), ("Funniest", people[1].Alias)], finale.Superlatives.Select(s => (s.Title, s.Alias)));
+
+        List<GameState> before;
+        lock (h.States) before = h.States.Where(s => s.Stage != NightStages.Finale).ToList();
+        Assert.DoesNotContain(before, s => System.Text.Json.JsonSerializer.Serialize(s.Data).Contains("Crowd favourite"));
+    }
 }

@@ -227,7 +227,7 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 |---|---|---|
 | `TutorialMaxSeconds` / `OnboardingSeconds` | 180 / 60 | |
 | `DiscussionSeconds` / `VotingSeconds` | 120 / 30 | |
-| `RevealSeconds` / `ResultsSeconds` | 8 / 30 | |
+| `RevealSeconds` / `ResultsSeconds` | 8 / 20 | |
 | `RapidFireSeconds` | 120 | the five questions; 0 skips them and their vote |
 | `HotTopicSeconds` / `HotSeatSeconds` | 40 / 60 | 0 for the topic skips the hot seat |
 | `HotSeatSwapPercent` | 75 | how often the hot seat shows another player's answer |

@@ -62,14 +62,17 @@ export class GameNightPlayerFinale extends NightScreen {
         super.layout(m);
     }
 
-    lines({winner, teams = {humans: 0, ai: 0}, roles = []}) {
+    lines({winner, teams = {humans: 0, ai: 0}, roles = [], superlatives = []}) {
         const title = winner === 'Humans' ? 'The humans win the night!' : winner === 'AI' ? 'The AI wins the night!' : 'A perfect tie!';
         const bots = roles.filter(r => r.wasBot).map(r => r.alias);
         const saboteur = roles.find(r => r.saboteur);
+        // This player's own award, if the night gave them one (the TV shows them all).
+        const mine = superlatives.find(s => s.playerId === this.session.you?.id);
         return {
             title,
             body: `Humans ${teams.humans}  vs  AI ${teams.ai}`,
             detail: [
+                mine ? `You won ${mine.title}! (${mine.reason})` : '',
                 bots.length ? `The AI was: ${bots.join(', ')}` : '',
                 saboteur?.playerId === this.session.you?.id ? 'You were the Saboteur, playing for the AI!'
                     : saboteur ? `${saboteur.alias} was the Saboteur, playing for the AI.` : '',

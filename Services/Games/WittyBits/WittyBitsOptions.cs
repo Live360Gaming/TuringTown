@@ -18,8 +18,8 @@ public sealed class WittyBitsOptions
     public int LastBitWritingSeconds { get; set; } = 50;
 
     public int MatchupSeconds { get; set; } = 25;
-    public int MatchupResultSeconds { get; set; } = 7;
-    public int ResultsSeconds { get; set; } = 25;
+    public int MatchupResultSeconds { get; set; } = 5;
+    public int ResultsSeconds { get; set; } = 15;
 
     /// <summary>Paired rounds before the Last Bit. Round <i>n</i> scores <i>n</i> times the points.</summary>
     public int PairRounds { get; set; } = 2;

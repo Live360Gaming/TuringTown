@@ -38,6 +38,10 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     private readonly object _gate = new();
     private readonly Dictionary<(string PromptId, Guid PlayerId), string> _answers = [];
     private readonly Dictionary<Guid, int> _points = [];
+
+    // For the Finale: the votes each author won, and the answer with the most votes all game.
+    private readonly Dictionary<Guid, int> _votesWon = [];
+    private (string Prompt, WittyEntryResult Answer)? _favourite;
     private readonly List<string> _taken = [];
     private IReadOnlyList<WittyAssignment> _writing = [];
     private Dictionary<string, Guid> _entryAuthors = [];
@@ -124,7 +128,13 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             await RunResultsAsync();
 
             lock (_gate)
-                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []);
+                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []) with
+                {
+                    Highlights = Highlights(),
+                    Accolades = _votesWon.Where(v => v.Value > 0)
+                        .Select(v => new Accolade("Funniest", v.Key, v.Value, $"{Votes(v.Value)} for their jokes"))
+                        .ToArray()
+                };
         }
         catch (OperationCanceledException)
         {
@@ -325,6 +335,9 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             {
                 _points[r.AuthorId] = _points.GetValueOrDefault(r.AuthorId) + r.Points;
                 if (!r.Missing) _taken.Add(r.Text);
+                _votesWon[r.AuthorId] = _votesWon.GetValueOrDefault(r.AuthorId) + r.Votes;
+                if (!r.Missing && r.Votes > 0 && (_favourite is null || r.Votes > _favourite.Value.Answer.Votes))
+                    _favourite = (prompt, r);
             }
 
             // The room just saw who wrote what, so the AI team may remember what the room found funny.
@@ -334,6 +347,13 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             return new MatchupResultData(round, lastBit, index, count, prompt, results);
         }
     }
+
+    /// <summary>The answer the room liked most, for the Finale (under the lock).</summary>
+    private Highlight[] Highlights() => _favourite is { } f
+        ? [new Highlight("Crowd favourite", $"\u201C{f.Answer.Text}\u201D", $"{f.Prompt} ({Votes(f.Answer.Votes)})", f.Answer.AuthorId)]
+        : [];
+
+    private static string Votes(int n) => n == 1 ? "1 vote" : $"{n} votes";
 
     private async Task RunResultsAsync()
     {

@@ -15,6 +15,12 @@ public sealed record GameResult(
 {
     public static GameResult Failed { get; } = new(false, [], []);
 
+    /// <summary>The game's best moments, shown again at the Finale (when every role is public). Never shown before it.</summary>
+    public IReadOnlyList<Highlight> Highlights { get; init; } = [];
+
+    /// <summary>Awards the game would give; the night picks a few for the Finale, at most one per player.</summary>
+    public IReadOnlyList<Accolade> Accolades { get; init; } = [];
+
     /// <summary>The points each seat was awarded, added up.</summary>
     public IReadOnlyDictionary<Guid, int> SeatPoints()
     {
@@ -56,3 +62,16 @@ public enum Side
     Humans,
     Ai
 }
+
+/// <summary>
+/// A moment of a game worth showing again at the Finale: <paramref name="Title"/> ("Crowd favourite"), the words
+/// (<paramref name="Text"/>: an answer, a question), a short line under them (<paramref name="Detail"/>) and the player it
+/// is about, if any. Words a player wrote have already passed the content filter in the game.
+/// </summary>
+public sealed record Highlight(string Title, string Text, string? Detail = null, Guid? PlayerId = null);
+
+/// <summary>
+/// An award a game would give a player, such as "Funniest" for the most votes in Witty Bits. <paramref name="Score"/>
+/// ranks it against the same award's other candidates; <paramref name="Reason"/> is the line the TV shows.
+/// </summary>
+public sealed record Accolade(string Title, Guid PlayerId, double Score, string Reason);

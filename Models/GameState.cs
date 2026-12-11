@@ -155,7 +155,19 @@ public readonly record struct FinaleData(
 {
     /// <summary>The goodbye line after "Thanks for playing!" (a narration key), the same on every screen.</summary>
     public string? Goodbye { get; init; }
+
+    /// <summary>Each game's best moments, in the order the games were played.</summary>
+    public IReadOnlyList<FinaleHighlight> Highlights { get; init; } = [];
+
+    /// <summary>A few awards for the players, at most one each (see <see cref="Services.Games.Superlatives"/>).</summary>
+    public IReadOnlyList<Superlative> Superlatives { get; init; } = [];
 }
+
+/// <summary>A game's highlight at the Finale (see <see cref="Services.Games.Highlight"/>), with its game and the player's alias.</summary>
+public readonly record struct FinaleHighlight(string GameId, string Game, string Title, string Text, string? Detail, Guid? PlayerId, string? Alias);
+
+/// <summary>An award for one player at the Finale: "Funniest", and why.</summary>
+public readonly record struct Superlative(string Title, string Reason, Guid PlayerId, string Alias);
 
 /// <summary>
 /// What a client gets back when it connects to the hub, enough to render the current screen immediately.

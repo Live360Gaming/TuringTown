@@ -32,6 +32,10 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
     private readonly Dictionary<Guid, int> _points = [];
+
+    // For the Finale: how often each seat was closest, and the closest guess of the game for its question's size.
+    private readonly Dictionary<Guid, int> _closest = [];
+    private (CloseCallQuestion Question, CloseCallGuess Guess, double Error)? _bullseye;
     private readonly Dictionary<Guid, double> _guesses = [];
     private TaskCompletionSource _signal = GameClock.NewSignal();
 
@@ -71,7 +75,16 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
             await _stages.EnterAsync(CloseCallStages.Podium, 0, 0, podium, new CloseCallPodiumData(standings));
             await _clock.WaitAsync(podium);
 
-            return new GameResult(true, standings.Select(s => Award.ForSeat(s.PlayerId, s.Points, "points")).ToArray(), []);
+            lock (_gate)
+                return new GameResult(true, standings.Select(s => Award.ForSeat(s.PlayerId, s.Points, "points")).ToArray(), []) with
+                {
+                    Highlights = _bullseye is { } b
+                        ? [new Highlight("Bullseye", b.Question.Text,
+                            $"Guessed {b.Guess.Value:0.##} {b.Question.Unit}; the answer was {b.Question.Answer:0.##}", b.Guess.PlayerId)]
+                        : [],
+                    Accolades = _closest.Select(c => new Accolade("Human calculator", c.Key, c.Value,
+                        c.Value == 1 ? "Closest once" : $"Closest {c.Value} times")).ToArray()
+                };
         }
         catch (OperationCanceledException)
         {
@@ -112,6 +125,13 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
             scored = Score(question.Answer, seats.Select(s => (s.Id, s.Alias ?? "", _guesses.TryGetValue(s.Id, out double v) ? v : (double?)null)), _opt);
             foreach (CloseCallGuess guess in scored)
                 _points[guess.PlayerId] = _points.GetValueOrDefault(guess.PlayerId) + guess.Points;
+            // Scored closest first: every guess as close as the first was closest.
+            foreach (CloseCallGuess guess in scored.Where(g => g.Off is not null && g.Off == scored[0].Off))
+            {
+                _closest[guess.PlayerId] = _closest.GetValueOrDefault(guess.PlayerId) + 1;
+                double error = guess.Off!.Value / Math.Max(Math.Abs(question.Answer), 1e-9);
+                if (_bullseye is null || error < _bullseye.Value.Error) _bullseye = (question, guess, error);
+            }
         }
 
         TimeSpan show = TimeSpan.FromSeconds(_opt.SpreadSeconds);

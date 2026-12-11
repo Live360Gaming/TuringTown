@@ -92,7 +92,7 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 |---|---|---|
 | `TutorialMaxSeconds` | 120 | |
 | `WritingSeconds` / `LastBitWritingSeconds` | 75 / 50 | |
-| `MatchupSeconds` / `MatchupResultSeconds` / `ResultsSeconds` | 25 / 7 / 25 | |
+| `MatchupSeconds` / `MatchupResultSeconds` / `ResultsSeconds` | 25 / 5 / 15 | |
 | `PairRounds` | 2 | paired rounds before the Last Bit |
 | `AnswerMaxLength` | 80 | |
 | `MatchupPoints` / `SweepBonus` / `ForfeitPoints` | 1000 / 250 / 500 | each times the round |

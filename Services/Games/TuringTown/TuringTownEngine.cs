@@ -227,8 +227,30 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             if (_humanPoints != 0) awards.Add(Award.ForTeam(Side.Humans, _humanPoints, "the votes"));
             if (_aiPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _aiPoints, "the votes"));
             if (_saboteurPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _saboteurPoints, "the Saboteur"));
-            return new GameResult(true, awards, GetUnmasked());
+            return new GameResult(true, awards, GetUnmasked()) { Highlights = FinaleHighlights(), Accolades = FinaleAccolades() };
         }
+    }
+
+    /// <summary>The hot seat's moment, for the Finale (under the lock): the answer shown, and whose it really was.</summary>
+    private Highlight[] FinaleHighlights() => _hotSeat is { } id && _shownAnswer is { } shown
+        ? [new Highlight("The hot seat", $"“{shown}”",
+            $"{(_shownWasTheirs == true ? "Really their answer to" : "Not their answer to")} “{_topic}”", id)]
+        : [];
+
+    /// <summary>
+    /// The Finale's awards from this game (under the lock): who drew the most votes, and the bot that drew the fewest.
+    /// Roles are public by the Finale, which is the only place they are shown.
+    /// </summary>
+    private Accolade[] FinaleAccolades()
+    {
+        static string Votes(int n) => n == 1 ? "1 vote" : $"{n} votes";
+        IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
+        IEnumerable<Accolade> suspected = _suspicion.Where(s => s.Value > 0)
+            .Select(s => new Accolade("Most suspected", s.Key, s.Value, $"{Votes(s.Value)} against them"));
+        IEnumerable<Accolade> disguised = seats.Where(s => s.IsBot)
+            .Select(s => (s.Id, Votes: _suspicion.GetValueOrDefault(s.Id)))
+            .Select(b => new Accolade("Master of disguise", b.Id, -b.Votes, $"An AI that drew only {Votes(b.Votes)}"));
+        return [.. suspected, .. disguised];
     }
 
     // A bot's memory only lives for one game.
