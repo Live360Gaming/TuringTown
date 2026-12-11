@@ -542,7 +542,7 @@ export function setSession(game, session) {
 }
 
 /** Closes the current session, or only `which` (a newer session that replaced it is left alone). */
-export function closeSession(game, which = null) {
+function closeSession(game, which = null) {
     const session = game.registry.get(REGISTRY_KEY);
     if (which && session !== which) {
         which.close();

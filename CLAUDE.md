@@ -43,7 +43,7 @@ Run one mode at a time: runs share port 5299, and each deletes its `out/<mode>` 
 shell sits inside it).
 
 Narration: `tools/Narration` (Node, run in WSL; not in CI) generates the announcer MP3s from the narration lists with a
-local voice model (Kokoro), one voice and speed per list in its `voice.json`. `npm run generate` there makes only the
+local voice model (Kokoro), one voice and speed per list (and one per town-cast character, `cast`) in its `voice.json`. `npm run generate` there makes only the
 new or changed lines and fills in `durationMs`, and `npm run status` lists them. Never hand-edit a `durationMs` or a transcript
 without generating: `NarrationTests` checks both against the MP3s and `tools/Narration/generated.json`. See its README.
 `npm run serve` there is the speech service that reads Shout Out's questions aloud during a game (`Speech:Provider=Kokoro`,
@@ -101,6 +101,8 @@ served under a sub-path).
 - `Services/Storage/`: `IBotMemoryStore` is per-bot memory keyed by `BotKey` (one game only, no way to list keys, never
   holds roles) and the `Storage` settings. Turing Town's `IGameArchive` (`Services/Games/TuringTown/GameArchive.cs`) saves
   transcripts only when `Storage:ArchiveTranscripts` is on (in memory, or Azure Blob).
+- `Services/Speech/`: `ISpeechSynthesizer` reads text aloud during a game (Shout Out's questions). It is `NoSpeech` unless
+  `Speech:Provider=Kokoro`; clips stay in memory (`SpeechClips`) and are served by `GET /api/speech/{id}`.
 - Seasonal art: `SeasonProvider` (`Season:Mode`, Auto = Christmas in December) is served by `GET /api/config`.
   `core/season.js` loads it before the art, and a season's `assets/seasons/<season>/manifest.json` lists only the
   texture keys it replaces; everything else keeps the normal art.
@@ -151,7 +153,8 @@ served under a sub-path).
   the same animation.
 - **TV text** goes on a plate when it sits on the art: `HostStage.platedText` or `drawPlate` (`core/ui/Plate.js`). Screens
   lay content out between `headerBottom` and `narrationTop` (the top of the narration caption while it shows), so
-  nothing hides under the header or the caption.
+  nothing hides under the header or the caption. A town-cast gag (`sayGag`) ends its caption at `gagBottom`, which a
+  screen with a button along the bottom raises.
 - The main menu's buttons (`core/ui/MenuButton.js`) keep the painted art for the frame, icon and seasonal decorations
   and draw the words as live text on a screen over the art's own lettering. Its `TEXT_AREAS` table says where that
   lettering is for each season's art: new button art needs an entry there.
@@ -179,8 +182,9 @@ served under a sub-path).
   the rest in the background. Files are in `game/public/audio/turing-town/music/`. The TV tutorial's announcer lines
   (`game/public/audio/turing-town/narration/`) load with them; the music ducks under the voice (`MusicPlayer.duck`), and
   the mix is `AUDIO_MIX` in `core/music.js`. All recorded narration (the night's lines in `game/src/narration/manifest.json`,
-  each game's in `minigames/<id>/data/narration.json`, all shared with the server) plays through `core/narration/`, see [docs/narration.md](docs/narration.md); `npm test` in `game/`
-  covers it.
+  each game's in `minigames/<id>/data/narration.json`, all shared with the server) plays through `core/narration/`,
+  with the town cast's gags in `banter.js` and live speech in `live.js`; see [docs/narration.md](docs/narration.md). `npm test`
+  in `game/` covers it.
 
 **Content policy.** Anything that produces game content for a room must take a `ContentPolicy` (Family Friendly,
 default ON). See [docs/content-policy.md](docs/content-policy.md). The design for per-game data and AI-generated

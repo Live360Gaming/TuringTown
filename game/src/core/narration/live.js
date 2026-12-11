@@ -5,13 +5,14 @@ import {serverBase} from '../network.js';
 import {AUDIO_MIX, getMusic} from '../music.js';
 
 const DUCK_OWNER = 'speech';
-const said = new Set();
+// The clip last played: a redrawn screen brings the same id back, and must not say it again.
+let lastSaid = null;
 let current = null;
 
 /** Plays clip `id` once (a redrawn screen does not say it again). Returns a function that stops it. */
 export function playSpeech(game, id) {
-    if (!id || said.has(id)) return () => {};
-    said.add(id);
+    if (!id || id === lastSaid) return () => {};
+    lastSaid = id;
     stopSpeech(game);
 
     const audio = new Audio(`${serverBase()}/api/speech/${encodeURIComponent(id)}`);
@@ -35,7 +36,7 @@ export function playSpeech(game, id) {
     };
 }
 
-export function stopSpeech(game) {
+function stopSpeech(game) {
     if (!current) return;
     const audio = current;
     current = null;

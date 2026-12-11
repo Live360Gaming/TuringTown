@@ -6,7 +6,8 @@ using TuringTown.Services.Storage;
 
 namespace TuringTown.Services.Games;
 
-// Voting: counting the votes and deciding who, if anyone, is voted out.
+// Voting: the Voting and Reveal stages, the suspicion meter, casting a vote, and counting the votes to decide who, if
+// anyone, is voted out.
 public sealed partial class TuringTownEngine
 {
     /// <summary>
@@ -50,5 +51,187 @@ public sealed partial class TuringTownEngine
 
             return (new RevealData(null, null, tally, final, Meter()), suspectIsBot, suspect);
         }
+    }
+
+    private async Task<Side?> RunVotingAndRevealAsync(int round, bool final)
+    {
+        TimeSpan duration = TimeSpan.FromSeconds(_opt.VotingSeconds);
+        lock (_gate)
+        {
+            _votes.Clear();
+            _stageDone = GameClock.NewSignal();
+        }
+
+        await EnterStageAsync(TuringTownStages.Voting, round, 0, duration, VotingData());
+
+        using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        Task[] bots = BotSeats().Select(b => BotVoteAsync(b, round, stage.Token)).ToArray();
+
+        await UpdateProgressAsync();
+        await _clock.WaitAsync(duration, CurrentSignal());
+
+        stage.Cancel();
+        await Task.WhenAll(bots);
+
+        // Before the tally, so nobody's screen shows who is out while the announcer is still talking.
+        if (final) await TransitionAsync(ShowBeats.Verdict, round);
+
+        (RevealData reveal, bool? suspectIsBot, Guid? suspect) = TallyVotes(final);
+        if (!final)
+        {
+            lock (_gate)
+                reveal = reveal with { HostLine = HostLine(ShowBeats.Meter) };
+        }
+        RecordRound(round, reveal);
+
+        // Each round is worth double the one before, so the final vote matters most. Nobody is told who gained.
+        if (suspectIsBot is { } caughtBot)
+        {
+            int value = _opt.RoundPoints << Math.Min(round - 1, 20);
+            if (caughtBot) _humanPoints += value;
+            else _aiPoints += value;
+        }
+
+        // The Saboteur earns the AI points for topping the first vote, and more for being voted out at the end. Nobody is
+        // told until the night's Finale.
+        if (suspect is { } top && _room.TryGetSeat(top, out PlayerSeat topSeat) && topSeat.IsSaboteur)
+        {
+            lock (_gate)
+                _saboteurPoints += final ? _opt.SaboteurEliminatedPoints : _opt.SaboteurSuspectPoints;
+        }
+
+        // Tell everyone who is out before the reveal, so the voted-out player's own screen switches to watching.
+        await _broadcaster.RosterChanged(_room);
+
+        // From here on the bot is public knowledge, announced by the Reveal state itself: the room publishes it with
+        // that state, in one step (a join while the reveal waits on a pause must not see it early).
+        Guid[] unmask = reveal is { WasBot: true, Eliminated: { } found } ? [found.Id] : [];
+        TimeSpan revealTime = TimeSpan.FromSeconds(_opt.RevealSeconds);
+        await EnterStageAsync(TuringTownStages.Reveal, round, 0, revealTime, reveal, unmask);
+        lock (_gate)
+            _unmasked.UnionWith(unmask);
+        await _clock.WaitAsync(revealTime);
+
+        // The Final vote is the decision: the humans win only if it caught a bot.
+        return final ? reveal.WasBot == true ? Side.Humans : Side.Ai : null;
+    }
+
+    // ---------------------------------------------------------------- the meter
+
+    /// <param name="beat">The beat whose line is said over this screen, so its AI host line can show with it.</param>
+    private RoundData CurrentRoundData(string? beat = null)
+    {
+        lock (_gate)
+        {
+            bool rapid = _roundKind == RoundKind.RapidFire;
+            bool hotSeat = _roundKind == RoundKind.HotSeat;
+            // Topic answers are never in here: only the one drawn, once the draw is made.
+            PlayerInfo? hot = hotSeat && _hotSeat is { } id && _room.TryGetSeat(id, out PlayerSeat seat) ? seat.ToInfo() : null;
+            return new RoundData(_roundKind, Meter())
+            {
+                HotSeat = hot,
+                Questions = rapid ? _sheet.Questions : null,
+                Topic = hotSeat ? _topic : null,
+                ShownAnswer = hot is null ? null : _shownAnswer,
+                HostLine = beat is null ? null : HostLine(beat)
+            };
+        }
+    }
+
+    private RoundData VotingData()
+    {
+        RoundData data = CurrentRoundData(_roundKind switch
+        {
+            RoundKind.RapidFire => ShowBeats.Tap,
+            RoundKind.Final => ShowBeats.Final,
+            _ => null
+        });
+        lock (_gate)
+            return _roundKind == RoundKind.RapidFire ? data with { Answers = PublicRapidAnswers() } : data;
+    }
+
+    /// <summary>Everyone's share of the suspicion votes so far, most suspected first. Call with the gate held.</summary>
+    private SuspicionLevel[] Meter()
+    {
+        int total = _suspicion.Values.Sum();
+        return _room.GetSeats()
+            .Select(s =>
+            {
+                int votes = _suspicion.GetValueOrDefault(s.Id);
+                return new SuspicionLevel(s.Id, s.Alias, votes, total == 0 ? 0 : (int)Math.Round(votes * 100.0 / total));
+            })
+            .OrderByDescending(l => l.Votes)
+            .ThenBy(l => l.Alias, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Remembers what the Reveal showed (public information only), then lets each living bot condense its notes in
+    /// the background, so the Reveal is never held up.
+    /// </summary>
+    private void RecordRound(int round, RevealData reveal)
+    {
+        IReadOnlyList<ChatLine> transcript;
+        lock (_gate)
+        {
+            _history.Add(new RoundOutcome(round, reveal.Eliminated?.Alias, reveal.WasBot, reveal.Tally));
+            // The whole room saw the reveal, so the AI team may remember it for the rest of the night.
+            _night?.AddHighlight(reveal.Eliminated is { } gone
+                ? $"Turing Town final vote: {gone.Alias} was voted out and was {(reveal.WasBot == true ? "an AI" : "a human")}."
+                : reveal.Final
+                    ? "Turing Town final vote: nobody was voted out."
+                    : $"Turing Town round {round}: nobody was voted out, the votes only moved the suspicion meter.");
+            long since = _roundStartedMs;
+            transcript = _roundKind == RoundKind.RapidFire
+                ? RapidLines()
+                : _chat.Snapshot().Where(m => m.SentAtUtcMs >= since).Select(m => new ChatLine(m.Alias, m.Text)).ToArray();
+        }
+
+        foreach (PlayerSeat bot in BotSeats())
+        {
+            BotContext context;
+            CancellationToken token;
+            lock (_gate)
+            {
+                context = BuildContext(bot, round);
+                _roundNotesStop ??= CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                token = _roundNotesStop.Token;
+            }
+
+            Task note = Task.Run(async () =>
+            {
+                try
+                {
+                    await _agent.EndRoundAsync(new RoundEndRequest(context, _room.ContentPolicy, transcript), token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // The game ended.
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Room {Room}: a bot could not write its round notes", _room.Code);
+                }
+            });
+            lock (_gate) _roundNotes.Add(note);
+        }
+    }
+
+    public async Task<string?> CastVoteAsync(Guid playerId, Guid targetId)
+    {
+        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
+        if (!seat.Alive) return "You have been voted out. You can only watch now.";
+        if (_clock.IsPaused) return "The game is paused.";
+
+        lock (_gate)
+        {
+            if (_room.State.Stage != TuringTownStages.Voting) return "Voting is closed.";
+            if (targetId == playerId || !_room.TryGetSeat(targetId, out PlayerSeat target) || !target.Alive)
+                return "Pick another player who is still in.";
+            _votes[playerId] = targetId;
+        }
+
+        await UpdateProgressAsync();
+        return null;
     }
 }

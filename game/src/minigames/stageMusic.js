@@ -5,7 +5,7 @@ import {gameFor, NIGHT_ID} from './games.js';
 // its stages (its game.js trackFor); the tracks themselves are loaded by the Preloader and Host (core/music.js).
 
 /** The track for a server state, or null for silence. */
-export function trackForState(state) {
+function trackForState(state) {
     return (gameFor(state?.gameId) ?? gameFor(NIGHT_ID)).trackFor(state);
 }
 

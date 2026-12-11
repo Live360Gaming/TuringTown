@@ -63,7 +63,7 @@ function luminance([r, g, b]) {
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-export function contrast(fg, bg) {
+function contrast(fg, bg) {
     const a = luminance(toRgb(fg));
     const b = luminance(toRgb(bg));
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);

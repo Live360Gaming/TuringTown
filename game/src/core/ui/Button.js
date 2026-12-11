@@ -1,8 +1,8 @@
 import {COLORS, HEX, textStyle} from '../theme.js';
 
 export const BTN = HEX.blue;
-export const BTN_HOVER = 0x5272d6;
-export const BTN_DISABLED = HEX.surfaceRaised;
+const BTN_HOVER = 0x5272d6;
+const BTN_DISABLED = HEX.surfaceRaised;
 export const PANEL = HEX.surface;
 // How far a button's drawing shrinks while it is held down.
 const PRESSED_SCALE = 0.94;

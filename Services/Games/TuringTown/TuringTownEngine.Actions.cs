@@ -6,7 +6,10 @@ public sealed partial class TuringTownEngine : IHasActions
 {
     public IReadOnlyList<GameActionSpec> Actions => TuringTownActions.All;
 
-    /// <summary>Applies a checked action (see <see cref="GameActionRouter"/>) with the methods below; bots call those directly.</summary>
+    /// <summary>
+    /// Applies a checked action (see <see cref="GameActionRouter"/>) with the engine's own methods (onboarding in the
+    /// main file; the show, chat and voting in their partials). Bots call those directly.
+    /// </summary>
     public async Task<string?> HandleAsync(GameCommand command, object? payload, CancellationToken ct)
     {
         Guid seat = command.Actor.Seat ?? Guid.Empty;

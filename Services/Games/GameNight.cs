@@ -439,7 +439,10 @@ public sealed partial class GameNight : IDisposable
                 x.Highlight.Detail, x.Highlight.PlayerId, x.Highlight.PlayerId is { } id ? aliases.GetValueOrDefault(id) : null)).ToArray();
             superlatives = Superlatives.Pick(_accolades, standings);
         }
-        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, standings, roles) { Goodbye = goodbye , Highlights = highlights, Superlatives = superlatives }, bots);
+        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, standings, roles)
+        {
+            Goodbye = goodbye, Highlights = highlights, Superlatives = superlatives
+        }, bots);
         lock (_gate)
             _unmasked.UnionWith(bots);
         await _clock.WaitAsync(duration, signal);
