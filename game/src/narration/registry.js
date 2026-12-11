@@ -7,7 +7,19 @@ import nightLines from './manifest.json';
 const gameLines = Object.values(import.meta.glob('../minigames/*/data/narration.json', {eager: true, import: 'default'}));
 const entries = [nightLines, ...gameLines].flat();
 
-/** @typedef {{key: string, category: 'introduction'|'transition'|'ending'|'goodbye', file: string, title: string, transcript: string, durationMs: number}} NarrationEntry */
+/**
+ * A gag line has a `speaker`, one of the town cast below (tools/Narration gives each its own voice); the rest are the
+ * announcer's.
+ * @typedef {{key: string, category: 'introduction'|'transition'|'ending'|'goodbye'|'lobby_join'|'lobby_wait'|'lobby_ready'|'night_start'|'game_end'|'scoreboard'|'nobody_buzzed'|'writing_hurry', speaker?: string, file: string, title: string, transcript: string, durationMs: number}} NarrationEntry
+ */
+
+/** The town cast, as their names show on a caption. */
+export const SPEAKERS = {
+    announcer: 'Announcer',
+    mayor: 'The Mayor',
+    neighbor: 'Nosy Neighbor',
+    computer: 'Town Computer',
+};
 
 const BY_KEY = new Map();
 for (const entry of entries) {
@@ -21,6 +33,11 @@ export function narrationEntry(key) {
     if (!entry) throw new Error(`Unknown narration key "${key}"`);
     return entry;
 }
+
+/** The keys of one category, optionally only those under one audio folder (a game's, such as `witty-bits`). */
+export const keysIn = (category, folder) => entries
+    .filter(entry => entry.category === category && (!folder || entry.file.startsWith(`${folder}/`)))
+    .map(entry => entry.key);
 
 export const audioKey = key => `tt_vo_${narrationEntry(key).key}`;
 

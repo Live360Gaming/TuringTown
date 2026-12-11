@@ -15,6 +15,9 @@ export class GameNightHostScoreboard extends HostStage {
         const {next, standings = [], teams} = this.session.state.data ?? {};
         this.setTitle('Scoreboard');
         this.setInstruction(next ? `Up next: ${next.title}` : 'Up next: the finale');
+        // One of the town cast comments on the standings, above the button.
+        this.gagBottom = HOST_HEIGHT - 138;
+        this.sayGag('scoreboard', undefined, 700);
 
         const top = this.headerBottom + 20;
         drawStandings(this, standings, {x: 60, y: top, width: 560, max: 8});

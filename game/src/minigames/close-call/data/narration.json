@@ -1,0 +1,4 @@
+[
+  {"key": "cc_end_close", "category": "game_end", "speaker": "mayor", "file": "close-call/narration/cc_end_close.mp3", "title": "Game over", "transcript": "Close enough is good enough. Except when it isn't.", "durationMs": 3997},
+  {"key": "cc_end_numbers", "category": "game_end", "speaker": "computer", "file": "close-call/narration/cc_end_numbers.mp3", "title": "Game over", "transcript": "Estimates received. Humans remain bad at numbers. How reassuring.", "durationMs": 5930}
+]

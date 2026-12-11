@@ -3,6 +3,9 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {createTvChat} from './chat.js';
 
+// When the "hurry up" gag plays: this long before the writing time runs out.
+const HURRY_MS = 20000;
+
 // Everyone writes on their phone. The answers stay hidden until their matchup, so the TV shows progress and the
 // room's chat.
 export class WittyBitsHostWriting extends HostStage {
@@ -14,6 +17,9 @@ export class WittyBitsHostWriting extends HostStage {
         const {round, lastBit} = this.session.state.data ?? {};
         this.setTitle(lastBit ? 'The Last Bit' : `Round ${round}`);
         this.setInstruction(lastBit ? 'Everyone answers the same prompt on their phone' : 'Write something funny on your phone');
+        // With 20 s left and someone still writing (the stage ends once everyone has), the town cast hurries them along.
+        const left = this.session.msLeft();
+        if (left != null && left > HURRY_MS) this.sayGag('writing_hurry', 'witty-bits', left - HURRY_MS);
 
         const hint = lastBit
             ? 'Every vote you get is worth points.'

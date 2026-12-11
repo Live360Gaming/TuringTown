@@ -1,146 +1,326 @@
 {
   "goodbye_thanks": {
     "transcript": "Thanks for playing!",
-    "hash": "0e7d8f380733f1c5"
+    "hash": "70df3c07b3f53ea0"
   },
   "goodbye_remember": {
     "transcript": "The town will remember this.",
-    "hash": "34e46a24acffbb24"
+    "hash": "b9175ef3b05916cc"
   },
   "goodbye_neighbors": {
     "transcript": "No neighbors were permanently deleted.",
-    "hash": "e9322af3df066651"
+    "hash": "4851c40438a396d8"
   },
   "goodbye_trust": {
     "transcript": "Trust is rebuilding. Please allow 3 to 5 business days.",
-    "hash": "af67968f663c3133"
+    "hash": "efea8b368ba6acd0"
   },
   "goodbye_bot_notes": {
     "transcript": "Somewhere, a bot is taking notes for next time.",
-    "hash": "4d22b09e5a72ddc9"
+    "hash": "00ba2d521f982e62"
   },
   "goodbye_wrongly_accused": {
     "transcript": "If you were wrongly accused, you may sulk now.",
-    "hash": "af4f1c798df95867"
+    "hash": "fe25bcbe0770457f"
   },
   "goodbye_lock_doors": {
     "transcript": "Lock your doors. Check your friends.",
-    "hash": "f989dded7c7d0a9b"
+    "hash": "7ad951f2f5bdc3f4"
   },
   "goodbye_better_alibi": {
     "transcript": "Same town tomorrow? Bring a better alibi.",
-    "hash": "ac94ee76d6278d58"
+    "hash": "2a774b9d7643762e"
   },
   "goodbye_robotic": {
     "transcript": "Be honest. You sounded a little robotic too.",
-    "hash": "9350bdc2458e0b09"
+    "hash": "0c6ab04783e58800"
+  },
+  "join_resident": {
+    "transcript": "Another resident has moved into Turing Town!",
+    "hash": "fbe0c3711eed4fba"
+  },
+  "join_new_face": {
+    "transcript": "Ooh, a new face. I'll be keeping an eye on you.",
+    "hash": "08fb79b757805b05"
+  },
+  "join_no_robots": {
+    "transcript": "Welcome, citizen! Please ignore the robots. There are no robots.",
+    "hash": "eb2f876167fb215b"
+  },
+  "join_humanity": {
+    "transcript": "New resident detected. Humanity: probably.",
+    "hash": "b08123e9cb569e8b"
+  },
+  "join_blink": {
+    "transcript": "Another one! Did anybody check if they blink?",
+    "hash": "606d622b3c81d2b4"
+  },
+  "join_act_natural": {
+    "transcript": "Fresh arrival! Wipe your feet, and try to act natural.",
+    "hash": "4972d333d069b76c"
+  },
+  "join_saved": {
+    "transcript": "Welcome. Your personality has been saved for later.",
+    "hash": "544fc410c13e6a35"
+  },
+  "join_voter": {
+    "transcript": "A new voter! I mean, a new neighbor. Welcome!",
+    "hash": "ae0abf7a741a467d"
+  },
+  "wait_phones": {
+    "transcript": "The town meeting begins when everyone has found their phones.",
+    "hash": "0363f99358cd5c60"
+  },
+  "wait_furniture": {
+    "transcript": "I've been waiting so long, I've started suspecting the furniture.",
+    "hash": "8679b301ebca021d"
+  },
+  "wait_humans_slow": {
+    "transcript": "Waiting for humans. Humans are slow. This is normal.",
+    "hash": "0b78bd83a13bc328"
+  },
+  "wait_code": {
+    "transcript": "Grab your phone, type in the code, and try to look human.",
+    "hash": "7b381062d243e834"
+  },
+  "wait_mailman": {
+    "transcript": "Has anyone else noticed the mailman never blinks?",
+    "hash": "83d4a83d1394a1ad"
+  },
+  "wait_promise": {
+    "transcript": "As your mayor, I promise this game will start. Eventually. Probably tonight.",
+    "hash": "3b4dccedef15f379"
+  },
+  "wait_practice": {
+    "transcript": "While you wait, please practice being a person.",
+    "hash": "61bac8ecb18f2823"
+  },
+  "wait_population": {
+    "transcript": "Turing Town. Population: you. And possibly something else.",
+    "hash": "cb037729539a4864"
+  },
+  "wait_fingers": {
+    "transcript": "Reminder. Humans have ten fingers, and still type slowly. Please confirm you are slow.",
+    "hash": "c9c946dfbf1f8f9a"
+  },
+  "wait_ready": {
+    "transcript": "Everybody in? Press ready on your phone, so we can all get suspicious.",
+    "hash": "4d588153de648a31"
+  },
+  "ready_button": {
+    "transcript": "Everyone's ready! Host, the big button is calling your name.",
+    "hash": "d1a51171d17d3d7d"
+  },
+  "ready_speech": {
+    "transcript": "The town is assembled. Somebody press Start, before I give a speech.",
+    "hash": "b16980c305b7f733"
+  },
+  "ready_suspicious": {
+    "transcript": "They're all ready. And every one of them looks a little suspicious.",
+    "hash": "5dfa141bb778da52"
+  },
+  "ready_also": {
+    "transcript": "All humans ready. I am also ready. As a human. Press Start.",
+    "hash": "c3e22e6f402ac41a"
+  },
+  "start_trust": {
+    "transcript": "Here we go! Trust nobody. Especially the friendly ones.",
+    "hash": "926ea693f349125a"
+  },
+  "start_declare": {
+    "transcript": "I declare this game night open! Lock your doors.",
+    "hash": "7a4f1686fd05b406"
+  },
+  "start_behavior": {
+    "transcript": "Game starting. Activating normal human behavior.",
+    "hash": "6662ba920165e90a"
+  },
+  "start_too_quiet": {
+    "transcript": "It's starting! I knew this town was too quiet.",
+    "hash": "3f11003557cb32fd"
+  },
+  "board_worried": {
+    "transcript": "The standings are in. Some of you should be worried.",
+    "hash": "108a2526ff926cad"
+  },
+  "board_math": {
+    "transcript": "Scores calculated. I checked twice. I did not cheat. Probably.",
+    "hash": "9f66af03fb33b46c"
+  },
+  "board_gossip": {
+    "transcript": "Look who's on top. I always knew there was something off about them.",
+    "hash": "72aea7d818834d3e"
+  },
+  "board_halfway": {
+    "transcript": "Here's where everyone stands. Next game, it could all change!",
+    "hash": "c494efe36bddde20"
+  },
+  "cc_end_close": {
+    "transcript": "Close enough is good enough. Except when it isn't.",
+    "hash": "0233b3e0ebccb995"
+  },
+  "cc_end_numbers": {
+    "transcript": "Estimates received. Humans remain bad at numbers. How reassuring.",
+    "hash": "5c66e2ba0bc62501"
   },
   "so_welcome": {
     "transcript": "Buzz-in trivia. Know it? Hit the buzzer before anyone else. The AI is playing too, and it is not as clever as it thinks.",
-    "hash": "544217301e0bf298"
+    "hash": "0b7cbd4db6839f41"
   },
   "so_categories": {
     "transcript": "First, pick up to two categories on your phone. The most popular ones make the cut, plus a wildcard.",
-    "hash": "79abf3a86d197005"
+    "hash": "ea7642164b50d8c9"
   },
   "so_buzz": {
     "transcript": "Read the question, wait for the answers, then hit BUZZ. Too early and you are locked out for a moment.",
-    "hash": "6a5fa1e4e185e734"
+    "hash": "2b19d5a6099d4fc4"
   },
   "so_answer": {
     "transcript": "First to buzz picks an answer. Right: points. Wrong: you lose some, and everyone else gets a go.",
-    "hash": "2dd929c405c683a7"
+    "hash": "7c83d102f2575809"
   },
   "so_double": {
     "transcript": "The last questions are worth double. Your points go to your team: Humans or AI.",
-    "hash": "f4c998e940abb2b5"
+    "hash": "fb1eb828223d700f"
+  },
+  "so_end_buzzers": {
+    "transcript": "Buzzers down! That's the end of the trivia.",
+    "hash": "34fe57a946d353d0"
+  },
+  "so_end_too_fast": {
+    "transcript": "Knowledge check complete. Some of you knew things. Fast. Too fast.",
+    "hash": "b649f144357f5121"
+  },
+  "so_end_names": {
+    "transcript": "Who answers that quickly? I'm writing their names down.",
+    "hash": "452a4d174c5acbbb"
+  },
+  "so_nobody_crickets": {
+    "transcript": "Nobody? Not one of you? I'm embarrassed for this whole town.",
+    "hash": "75ad66584d53f2ee"
+  },
+  "so_nobody_silence": {
+    "transcript": "Silence detected. Humans do not know this one. Noted.",
+    "hash": "6fb5d25be976c5cf"
+  },
+  "so_nobody_mayor": {
+    "transcript": "A tough one! I knew it, of course. I just let you have a go.",
+    "hash": "e2c9781c2b263381"
+  },
+  "so_nobody_next": {
+    "transcript": "Too slow, everybody! Let us see the answer.",
+    "hash": "c09d44afd82a29f3"
   },
   "welcome": {
     "transcript": "Welcome to Turing Town. A quiet little town. Friendly neighbors. Nothing strange going on here… right?",
-    "hash": "76b35b76b4a804b2"
+    "hash": "776941297e678fb6"
   },
   "infiltration": {
     "transcript": "Wrong. AI bots have slipped into town, disguised as residents. They look like you. They type like you. And they want to stay.",
-    "hash": "a5d0af6421fcba9d"
+    "hash": "3127accdbf15940a"
   },
   "survey": {
     "transcript": "First, the town survey. Answer a few questions about yourself. Don't worry: nobody else ever sees your answers.",
-    "hash": "19ae3b315e9f0eca"
+    "hash": "d64d435413716cc6"
   },
   "rapid": {
     "transcript": "Now, five questions and two minutes. This time the whole town sees what you write, so answer like yourself. No real names, and nothing personal.",
-    "hash": "d427da771c40c75b"
+    "hash": "480678b2742e19d6"
   },
   "tap": {
     "transcript": "Time's up. Read your neighbors carefully, then tap the one who seems a little off. Nobody leaves yet. But the town remembers.",
-    "hash": "d83f08da217455ab"
+    "hash": "a96450d2a944526c"
   },
   "meter": {
     "transcript": "The town has spoken. Well, whispered. The higher your meter, the more eyes are on you.",
-    "hash": "9204423408d78043"
+    "hash": "bdee4233f299baca"
   },
   "topic": {
     "transcript": "One more question. Nobody sees your answer just yet. One of these may come back to haunt somebody.",
-    "hash": "fdf414c13a8bc3c1"
+    "hash": "e12c9f30b1cdd3b9"
   },
   "hotseat": {
     "transcript": "Somebody is taking the hot seat. Suspicion loads the dice, but luck rolls them.",
-    "hash": "d6196399525eea3e"
+    "hash": "0c8e56e845623ce6"
   },
   "answer": {
     "transcript": "Here is the answer under their name. Careful: it is probably not theirs. Question them, and see how they handle it.",
-    "hash": "d03254949421f52c"
+    "hash": "8577358e019f46f5"
   },
   "discussion": {
     "transcript": "To the town square. Everything is fair game: the answers, the meter, the hot seat. Talk it out.",
-    "hash": "78e58979fece17ba"
+    "hash": "f8156e7651d9f29e"
   },
   "final": {
     "transcript": "This is the only vote that counts. Catch a bot and the humans win. Miss, and the town belongs to them.",
-    "hash": "4c1af914f1dfb7de"
+    "hash": "85a3b7c788a7dde9"
   },
   "verdict": {
     "transcript": "The votes are in. Let's see who has been living next door.",
-    "hash": "6c4af0418ef2607a"
+    "hash": "ac82a3902e691978"
   },
   "humans_win": {
     "transcript": "Got one! The town is safe tonight. Lock your doors anyway.",
-    "hash": "29f010ec13fdc282"
+    "hash": "86ade72162c8f285"
   },
   "bots_win": {
     "transcript": "Oh dear. That was one of your own. The bots would like to thank you for your hospitality.",
-    "hash": "0b4ac5e3a3ff09b9"
+    "hash": "f05022c62eac7a97"
   },
   "no_verdict": {
     "transcript": "No verdict. The town went to bed arguing, and the bots slept very well.",
-    "hash": "a561b7c6d0a8b51a"
+    "hash": "7a5d70ea469d777f"
   },
   "truth_theirs": {
     "transcript": "And that hot seat answer? It really was theirs.",
-    "hash": "28101d3cc85d698d"
+    "hash": "ba2a9bca9c6c6760"
   },
   "truth_not_theirs": {
     "transcript": "And that hot seat answer? Somebody else wrote it.",
-    "hash": "200e6f0e333c797e"
+    "hash": "60f61cd6945c2cc9"
   },
   "wb_welcome": {
     "transcript": "The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.",
-    "hash": "f4cf7970c23c7002"
+    "hash": "a723020f2b180f06"
   },
   "wb_write": {
     "transcript": "You get two prompts on your phone. Write the funniest short answer you can. No names or personal details.",
-    "hash": "b2aa8797f4a3164d"
+    "hash": "06efc12aaa587c3b"
   },
   "wb_faceoff": {
     "transcript": "Two answers to the same prompt go head to head, with no names. Everyone who did not write them votes.",
-    "hash": "b55e92736c6e7b71"
+    "hash": "27d914e4bc896ec9"
   },
   "wb_points": {
     "transcript": "Points are shared by votes. Get every vote for a bonus. Round two is worth double.",
-    "hash": "e0ab81222fbe9b3a"
+    "hash": "410b8302a0623ef6"
   },
   "wb_lastbit": {
     "transcript": "Finally, everyone answers one prompt and every vote counts. Your points go to your team: Humans or AI.",
-    "hash": "e1993acf90e9a5ce"
+    "hash": "255aed1b362edbbe"
+  },
+  "wb_end_subjective": {
+    "transcript": "Comedy is subjective. These scores are not.",
+    "hash": "fdb2ee911a18dfc2"
+  },
+  "wb_end_well_written": {
+    "transcript": "Some of those jokes were suspiciously well written.",
+    "hash": "f8273ba9f1ac834a"
+  },
+  "wb_end_analysis": {
+    "transcript": "Humor analysis complete. Laughter detected. Source: unclear.",
+    "hash": "785311e446c0448b"
+  },
+  "wb_hurry_clock": {
+    "transcript": "Twenty seconds! Funny now, perfect later.",
+    "hash": "3d5d9fc21f289936"
+  },
+  "wb_hurry_typing": {
+    "transcript": "Typing detected. Speed: disappointing. Please hurry.",
+    "hash": "52ac472ae93db48d"
+  },
+  "wb_hurry_waiting": {
+    "transcript": "Some of us are still waiting. I won't say who. Hurry up!",
+    "hash": "571249fe4d87878e"
   }
 }

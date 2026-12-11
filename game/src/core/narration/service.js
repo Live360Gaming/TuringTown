@@ -38,6 +38,17 @@ export class NarrationService {
         return Promise.all(keys.map(key => this.add(key)));
     }
 
+    /** Whether a line is playing, waiting or in the gap between two. */
+    get busy() {
+        return !!this.current || this.queue.length > 0 || this.gap !== null;
+    }
+
+    /** Plays `key` only when nothing else is: a gag never cuts in. Resolves 'busy' when it is not said. */
+    sayIfQuiet(key) {
+        if (this.busy) return Promise.resolve('busy');
+        return this.add(key);
+    }
+
     /** An occurrence is one time something happens (one verdict, one goodbye); it is only ever spoken once. */
     seen(occurrence, key) {
         if (!occurrence) return false;

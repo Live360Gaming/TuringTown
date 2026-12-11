@@ -13,7 +13,11 @@ import {drawPlate, plateBehind} from '../ui/Plate.js';
 import {animateValue, pulse} from '../ui/motion.js';
 import {getNarration} from '../narration/index.js';
 import {speechOccurrence} from '../narration/scopes.js';
-import {narrationEntry} from '../../narration/registry.js';
+import {keysIn, narrationEntry, SPEAKERS} from '../../narration/registry.js';
+import {GagPicker} from '../narration/banter.js';
+
+// One deck of gags for the whole TV, so a gag does not come back until its pool has been heard.
+const gags = new GagPicker();
 
 // The header plate spans the TV between these x positions; the timer needs about this much room on the right.
 const HEADER_LEFT = 40;
@@ -53,6 +57,8 @@ export class HostStage extends Scene {
         this.progressMotion = null;
         // The top of the narration caption while one is up (screens keep their content above it).
         this.narrationTop = HOST_HEIGHT;
+        // Where the bottom of a town-cast gag's caption goes; a screen with a button along the bottom raises it.
+        this.gagBottom = HOST_HEIGHT - 14;
         this.drawHeader();
 
         attachCountdown(this, this.session, this.timerText, {onTick: ms => this.tickTimer(ms)});
@@ -157,10 +163,14 @@ export class HostStage extends Scene {
     /**
      * Says a recorded line over this screen, with its words in a caption across the bottom, and the AI host's
      * `hostLine` (if any) under them in gold. The caption goes once the line ends, or after the line's length when it
-     * cannot be played. A line is said once per round, however often the screen is drawn.
+     * cannot be played. A line is said once per round, however often the screen is drawn. `bottom` is where the
+     * caption's plate ends (the bottom of the screen by default).
      */
-    speak(key, hostLine) {
+    speak(key, hostLine, {bottom = HOST_HEIGHT - 14} = {}) {
         const entry = narrationEntry(key);
+        // A gag from the town cast says who is talking.
+        const speaker = entry.speaker ? this.add.text(HOST_CENTER_X, 0, (SPEAKERS[entry.speaker] ?? '').toUpperCase(),
+            textStyle('meta', {fontSize: '16px', color: COLORS.gold})).setOrigin(0.5, 0).setDepth(21) : null;
         // The words first, so the plate can be as tall as they need.
         const caption = this.add.text(HOST_CENTER_X, 0, entry.transcript, textStyle('instruction', {
             fontSize: '24px', align: 'center', wordWrap: {width: HOST_WIDTH - 200, useAdvancedWrap: true},
@@ -168,12 +178,13 @@ export class HostStage extends Scene {
         const host = hostLine ? this.add.text(HOST_CENTER_X, 0, hostLine, textStyle('instruction', {
             fontSize: '22px', color: COLORS.gold, align: 'center', wordWrap: {width: HOST_WIDTH - 200, useAdvancedWrap: true},
         })).setFontStyle('italic').setOrigin(0.5, 0).setDepth(21) : null;
-        const height = 28 + caption.height + (host ? 8 + host.height : 0);
-        const top = HOST_HEIGHT - height - 14;
-        caption.setY(top + 14);
+        const height = 28 + (speaker ? speaker.height + 4 : 0) + caption.height + (host ? 8 + host.height : 0);
+        const top = bottom - height;
+        speaker?.setY(top + 12);
+        caption.setY(speaker ? speaker.y + speaker.height + 4 : top + 14);
         host?.setY(caption.y + caption.height + 8);
         const plate = drawPlate(this.add.graphics().setDepth(20), 70, top, HOST_WIDTH - 140, height, {alpha: 0.94, edgeAlpha: 0.7, radius: 18});
-        const items = [plate, caption, host].filter(Boolean);
+        const items = [plate, speaker, caption, host].filter(Boolean);
         this.narrationTop = top;
 
         const hide = () => {
@@ -184,6 +195,20 @@ export class HostStage extends Scene {
             if (!plate.active) return;
             if (result === 'missing' || result === 'blocked') this.time.delayedCall(entry.durationMs, hide);
             else hide();
+        });
+    }
+
+    /**
+     * Says one gag of a `category` (see the narration lists), only lines under `folder` (a game's audio folder) when
+     * given, after `delayMs`. The town cast says it; the same gag does not come back until the rest have been heard.
+     * Its caption ends at `gagBottom`, so a screen can keep its bottom button clear.
+     */
+    sayGag(category, folder, delayMs = 0) {
+        const key = gags.pick(keysIn(category, folder));
+        if (!key) return;
+        const visit = this.visit;
+        this.time.delayedCall(delayMs, () => {
+            if (this.isCurrent(visit)) this.speak(key, undefined, {bottom: this.gagBottom});
         });
     }
 

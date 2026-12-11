@@ -13,5 +13,6 @@ export class CloseCallHostPodium extends HostStage {
         const {standings = []} = this.session.state.data ?? {};
         this.setTitle('Close Call: final scores');
         drawStandings(this, standings, {x: HOST_CENTER_X - 320, y: 110, width: 640, max: 8});
+        this.sayGag('game_end', 'close-call', 1200);
     }
 }

@@ -14,6 +14,8 @@ export class ShoutOutHostAnswerReveal extends HostStage {
         const data = this.session.state.data ?? {};
         const {correctId, attempts = [], leaders = []} = data;
         showQuestionHeader(this, data);
+        // Nobody buzzed at all: the town cast fills the silence.
+        if (attempts.length === 0) this.sayGag('nobody_buzzed', 'shout-out', 300);
         const wrong = new Set(attempts.filter(a => !a.correct && a.optionId).map(a => a.optionId));
         const bottom = drawQuestion(this, data.text ?? '');
         const cards = drawOptions(this, data.options ?? [], bottom + 20,

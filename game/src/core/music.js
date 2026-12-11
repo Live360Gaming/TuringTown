@@ -25,8 +25,8 @@ export const AUDIO_MIX = {
     duckFactor: 0.30,
     duckDownMs: 250,
     duckUpMs: 600,
-    narrationGapMs: 800,
-    spokenStepMinMs: 4500,
+    narrationGapMs: 650,
+    spokenStepMinMs: 3500,
 };
 
 /**

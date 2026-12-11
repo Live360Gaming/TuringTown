@@ -40,8 +40,11 @@ internal sealed partial class Boundaries
         ("TuringTownAiCalls", "Onboarding") // where that call kind is declared
     ];
 
-    /// <summary>The narration categories the night itself owns (the Finale's goodbye). Every other line belongs to a game.</summary>
-    public static readonly string[] CoreNarrationCategories = ["goodbye"];
+    /// <summary>
+    /// The narration categories the night itself owns: the Finale's goodbye, and the town cast's gags in the lobby, as
+    /// the night starts and on the Scoreboard. Every other line belongs to a game.
+    /// </summary>
+    public static readonly string[] CoreNarrationCategories = ["goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "scoreboard"];
 
     /// <summary>The members core contracts may have that are about no game in particular. Any other member is listed.</summary>
     public static readonly Dictionary<Type, string[]> CoreMembers = new()

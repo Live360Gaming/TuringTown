@@ -26,6 +26,8 @@ export class GameNightHostPlanning extends HostStage {
         this.time.addEvent({delay: 400, loop: true, callback: () => this.tick()});
 
         this.createRosterRow(ROSTER_Y, {size: 110});
+        // One of the town cast opens the night.
+        this.sayGag('night_start', undefined, 300);
         this.listen(this.session, 'state', () => this.show());
         this.show();
     }

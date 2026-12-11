@@ -18,24 +18,41 @@ export function spokenText(transcript, pronounce = {}) {
 }
 
 /**
- * The settings for one list: voice.json's shared settings with that list's block (`lists.<id>`) laid over them.
- * `pronounce` and `audio` merge key by key, so a list can add a word or change one number.
+ * The spoken text cut into sentences, each with the silence to put after it. Kokoro runs one sentence into the next
+ * with hardly a breath, so each is spoken on its own and joined with `pauses.sentenceMs` (`pauses.emphaticMs` after a
+ * question or an exclamation; none after the last). A sentence ends at . ! ? or ... followed by a space.
  */
-export function settingsFor(config, listId) {
-    const { lists = {}, ...shared } = config;
-    const own = lists[listId] ?? {};
+export function sentences(text, pauses = {}) {
+    const { sentenceMs = 0, emphaticMs = sentenceMs } = pauses;
+    const parts = text.trim().split(/(?<=[.!?…])\s+/).map(s => s.trim()).filter(Boolean);
+    return parts.map((s, i) => ({
+        text: s,
+        pauseMs: i === parts.length - 1 ? 0 : /[!?]["')\]]?$/.test(s) ? emphaticMs : sentenceMs,
+    }));
+}
+
+/**
+ * The settings for one line: voice.json's shared settings, then its list's block (`lists.<id>`), then, for a line with
+ * a `speaker`, that character's block in `cast` (the gags are said by a cast of town characters, each its own voice).
+ * `pronounce`, `audio` and `pauses` merge key by key, so a block can add a word or change one number.
+ */
+export function settingsFor(config, listId, speaker) {
+    const { lists = {}, cast = {}, ...shared } = config;
+    if (speaker && !cast[speaker]) throw new Error(`Unknown speaker "${speaker}": add it to "cast" in voice.json`);
+    const layers = [shared, lists[listId] ?? {}, speaker ? cast[speaker] : {}];
+    const merged = key => Object.assign({}, ...layers.map(layer => layer[key]));
     return {
-        ...shared,
-        ...own,
-        pronounce: { ...shared.pronounce, ...own.pronounce },
-        audio: { ...shared.audio, ...own.audio },
+        ...Object.assign({}, ...layers),
+        pronounce: merged('pronounce'),
+        audio: merged('audio'),
+        pauses: merged('pauses'),
     };
 }
 
 /** A hash of everything that changes how a line sounds: its spoken text and the shared settings. */
 export function lineHash(transcript, settings) {
-    const { model, dtype, voice, speed, audio, pronounce } = settings;
-    const payload = JSON.stringify({ text: spokenText(transcript, pronounce), model, dtype, voice, speed, audio });
+    const { model, dtype, voice, speed, audio, pronounce, pauses } = settings;
+    const payload = JSON.stringify({ text: spokenText(transcript, pronounce), model, dtype, voice, speed, audio, pauses });
     return createHash('sha256').update(payload).digest('hex').slice(0, 16);
 }
 

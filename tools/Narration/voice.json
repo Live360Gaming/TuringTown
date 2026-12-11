@@ -4,6 +4,7 @@
   "voice": "am_puck",
   "speed": 1.1,
   "pronounce": {},
+  "pauses": { "sentenceMs": 400, "emphaticMs": 500 },
   "audio": {
     "trimThresholdDb": -50,
     "leadInMs": 60,
@@ -19,5 +20,11 @@
     "turing-town": { "voice": "am_puck", "speed": 1.1 },
     "witty-bits": { "voice": "am_puck", "speed": 1.1 },
     "shout-out": { "voice": "am_puck", "speed": 1.1, "pronounce": { "BUZZ": "buzz" } }
+  },
+  "cast": {
+    "announcer": { "voice": "am_puck", "speed": 1.1 },
+    "mayor": { "voice": "bm_george", "speed": 1.0 },
+    "neighbor": { "voice": "af_bella", "speed": 1.1 },
+    "computer": { "voice": "am_echo", "speed": 1.0 }
   }
 }

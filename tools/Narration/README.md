@@ -31,6 +31,9 @@ line is generated.
 | `npm run voices` | Renders three sample lines of a list in ten candidate voices into `out/voices/<list>/index.html`. `-- --list turing-town` picks the list (`night` by default), `--voices a,b` the voices and `--speed 1.1` the speed. |
 | `npm test` | The tool's own unit tests. |
 
+Each sentence is spoken on its own and joined with a pause (`pauses` in `voice.json`). A line with a `speaker` takes
+that character's voice from `cast`.
+
 A transition line must end 3 s before `TransitionMaxSeconds` (Turing Town's options). `generate` reports a longer one
 and exits with an error. Shorten the transcript or raise `speed`.
 

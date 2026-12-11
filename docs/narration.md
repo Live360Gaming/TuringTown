@@ -1,17 +1,24 @@
 # Narration
 
-36 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
+81 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
 `tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_puck` voice at
 speed 1.1 for the night and every game. Each list (the night's, each game's) can have its own voice and speed in
-`tools/Narration/voice.json`. Turing Town, Witty Bits and Shout Out have spoken intros; Close Call has no intro stage.
+`tools/Narration/voice.json`. Each sentence is spoken on its own and joined with a pause (400 ms, 500 ms after `?` or
+`!`), so lines do not run sentence into sentence. Turing Town, Witty Bits and Shout Out have spoken intros; Close Call has
+no intro stage.
+
+The **gags** are said by a town cast, each its own voice (`cast` in `voice.json`): the Announcer (`am_puck`), the Mayor
+(`bm_george`), the Nosy Neighbor (`af_bella`) and the Town Computer (`am_echo`). A gag line names its `speaker`, and
+its caption shows who is talking. They never cut in on another line (`NarrationService.sayIfQuiet`), and none comes
+again until its pool has been heard (`GagPicker`, `core/narration/banter.js`).
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Clips | `game/public/audio/<game>/narration/<key>.mp3` (the night's goodbyes sit with Turing Town's lines) |
+| Clips | `game/public/audio/<game>/narration/<key>.mp3` (the night's goodbyes sit with Turing Town's lines, its lobby and start gags in `game-night/`) |
 | The generator, its voice settings and the transcript each clip was made from | `tools/Narration/` (`voice.json`, `generated.json`; see its README) |
-| The list (key, category, file, title, transcript, duration) | Each game's lines in `game/src/minigames/<game>/data/narration.json`, the night's goodbye lines in `game/src/narration/manifest.json`; all embedded by the server too, and a key used twice stops it |
+| The list (key, category, file, title, transcript, duration) | Each game's lines in `game/src/minigames/<game>/data/narration.json`, the night's goodbyes and lobby and start gags in `game/src/narration/manifest.json`; all embedded by the server too, and a key used twice stops it |
 | Client lookup | `game/src/narration/registry.js` |
 | Playback queue, timeouts, de-duplication | `game/src/core/narration/service.js` |
 | Phaser wiring and ducking | `game/src/core/narration/index.js` |
@@ -44,6 +51,14 @@ flowchart TD
 | the truth line | `Results` (`hotSeatWasTheirs`), queued behind the ending line |
 | goodbye lines | the night's `Finale` |
 | `wb_*`, `so_*` | the five steps of Witty Bits' and Shout Out's Tutorial stage (`data/tutorial.js`; each caption is its line's transcript) |
+| `join_*` | the TV lobby, when someone joins (at most one every 7 s; only people are in the lobby, so it says nothing about bots) |
+| `wait_*` | the TV lobby, 15 s after it opens and then every 30-45 s of quiet |
+| `ready_*` | the TV lobby, when everyone has just readied up and Start can be pressed |
+| `start_*` | Planning, as the night begins |
+| `wb_end_*`, `so_end_*`, `cc_end_*` | each game's final scores (Turing Town has its ending lines instead) |
+| `board_*` | the Scoreboard between two games |
+| `so_nobody_*` | Shout Out's answer, when nobody buzzed at all |
+| `wb_hurry_*` | Witty Bits' writing, 20 s before the time runs out (the stage ends early once everyone has written) |
 
 A beat that is switched off by its timing option is not announced.
 
@@ -68,11 +83,11 @@ flowchart LR
 - The six transitions come **before** an input or a reveal. The other four lines are said over the screen they
   describe, so they cost no extra time; they do overlap the first seconds of those votes and the final discussion.
 - The TV sends `transition-done` when the line ends. The server also moves on after `TransitionMaxSeconds` (15), which
-  `NarrationTests` keeps at least 3 seconds above the longest transition line (`rapid`, 8.9 s); `tools/Narration` reports a line that breaks this when it generates it.
-- A spoken intro step or transition lasts as long as its line plus `AUDIO_MIX.narrationGapMs` (800 ms), and at least
-  `AUDIO_MIX.spokenStepMinMs` (4.5 s), so every line gets the same breathing room and a short one does not flash past.
+  `NarrationTests` keeps at least 3 seconds above the longest transition line (`rapid`, 8.1 s); `tools/Narration` reports a line that breaks this when it generates it.
+- A spoken intro step or transition lasts as long as its line plus `AUDIO_MIX.narrationGapMs` (650 ms), and at least
+  `AUDIO_MIX.spokenStepMinMs` (3.5 s), so every line gets the same breathing room and a short one does not flash past.
   Its `durationMs` is used only when the line cannot be played (`TutorialPlayer`). Lines queued back to back (the
-  ending and truth lines, the two goodbyes) get the same 800 ms between them.
+  ending and truth lines, the two goodbyes) get the same 650 ms between them.
 - Nothing else waits for audio. A missing, blocked (autoplay) or silent line leaves the caption and the usual timing.
 - The ending line can outlast the 8 s Reveal; it carries on into Results. Leaving Results, the Finale or the room cuts it.
 

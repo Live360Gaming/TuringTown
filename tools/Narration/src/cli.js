@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { AUDIO_ROOT, TOOL_ROOT, lists, readLines, transitionMaxSeconds } from './lists.js';
 import { setDuration } from './manifest-edit.js';
 import { mp3DurationMs } from './mp3.js';
-import { lineHash, lineStatus, settingsFor, spokenText } from './plan.js';
+import { lineHash, lineStatus, sentences, settingsFor, spokenText } from './plan.js';
 import { finish } from './audio.js';
 import * as provider from './provider-kokoro.js';
 
@@ -28,7 +28,7 @@ async function render(transcript, s, mp3Path) {
     mkdirSync(TMP, { recursive: true });
     mkdirSync(dirname(mp3Path), { recursive: true });
     const wav = join(TMP, 'line.wav');
-    await provider.synthesize(spokenText(transcript, s.pronounce), s, wav);
+    await provider.synthesize(sentences(spokenText(transcript, s.pronounce), s.pauses), s, wav);
     await finish(wav, mp3Path, s.audio);
     return mp3DurationMs(readFileSync(mp3Path));
 }
@@ -63,9 +63,9 @@ function status() {
         const s = settingsFor(c, id);
         console.log(`\n${id}: voice ${s.voice}, speed ${s.speed}`);
         for (const { entry } of lines.filter(l => l.listId === id)) {
-            const state = lineStatus(entry, generated, s);
+            const state = lineStatus(entry, generated, settingsFor(c, id, entry.speaker));
             if (state !== 'current') stale++;
-            console.log(`  ${state.padEnd(10)} ${entry.key}`);
+            console.log(`  ${state.padEnd(10)} ${entry.key}${entry.speaker ? ` (${entry.speaker})` : ''}`);
         }
     }
     console.log(`\n${lines.length} lines, ${stale} to generate.`);
@@ -79,7 +79,7 @@ async function generate(args) {
     for (const key of args.only ?? []) if (!known.has(key)) throw new Error(`Unknown narration key "${key}"`);
 
     const todo = lines.filter(({ listId, entry }) =>
-        args.only ? args.only.includes(entry.key) : args.all || lineStatus(entry, generated, settingsFor(c, listId)) !== 'current');
+        args.only ? args.only.includes(entry.key) : args.all || lineStatus(entry, generated, settingsFor(c, listId, entry.speaker)) !== 'current');
     if (!todo.length) {
         console.log('Every line is up to date.');
         return;
@@ -89,7 +89,7 @@ async function generate(args) {
     const rows = [];
     const tooLong = [];
     for (const [i, { listId, listPath, entry }] of todo.entries()) {
-        const s = settingsFor(c, listId);
+        const s = settingsFor(c, listId, entry.speaker);
         process.stdout.write(`[${i + 1}/${todo.length}] ${entry.key} (${s.voice}) ... `);
         const mp3Path = join(AUDIO_ROOT, entry.file);
         const before = entry.durationMs;

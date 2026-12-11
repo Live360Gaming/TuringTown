@@ -16,7 +16,13 @@ import {getMusic, LOBBY_TRACK, loadStageMusic, playTrack} from "../../core/music
 import {lineupLine} from "../../core/lineup.js";
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
-import {popIn, pulse} from "../../core/ui/motion.js";
+import {fadeIn, popIn, pulse} from "../../core/ui/motion.js";
+import {getNarration} from "../../core/narration/index.js";
+import {LobbyBanter} from "../../core/narration/banter.js";
+import {keysIn, narrationEntry, SPEAKERS} from "../../narration/registry.js";
+
+// The gag caption: between the games panel and the heads of the lineup.
+const GAG_Y = 400;
 
 // Overlay scenes launched on top of the lobby (see scenes/host/overlays).
 const OVERLAYS = ['HostSettings', 'QuitConfirm'];
@@ -97,6 +103,10 @@ export class Host extends Scene {
         this.starting = false;
         this.rosterItems = [];
         this.placeholderOf = new Map();
+        this.banter = null;
+        this.gag = null;
+        this.knownIds = null;
+        this.wasStartable = false;
         this.events.once('shutdown', () => this.cleanup());
 
         // Lobby music. It keeps playing into the game and then follows the stages (see minigames/stageMusic.js).
@@ -181,18 +191,74 @@ export class Host extends Scene {
         // Closed, or the room is gone: the session has already gone back to the menu.
         if (!await session.open() || !visit.live) return;
         this.readyIds = new Set(session.roster.filter(p => p.ready).map(p => p.id));
+        this.knownIds = new Set(session.roster.map(p => p.id));
         this.drawRoster(session.roster);
+        this.wasStartable = this.canStart();
+        this.startBanter(visit);
     }
 
-    /** A roster update: chimes when someone has just readied up, then redraws the lineup. */
+    /** A roster update: chimes when someone has just readied up, then redraws the lineup; the cast quips about both. */
     onRoster(roster) {
         const ready = new Set(roster.filter(p => p.ready).map(p => p.id));
         if (this.readyIds && [...ready].some(id => !this.readyIds.has(id))) this.sound.play('ready_sfx');
         this.readyIds = ready;
+        // Only people are in the lobby (bots take their seats when the game starts), so a join gag says nothing about bots.
+        const joined = this.knownIds && roster.some(p => !this.knownIds.has(p.id));
+        this.knownIds = new Set(roster.map(p => p.id));
         this.drawRoster(roster);
+
+        const startable = this.canStart();
+        if (startable && !this.wasStartable) this.banter?.allReady();
+        else if (joined) this.banter?.joined();
+        this.wasStartable = startable;
+    }
+
+    /** The town cast's gags while the room fills up (see core/narration/banter.js). They stop when the lobby closes. */
+    startBanter(visit) {
+        this.banter = new LobbyBanter({
+            say: key => this.sayGag(key),
+            pools: {join: keysIn('lobby_join'), wait: keysIn('lobby_wait'), ready: keysIn('lobby_ready')},
+            setTimeout: (callback, ms) => window.setTimeout(() => {
+                if (visit.live) callback();
+            }, ms),
+            clearTimeout: id => window.clearTimeout(id),
+            now: () => Date.now(),
+        });
+        this.banter.start();
+    }
+
+    /** Says a gag if nothing else is being said, with the speaker's name and words on a plate while it lasts. */
+    sayGag(key) {
+        const narration = getNarration(this.game);
+        if (narration.busy) return;
+        narration.sayIfQuiet(key);
+
+        const {speaker, transcript, durationMs} = narrationEntry(key);
+        this.gag?.destroy();
+        const box = this.add.container(HOST_CENTER_X, GAG_Y).setDepth(20);
+        const name = this.add.text(0, 0, (SPEAKERS[speaker] ?? SPEAKERS.announcer).toUpperCase(),
+            textStyle('meta', {fontSize: '16px', color: COLORS.gold})).setOrigin(0.5, 0);
+        const words = this.add.text(0, 0, transcript, textStyle('instruction', {
+            fontSize: '24px', align: 'center', stroke: undefined, strokeThickness: 0, wordWrap: {width: 820, useAdvancedWrap: true},
+        })).setOrigin(0.5, 0);
+        const height = 20 + name.height + 4 + words.height;
+        const width = Math.max(name.width, words.width) + 48;
+        name.setY(-height / 2 + 10);
+        words.setY(name.y + name.height + 4);
+        const plate = drawPlate(this.add.graphics(), -width / 2, -height / 2, width, height);
+        box.add([plate, name, words]);
+        fadeIn(this, box);
+        this.gag = box;
+        this.time.delayedCall(durationMs + 900, () => {
+            if (this.gag !== box) return;
+            box.destroy();
+            this.gag = null;
+        });
     }
 
     cleanup() {
+        this.banter?.stop();
+        this.banter = null;
         OVERLAYS.forEach(key => this.scene.stop(key));
         // Without a session (the room never opened) nothing else will stop the lobby music. With one, it carries on
         // into the game and the session stops it when the room is left.
