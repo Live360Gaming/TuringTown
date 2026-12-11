@@ -39,7 +39,8 @@ public sealed class WittyBitsModule(
 
         services.AddAiAgent<IWittyBotAgent>(sp => sp.GetRequiredService<ScriptedWittyBotAgent>(), (ai, scripted) => new FallbackWittyBotAgent(
             new FoundryWittyBotAgent(ai.Llm, ai.Prompts, ai.Options),
-            scripted, ai.Wait(WittyBitsAiCalls.WittyAnswer), ai.Wait(WittyBitsAiCalls.WittyVote), ai.Logs.CreateLogger<FallbackWittyBotAgent>()));
+            scripted, ai.Wait(WittyBitsAiCalls.WittyAnswer), ai.Wait(WittyBitsAiCalls.WittyVote), ai.Logs.CreateLogger<FallbackWittyBotAgent>(),
+            ai.Wait(WittyBitsAiCalls.WittyChat)));
         services.AddAiAgent<IWittyPromptGenerator>(sp => sp.GetRequiredService<BuiltInWittyPrompts>(), (ai, _) => new FallbackWittyPromptGenerator(
             new FoundryWittyPromptGenerator(ai.Llm, ai.Prompts, ai.Options),
             ai.Wait(WittyBitsAiCalls.WittyPrompts), ai.Logs.CreateLogger<FallbackWittyPromptGenerator>()));

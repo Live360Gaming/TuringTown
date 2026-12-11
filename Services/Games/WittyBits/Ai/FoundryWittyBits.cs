@@ -40,9 +40,9 @@ public sealed class FoundryWittyPromptGenerator(ILlmClient llm, BotPrompts promp
 }
 
 /// <summary>
-/// A Witty Bits bot on Azure AI Foundry. It writes in the room's sense of humour (from the night's highlights) and
-/// votes for what the room will laugh at. Its answers pass the same checks as a human's, plus the leak guard. Wrap it
-/// in <see cref="FallbackWittyBotAgent"/>.
+/// A Witty Bits bot on Azure AI Foundry. It writes in the room's sense of humour (from the night's highlights), votes
+/// for what the room will laugh at, and chats like a guest. Its answers and lines pass the same checks as a human's,
+/// plus the leak guard. Wrap it in <see cref="FallbackWittyBotAgent"/>.
 /// </summary>
 public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOptions<AiOptions> options) : IWittyBotAgent
 {
@@ -87,6 +87,34 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
 
         string? choice = AgentJson.Parse(result.Text).GetProperty("choice").GetString();
         return ids.Contains(choice) ? choice : null;
+    }
+
+    public async Task<string?> ChatAsync(WittyChatRequest request, CancellationToken ct)
+    {
+        string system = System(request.Key, request.Policy);
+        string user = prompts.Render("witty-chat-task", new Dictionary<string, string>
+        {
+            ["alias"] = request.Alias,
+            ["night"] = PromptJson.Night(request.Night),
+            ["moment"] = request.Moment == WittyChatMoment.Writing
+                ? "Everyone is writing their answers on their phones right now. <prompts> are the prompts you are answering."
+                : request.OwnMatchup
+                    ? "The answers to the prompt in <prompts> are on the TV and the others are voting. One of them is YOURS: never say or hint which one, and never ask anyone to vote for it."
+                    : "The answers to the prompt in <prompts> are on the TV, with no names, and everyone is voting for the funnier one.",
+            ["prompts"] = PromptJson.Serialize(request.Prompts.Select(p => PromptText.Sanitize(p, 200))),
+            ["answers"] = PromptJson.Serialize(request.Answers.Where(a => !a.Missing).Select(a => new { id = a.Id, text = PromptText.Sanitize(a.Text, 100) })),
+            ["chat"] = PromptJson.Lines(request.Recent),
+            ["max_length"] = request.MaxLength.ToString()
+        });
+
+        LlmResult result = await llm.CompleteAsync(
+            options.Value.Calls.Request(WittyBitsAiCalls.WittyChat, system, user, null, request.Key.GameId.ToString("N")), ct);
+
+        string[] others = request.Recent.Select(l => l.Alias).Where(a => a != request.Alias).Distinct().ToArray();
+        ChatLine[] own = request.Recent.Where(l => l.Alias == request.Alias).ToArray();
+        GuardResult guarded = BotOutputGuard.CheckChat(result.Text, new GuardInput(
+            PromptCanary.For(request.Key.GameId), system, request.Alias, others, request.MaxLength, own, request.Recent));
+        return guarded.Text;
     }
 
     private string System(BotKey key, Models.ContentPolicy policy) => prompts.Render("witty-system", new Dictionary<string, string>

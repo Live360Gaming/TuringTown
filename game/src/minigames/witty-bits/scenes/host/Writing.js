@@ -1,8 +1,10 @@
-import {HOST_CENTER_X, HOST_CENTER_Y} from '../../../../constants.js';
+import {HOST_CENTER_X, HOST_HEIGHT} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
+import {createTvChat} from './chat.js';
 
-// Everyone writes on their phone. The answers stay hidden until their matchup, so the TV only shows progress.
+// Everyone writes on their phone. The answers stay hidden until their matchup, so the TV shows progress and the
+// room's chat.
 export class WittyBitsHostWriting extends HostStage {
     constructor() {
         super('WittyBitsHostWriting');
@@ -16,18 +18,27 @@ export class WittyBitsHostWriting extends HostStage {
         const hint = lastBit
             ? 'Every vote you get is worth points.'
             : round > 1 ? 'Points are doubled this round!' : 'Two prompts each. Make them laugh.';
-        this.platedText(HOST_CENTER_X, HOST_CENTER_Y - 110, hint, textStyle('bodyOnArt', {fontSize: '32px', color: COLORS.gold}));
+        let top = this.headerBottom + 34;
+        this.platedText(HOST_CENTER_X, top, hint, textStyle('bodyOnArt', {fontSize: '30px', color: COLORS.gold}));
+        top += 40;
 
         if (lastBit) {
             const prompt = this.session.state.data?.assignments?.[0]?.text ?? '';
-            this.platedText(HOST_CENTER_X, HOST_CENTER_Y - 10, prompt, textStyle('title', {
-                fontSize: '34px', align: 'center', wordWrap: {width: 1000, useAdvancedWrap: true},
-            }), {padX: 28, padY: 16, look: {edge: HEX.gold, edgeAlpha: 1}});
+            const plate = this.platedText(HOST_CENTER_X, 0, prompt, textStyle('title', {
+                fontSize: '32px', align: 'center', wordWrap: {width: 1000, useAdvancedWrap: true},
+            }), {padX: 28, padY: 14, look: {edge: HEX.gold, edgeAlpha: 1}});
+            const h = plate.height + 28;
+            plate.setY(top + h / 2);
+            top += h + 16;
         }
+
+        // The players along the bottom, and the chat between.
+        const rosterY = HOST_HEIGHT - 84;
+        this.createRosterRow(rosterY, {size: 72});
+        createTvChat(this, {x: 190, y: top, w: 900, h: rosterY - 52 - top});
 
         this.listen(this.session, 'progress', () => this.showProgress());
         this.showProgress();
-        this.createRosterRow(HOST_CENTER_Y + 190);
     }
 
     showProgress() {

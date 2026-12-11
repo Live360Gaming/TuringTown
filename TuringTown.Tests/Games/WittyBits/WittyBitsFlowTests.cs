@@ -8,14 +8,22 @@ using TuringTown.Services.Games;
 
 namespace TuringTown.Tests;
 
-/// <summary>A Witty Bits bot the tests control. Default: a fixed answer and no vote.</summary>
+/// <summary>A Witty Bits bot the tests control. Default: a fixed answer, no vote and nothing to say.</summary>
 internal sealed class TestWittyAgent : IWittyBotAgent
 {
     public Func<WittyAnswerRequest, string?> Write { get; set; } = r => $"robot joke {Math.Abs(r.Prompt.GetHashCode()) % 1000}";
     public Func<WittyVoteRequest, string?> Vote { get; set; } = _ => null;
+    public Func<WittyChatRequest, string?> Chat { get; set; } = _ => null;
     public List<WittyVoteRequest> VoteRequests { get; } = [];
+    public List<WittyChatRequest> ChatRequests { get; } = [];
 
     public Task<string?> WriteAnswerAsync(WittyAnswerRequest request, CancellationToken ct) => Task.FromResult(Write(request));
+
+    public Task<string?> ChatAsync(WittyChatRequest request, CancellationToken ct)
+    {
+        lock (ChatRequests) ChatRequests.Add(request);
+        return Task.FromResult(Chat(request));
+    }
 
     public Task<string?> VoteAsync(WittyVoteRequest request, CancellationToken ct)
     {
@@ -114,6 +122,20 @@ internal sealed class WittyHarness : TestBroadcaster
     {
         lock (Messages) Messages.Add((room.State.Stage, JsonSerializer.Serialize(room.GetRoster(), Json)));
         return Task.CompletedTask;
+    }
+
+    public List<(string Stage, ChatMessage Message)> Chats { get; } = [];
+
+    public override Task ChatMessage(Room room, ChatMessage message)
+    {
+        lock (Chats) Chats.Add((room.State.Stage, message));
+        lock (Messages) Messages.Add((room.State.Stage, JsonSerializer.Serialize(message, Json)));
+        return Task.CompletedTask;
+    }
+
+    public (string Stage, ChatMessage Message)[] ChatsSoFar()
+    {
+        lock (Chats) return Chats.ToArray();
     }
 }
 

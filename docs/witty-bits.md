@@ -48,8 +48,22 @@ in Witty Bits says whether that alias is a bot (it does not implement `IRevealsS
 - A null or unknown vote is an abstention.
 - Every request carries the night's `TeamContext` (see [game-night.md](game-night.md)), so the AI can play to what this
   room has found funny.
-- Offline: `ScriptedWittyBotAgent` (canned answers per built-in prompt, a random vote). On the real AI:
+- Offline: `ScriptedWittyBotAgent` (canned answers per built-in prompt, a random vote, short canned chat lines). On the real AI:
   `FoundryWittyBotAgent` wrapped in `FallbackWittyBotAgent` (see [ai-agents.md](ai-agents.md)).
+
+## Chat
+
+Everyone can chat while answers are written, voted on and revealed (Writing, Matchup and MatchupResult), on the TV and
+on the phones, by alias only, like Turing Town's chat (the same `ChatMessage` and `Typing` events, `IHasChat` for a
+refreshed client). A phone shows the chat once its answers are in, and under the answers in a matchup. Lines are checked
+like answers (`ChatFilter`, then `IContentFilter`), with a short gap between two of one player's.
+
+The bots chat too, so they are not the only quiet players in the room. In each Writing and Matchup stage a bot may
+say nothing (`BotChatChancePercent`), else one line after a while (sooner, as a reply, when a human speaks), and after
+that only in answer to a human, at most `BotChatLinesPerStage` lines. It shows as typing only once it has a line. A bot is
+told the prompts it is answering, or the matchup's prompt and answers (never their authors), and whether one of them is
+its own; a line that quotes its own answer, or claims one in its own matchup ("mine"), is dropped. On the real AI the line
+comes from `witty-chat-task.md` and passes `BotOutputGuard.CheckChat` like a Turing Town chat line.
 
 ## Prompts
 
@@ -67,6 +81,8 @@ Sent through the hub's `Act` (see [hub-contract.md](hub-contract.md)); the night
 |---|---|---|---|
 | `answer` | `{promptId, text}` | player | Writing, for one of your own prompts. Can be rewritten until the stage ends |
 | `vote` | `{answerId}` | player | Matchup (`a`, `b`, ...). Refused for an author in a paired matchup, for a missing answer, and for your own Last Bit answer |
+| `chat.send` | `{text}` | player | Writing, Matchup, MatchupResult |
+| `chat.typing` | `{typing}` | player | Writing, Matchup, MatchupResult |
 
 ## Configuration
 
@@ -83,10 +99,18 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 | `LastBitPointsPerVote` | 400 | |
 | `BotAnswerMinDelayMs` / `BotAnswerMaxDelayMs` | 6000 / 25000 | |
 | `BotVoteMinDelayMs` / `BotVoteMaxDelayMs` | 2000 / 9000 | |
+| `ChatMaxLength` / `ChatMinIntervalMs` / `TranscriptLimit` | 200 / 1500 / 200 | |
+| `BotChatLinesPerStage` / `BotChatChancePercent` | 2 / 60 | see Chat |
+| `BotChatMinDelayMs` / `BotChatMaxDelayMs` | 5000 / 18000 | before a bot's first line in a stage |
+| `BotChatReplyMinDelayMs` / `BotChatReplyMaxDelayMs` | 1500 / 5000 | before a reply to a human |
+| `BotTypingMsPerChar` / `BotTypingMaxMs` | 90 / 3500 | |
+| `BotChatContextLines` | 15 | recent lines a bot is shown |
 
 ## Client
 
 - Phones: the Writing form is a real HTML form (like Turing Town's onboarding); each answer is sent on its own. The phone
   remembers what it wrote so it can mark "(yours)" in the Last Bit; the server enforces it anyway.
 - TV: the prompt on a plate, answer cards (two side by side, or a grid for the Last Bit), then authors, votes and points.
+  The chat runs in a box under the cards and on the Writing screen (`scenes/host/chat.js`); the phones share
+  `scenes/player/chat.js`.
 - Music uses the shared tracks (`core/music.js`) for now (`minigames/witty-bits/music.js`).

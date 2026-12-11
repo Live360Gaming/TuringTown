@@ -183,9 +183,21 @@ public sealed record WittyAnswerRequest(BotKey Key, string Alias, string Prompt,
 /// <summary>A bot votes in a matchup it did not write. It is never told who wrote which answer.</summary>
 public sealed record WittyVoteRequest(BotKey Key, string Alias, string Prompt, IReadOnlyList<WittyEntry> Answers, ContentPolicy Policy, TeamContext? Night = null);
 
+/// <summary>Where a Witty Bits chat line is said: while everyone writes, or while a matchup is on the TV.</summary>
+public enum WittyChatMoment { Writing, Matchup }
+
 /// <summary>
-/// A bot playing Witty Bits: write a funny answer, vote for the funniest answer. Every answer goes through the same
-/// filters as a human's. See docs/witty-bits.md.
+/// A bot's next chat line. <paramref name="Prompts"/> are the prompts it is answering (Writing) or the one on the TV
+/// (Matchup), with that matchup's <paramref name="Answers"/> (no authors). <paramref name="OwnMatchup"/>: one of those
+/// answers is the bot's, which it must never give away. <paramref name="Recent"/> is the chat so far, oldest first.
+/// </summary>
+public sealed record WittyChatRequest(BotKey Key, string Alias, WittyChatMoment Moment, IReadOnlyList<string> Prompts,
+    IReadOnlyList<WittyEntry> Answers, bool OwnMatchup, IReadOnlyList<ChatLine> Recent, int MaxLength, ContentPolicy Policy,
+    TeamContext? Night = null);
+
+/// <summary>
+/// A bot playing Witty Bits: write a funny answer, vote for the funniest answer, and banter in the chat like everyone
+/// else. Every answer and chat line goes through the same filters as a human's. See docs/witty-bits.md.
 /// </summary>
 public interface IWittyBotAgent
 {
@@ -193,6 +205,9 @@ public interface IWittyBotAgent
 
     /// <summary>The id of the answer the bot votes for, or null to abstain.</summary>
     Task<string?> VoteAsync(WittyVoteRequest request, CancellationToken ct);
+
+    /// <summary>The bot's next chat line, or null to stay quiet.</summary>
+    Task<string?> ChatAsync(WittyChatRequest request, CancellationToken ct);
 }
 
 /// <summary>The offline bot: canned answers for the built-in prompts, and a random vote.</summary>
@@ -206,11 +221,46 @@ public sealed class ScriptedWittyBotAgent : IWittyBotAgent
         WittyEntry[] choices = request.Answers.Where(a => !a.Missing).ToArray();
         return Task.FromResult(choices.Length == 0 ? null : choices[RandomNumberGenerator.GetInt32(choices.Length)].Id);
     }
+
+    // Short lines typed on a phone at a party. None of them gives an answer away.
+    private static readonly string[] WritingLines =
+    [
+        "ok this prompt is hard", "i have nothing lol", "brain is empty", "deleted mine twice already", "how is everyone so fast",
+        "i think mine is good?", "no idea what im doing", "this one is tough", "give me a sec", "ok done, maybe",
+        "these prompts are wild", "hope this lands", "why are these so hard"
+    ];
+
+    private static readonly string[] MatchupLines =
+    [
+        "lmaooo", "haha ok", "nooo", "this is so hard", "ok that one got me", "tough call", "lol what",
+        "no way", "who wrote that", "im crying", "hmm", "this one is easy", "who even thinks of that", "oh no", "haha"
+    ];
+
+    private static readonly string[] OwnMatchupLines = ["no comment", "staying quiet on this one", "lol", "hmm", "tough one"];
+
+    public Task<string?> ChatAsync(WittyChatRequest request, CancellationToken ct)
+    {
+        string[] pool = request.Moment == WittyChatMoment.Writing ? WritingLines : request.OwnMatchup ? OwnMatchupLines : MatchupLines;
+        // Never a line someone just said.
+        string[] fresh = pool.Where(l => !request.Recent.Any(r => string.Equals(r.Text, l, StringComparison.OrdinalIgnoreCase))).ToArray();
+        return Task.FromResult<string?>(fresh.Length == 0 ? null : fresh[RandomNumberGenerator.GetInt32(fresh.Length)]);
+    }
 }
 
-/// <summary>Wraps a real agent: a failed or slow answer gets a scripted one, and a failed vote a scripted vote.</summary>
-public sealed class FallbackWittyBotAgent(IWittyBotAgent inner, IWittyBotAgent fallback, TimeSpan answerTimeout, TimeSpan voteTimeout, ILogger logger) : IWittyBotAgent
+/// <summary>
+/// Wraps a real agent: a failed or slow answer gets a scripted one, a failed vote a scripted vote, and a failed chat line
+/// a scripted line (a model that chose to say nothing stays quiet).
+/// </summary>
+public sealed class FallbackWittyBotAgent(IWittyBotAgent inner, IWittyBotAgent fallback, TimeSpan answerTimeout, TimeSpan voteTimeout, ILogger logger,
+    TimeSpan? chatTimeout = null) : IWittyBotAgent
 {
+    public async Task<string?> ChatAsync(WittyChatRequest request, CancellationToken ct)
+    {
+        AiAttempt<string?> attempt = await AiFallback.TryAsync("witty_chat", chatTimeout ?? voteTimeout, c => inner.ChatAsync(request, c), logger, ct);
+        if (attempt.Ok) return string.IsNullOrWhiteSpace(attempt.Value) ? null : attempt.Value;
+        return await fallback.ChatAsync(request, ct);
+    }
+
     public Task<string?> WriteAnswerAsync(WittyAnswerRequest request, CancellationToken ct) =>
         CallAsync("witty_answer", c => inner.WriteAnswerAsync(request, c), c => fallback.WriteAnswerAsync(request, c), answerTimeout, ct);
 

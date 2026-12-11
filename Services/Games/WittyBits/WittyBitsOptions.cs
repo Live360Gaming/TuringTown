@@ -45,5 +45,36 @@ public sealed class WittyBitsOptions
     public int BotVoteMinDelayMs { get; set; } = 2000;
     public int BotVoteMaxDelayMs { get; set; } = 9000;
 
+    /// <summary>The chat (open while writing, voting and looking at a vote's result): longest message, and the shortest gap between two of one player's.</summary>
+    public int ChatMaxLength { get; set; } = 200;
+    public int ChatMinIntervalMs { get; set; } = 1500;
+
+    /// <summary>How many messages a refreshed client gets back.</summary>
+    public int TranscriptLimit { get; set; } = 200;
+
+    /// <summary>
+    /// A bot says at most this many lines in one Writing or Matchup stage, and after its first only once a human has
+    /// spoken since its last line, so the bots never fill a quiet room on their own.
+    /// </summary>
+    public int BotChatLinesPerStage { get; set; } = 2;
+
+    /// <summary>The chance (0-100) that a bot says anything at all in a stage, so not every bot pipes up every time.</summary>
+    public int BotChatChancePercent { get; set; } = 60;
+
+    /// <summary>How long a bot waits before a line (a human's message cuts it to the reply delay).</summary>
+    public int BotChatMinDelayMs { get; set; } = 5000;
+    public int BotChatMaxDelayMs { get; set; } = 18000;
+
+    /// <summary>How long a bot reads before it answers a human's message.</summary>
+    public int BotChatReplyMinDelayMs { get; set; } = 1500;
+    public int BotChatReplyMaxDelayMs { get; set; } = 5000;
+
+    /// <summary>How long a bot shows as typing: this per character, up to the cap.</summary>
+    public int BotTypingMsPerChar { get; set; } = 90;
+    public int BotTypingMaxMs { get; set; } = 3500;
+
+    /// <summary>How many recent chat lines a bot is shown.</summary>
+    public int BotChatContextLines { get; set; } = 15;
+
     public WittyBitsOptions Clone() => (WittyBitsOptions)MemberwiseClone();
 }

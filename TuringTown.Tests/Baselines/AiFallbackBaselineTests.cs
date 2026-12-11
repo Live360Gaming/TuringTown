@@ -48,6 +48,7 @@ public class AiFallbackBaselineTests
     {
         public Task<string?> WriteAnswerAsync(WittyAnswerRequest request, CancellationToken ct) => Stubborn<string?>();
         public Task<string?> VoteAsync(WittyVoteRequest request, CancellationToken ct) => Stubborn<string?>();
+        public Task<string?> ChatAsync(WittyChatRequest request, CancellationToken ct) => Stubborn<string?>();
     }
 
     /// <summary>Honours its token, but would otherwise never answer.</summary>

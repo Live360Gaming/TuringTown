@@ -2,6 +2,7 @@ import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {submitAnswer} from '../../api.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
+import {PhoneChat, splitForChat} from './chat.js';
 
 const MAX_LENGTH = 80;
 
@@ -30,11 +31,13 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         this.prompts = assignments.filter(a => a.playerIds.includes(me));
         this.sent = new Set();
         this.sending = false;
+        this.chat = null;
 
         this.title = this.addText(lastBit ? 'The Last Bit' : 'Be funny!', {fontStyle: '800'});
         this.statusText = this.addText('', {align: 'center'});
 
         if (this.prompts.length === 0) {
+            this.openChat();
             this.setStatus('Sit back: the others are writing.');
             return;
         }
@@ -141,7 +144,15 @@ export class WittyBitsPlayerWriting extends PlayerStage {
     showWaiting() {
         if (!this.fields || this.sent.size < this.fields.length) return;
         const {done, total} = this.session.progress;
+        this.openChat();
         this.setStatus(`All sent!\nWaiting for everyone${total > 0 ? ` (${done}/${total})` : ''}`);
+    }
+
+    /** Once this player has nothing left to write, the room's chat opens under the message. */
+    openChat() {
+        if (this.chat) return;
+        // A refusal ("Slow down a little.") shows in the message line until the next count update.
+        this.chat = new PhoneChat(this, {onStatus: text => this.setStatus(text)});
     }
 
     /** A message under the form, or in the middle once it is done. Its height can change, so lay out again. */
@@ -151,14 +162,19 @@ export class WittyBitsPlayerWriting extends PlayerStage {
     }
 
     layout(m) {
-        const {content} = this.frame(m);
+        const {content, footer} = this.frame(m, {extra: this.chat ? this.chat.rowHeight(m) : 0});
         const formOpen = this.form?.active;
-        this.fitBlock(this.title, m.type.title, content.w);
-        this.fitBlock(this.statusText, formOpen ? m.type.small + 1 : m.type.heading, content.w);
         if (!formOpen) {
-            this.stack([this.title, this.statusText], content);
+            // Done writing: the message on top and the room's chat under it.
+            const {main, feed} = this.chat ? splitForChat(m, content, false) : {main: content};
+            this.fitBlock(this.title, m.type.title, main.w);
+            this.fitBlock(this.statusText, m.type.heading, main.w);
+            this.stack([this.title, this.statusText], main);
+            this.chat?.layout(m, feed, footer);
             return;
         }
+        this.fitBlock(this.title, m.type.title, content.w);
+        this.fitBlock(this.statusText, m.type.small + 1, content.w);
 
         // The title on top, any message at the bottom, and the form (which scrolls, with its button pinned) between.
         const gap = m.space.md;

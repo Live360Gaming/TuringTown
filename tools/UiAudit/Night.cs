@@ -282,6 +282,11 @@ public sealed class Night(Audit audit, bool capture)
                 foreach (JsonElement a in d.GetProperty("assignments").EnumerateArray())
                     if (a.GetProperty("playerIds").EnumerateArray().Any(x => x.GetString() == me))
                         await Try(() => Audit.ActAsync(page, "answer", new { promptId = a.GetProperty("promptId").GetString(), text = WittyTexts[(i + 1) % WittyTexts.Length] }), "witty answer");
+                // A phone shows the chat once its answers are in: a mention, then the long unbroken word, for wrapping.
+                string mentioned = await page.EvaluateAsync<string>("(me) => window.__ttAudit.game.registry.get('session').roster.find(p => p.id !== me)?.alias ?? ''", me);
+                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? $"@{mentioned} did you get a hard one too?" : "mine is so bad lol" }), "witty chat");
+                await Task.Delay(1800);
+                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" : "ok done" }), "witty chat");
                 break;
             case ("witty-bits", "Matchup"):
                 foreach (JsonElement a in d.GetProperty("answers").EnumerateArray().Where(a => !a.GetProperty("missing").GetBoolean()))
@@ -289,6 +294,7 @@ public sealed class Night(Audit audit, bool capture)
                     try { await Audit.ActAsync(page, "vote", new { answerId = a.GetProperty("id").GetString() }); break; }
                     catch { /* their own answer, or the authors' matchup */ }
                 }
+                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? "the second one got me" : "no way that wins" }), "witty chat");
                 break;
             case ("shout-out", "Categories"):
                 string[] ids = d.GetProperty("categories").EnumerateArray().Take(2).Select(x => x.GetProperty("id").GetString()!).ToArray();

@@ -47,7 +47,7 @@ also its fallback:
 | The AI team's coach: the order of the games, a line for the TV and, when the host lets it, whether tonight has a Saboteur (yes or no; the server picks who) | `FoundryGameNightPlanner` | `ScriptedGameNightPlanner` (random order, no Saboteur answer: the night's dice decide); the night also replaces an invalid or slow plan | Planning |
 | Witty Bits prompts (not a player: no persona, no context) | `FoundryWittyPromptGenerator` in `FallbackWittyPromptGenerator` | `BuiltInWittyPrompts` | Witty Bits tutorial |
 | Shout Out trivia (not a player; a second call answers each question cold and drops any it gets wrong) | `FoundryTriviaGenerator` in `FallbackTriviaGenerator` | `BuiltInTrivia` | Shout Out tutorial and category vote |
-| A Witty Bits bot: an answer, a vote | `FoundryWittyBotAgent` in `FallbackWittyBotAgent` | `ScriptedWittyBotAgent` | Writing, Matchup |
+| A Witty Bits bot: an answer, a vote, a chat line | `FoundryWittyBotAgent` in `FallbackWittyBotAgent` | `ScriptedWittyBotAgent` | Writing, Matchup |
 
 The prompt and trivia wrappers are only a time limit: a slow or failing generator gives nothing. The engine checks what
 any generator wrote (`WittyPromptValidator`, `BuiltInTrivia.Complete`) and fills in from the built-in content, so the
@@ -66,7 +66,8 @@ checks hold offline too.
   "who is the bot". The scripted bot has its own small-talk pool for the same moments.
 - A Witty Bits answer goes through `BotOutputGuard.IsBad` (admission, canary, prompt leak), then the same `ChatFilter` and
   `IContentFilter` as a human's; a rejected one is replaced by a scripted answer. A vote must be one of the answers on
-  offer (the schema's enum), or the bot abstains.
+  offer (the schema's enum), or the bot abstains. A Witty Bits chat line goes through `BotOutputGuard.CheckChat` like a
+  Turing Town line; the engine also drops one that quotes the bot's own answer or claims an answer in its own matchup.
 
 ## Configuration and secrets
 
@@ -92,7 +93,7 @@ Two sections, deliberately apart:
 | Key | Default | Meaning |
 |---|---|---|
 | `Provider` | `Scripted` | `Scripted` or `Foundry` |
-| `Calls:<Chat\|Vote\|Onboarding\|Questions\|RoundNotes\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | `settings.txt` | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
+| `Calls:<Chat\|Vote\|Onboarding\|Questions\|RoundNotes\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|WittyChat\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | `settings.txt` | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
 | `Limits:MaxConcurrentCalls` | 8 | calls in flight at once |
 | `Limits:MaxCallsPerGame` | 150 | per game |
 | `Limits:DailyTokenBudget` | 5,000,000 | input + output tokens per UTC day, from the model's own usage counts (about $5 on a small model) |
@@ -152,7 +153,7 @@ unused. Family Friendly picks `tone-family.md` or `tone-mature.md`; the safety r
   opinion questions and hot takes, which players can choose to bring up in the Discussion.
 - `planner-system.md` / `planner-task.md` are the AI team's coach (`planner-saboteur.md` is added to the task, and a
   `saboteur` boolean to the schema, only when the host lets it decide); `witty-prompts-system.md` / `witty-prompts-task.md` the
-  Witty Bits prompt writer; `witty-system.md` with `witty-answer-task.md` / `witty-vote-task.md` the Witty Bits bot.
+  Witty Bits prompt writer; `witty-system.md` with `witty-answer-task.md` / `witty-vote-task.md` / `witty-chat-task.md` the Witty Bits bot.
 - An OFF-mode form with at least one question includes a question flagged mature. If the model does not produce one,
   the engine tries a same-kind built-in replacement, without an extra model call.
 

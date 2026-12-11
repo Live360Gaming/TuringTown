@@ -63,6 +63,8 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.secret = null;
         this.secretSeen = false;
         this.transcript = [];
+        // The game the transcript belongs to (see setState).
+        this.transcriptGameId = null;
         // Players who are typing right now (humans and bots alike), id -> expiry timer.
         this.typing = new Map();
         this.you = null;
@@ -323,6 +325,8 @@ Thanks for playing. Goodbye!`);
         this.joinYours = result.yours ?? null;
         const hadChat = this.transcript.length > 0;
         this.transcript = result.transcript ?? [];
+        // The server sends the chat of the game it is playing now.
+        this.transcriptGameId = result.state?.gameId ?? null;
         if (hadChat) this.emit('transcript', this.transcript);
         if (fresh) {
             // Bots already found out before this client (re)joined, exactly as of the snapshot's state.
@@ -366,6 +370,8 @@ Thanks for playing. Goodbye!`);
         this.secret = null;
         this.secretSeen = false;
         this.transcript = [];
+        // The game the transcript belongs to (see setState).
+        this.transcriptGameId = null;
         this.joinYours = null;
         this.clearTyping();
     }
@@ -379,6 +385,13 @@ Thanks for playing. Goodbye!`);
         // Never step back: a state the screen is already past (or already showing) is dropped.
         if (!acceptsState(this.state, state)) return;
         if (this.state?.stage !== state.stage) this.clearTyping();
+        // Each game has its own chat, so one game's lines never show up in the next.
+        if (state.gameId && state.gameId !== this.transcriptGameId) {
+            const hadChat = this.transcript.length > 0;
+            this.transcript = [];
+            this.transcriptGameId = state.gameId;
+            if (hadChat) this.emit('transcript', this.transcript);
+        }
         // A game is on again (a new try after a failed start), so the old failure no longer applies.
         if (state.stage !== 'Lobby') this.gameError = null;
         const newStage = this.state?.stageSeq !== state.stageSeq;

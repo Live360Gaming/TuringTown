@@ -13,7 +13,7 @@ namespace TuringTown.Services.Games;
 /// vote, and nothing here says whether that alias is a bot. Lock order is engine gate first, then the room's lock.
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
-public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasActions
+public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasActions, IHasChat
 {
     private sealed class ContentUnavailableException : Exception { }
 
@@ -76,6 +76,7 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         _results = new ContinueGate(room, WittyBitsStages.Results);
         _logger = logger;
         _night = night;
+        _chat = new ChatLog(options.TranscriptLimit, options.ChatMinIntervalMs);
     }
 
     public string GameKey => WittyBitsModule.Id;
@@ -210,10 +211,15 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         Task[] writers = assignments
             .SelectMany(a => a.PlayerIds.Where(bots.Contains).Select(bot => BotWriteAsync(bot, a, duration, stage.Token)))
             .ToArray();
+        // The bots chat while they write, like everyone else (about their own prompts, never their answers).
+        Task[] talkers = _room.GetSeats().Where(s => s.IsBot)
+            .Select(bot => BotChatAsync(bot, WittyChatMoment.Writing,
+                assignments.Where(a => a.PlayerIds.Contains(bot.Id)).Select(a => a.Text).ToArray(), [], false, stage.Token))
+            .ToArray();
 
         await _clock.WaitAsync(duration, CurrentSignal());
         stage.Cancel();
-        await Task.WhenAll(writers);
+        await Task.WhenAll(writers.Concat(talkers));
 
         // A bot whose agent was too slow still answers (with a scripted line), so a missing answer is only ever a human's.
         foreach (WittyAssignment assignment in assignments)
@@ -269,10 +275,14 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
             using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
             Task[] voters = seats.Where(s => s.IsBot && IsVoter(s.Id))
                 .Select(s => BotVoteAsync(s, assignment.Text, entries, entryAuthors, duration, stage.Token)).ToArray();
+            // And react to the answers on the TV. A bot that wrote one of them is told so, only to keep it quiet about it.
+            Task[] talkers = seats.Where(s => s.IsBot)
+                .Select(s => BotChatAsync(s, WittyChatMoment.Matchup, [assignment.Text], entries, authors.Contains(s.Id), stage.Token))
+                .ToArray();
 
             await _clock.WaitAsync(duration, CurrentSignal());
             stage.Cancel();
-            await Task.WhenAll(voters);
+            await Task.WhenAll(voters.Concat(talkers));
         }
 
         MatchupResultData result = Score(round, lastBit, index, count, assignment.Text, entries, entryAuthors, seats);
@@ -508,6 +518,8 @@ public sealed class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwa
         {
             (WittyBitsActions.Answer, WittyBitsActions.AnswerPayload p) => await SubmitAnswerAsync(seat, p.PromptId, p.Text),
             (WittyBitsActions.Vote, WittyBitsActions.VotePayload p) => await CastVoteAsync(seat, p.AnswerId),
+            (WittyBitsActions.ChatSend, WittyBitsActions.ChatPayload p) => await SendChatAsync(seat, p.Text),
+            (WittyBitsActions.ChatTyping, WittyBitsActions.TypingPayload p) => await SetTypingAsync(seat, p.Typing),
             _ => GameActionRouter.NotPartOfThisGame
         };
     }
