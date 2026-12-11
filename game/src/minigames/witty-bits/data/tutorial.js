@@ -1,44 +1,52 @@
+import {narrationEntry} from '../../../narration/registry.js';
+
 // The Witty Bits how-to-play shown on the TV. Plain data: see core/tutorial/TutorialPlayer.js for the step format and
 // core/tutorial/animations.js for the named animations. The phones show the same title and caption.
+// Each step has an announcer line (`narration`, in ./narration.json) and its caption is the line's exact words.
 export const TUTORIAL_STEPS = [
     {
         id: 'welcome',
         type: 'animation',
         animation: 'welcome',
-        title: 'Welcome to Witty Bits',
-        caption: 'The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.',
+        narration: 'wb_welcome',
+        title: narrationEntry('wb_welcome').title,
+        caption: narrationEntry('wb_welcome').transcript,
         durationMs: 6000,
     },
     {
         id: 'write',
         type: 'animation',
         animation: 'survey',
-        title: 'Write',
-        caption: 'You get two prompts on your phone. Write the funniest short answer you can. No names or personal details.',
+        narration: 'wb_write',
+        title: narrationEntry('wb_write').title,
+        caption: narrationEntry('wb_write').transcript,
         durationMs: 7000,
     },
     {
         id: 'faceoff',
         type: 'animation',
         animation: 'shuffle',
-        title: 'Face off',
-        caption: 'Two answers to the same prompt go head to head, with no names. Everyone who did not write them votes.',
+        narration: 'wb_faceoff',
+        title: narrationEntry('wb_faceoff').title,
+        caption: narrationEntry('wb_faceoff').transcript,
         durationMs: 7000,
     },
     {
         id: 'points',
         type: 'animation',
         animation: 'vote',
-        title: 'Score',
-        caption: 'Points are shared by votes. Get every vote for a bonus. Round two is worth double.',
+        narration: 'wb_points',
+        title: narrationEntry('wb_points').title,
+        caption: narrationEntry('wb_points').transcript,
         durationMs: 6500,
     },
     {
         id: 'lastbit',
         type: 'animation',
         animation: 'chatter',
-        title: 'The Last Bit',
-        caption: 'Finally, everyone answers one prompt and every vote counts. Your points go to your team: Humans or AI.',
+        narration: 'wb_lastbit',
+        title: narrationEntry('wb_lastbit').title,
+        caption: narrationEntry('wb_lastbit').transcript,
         durationMs: 7000,
     },
 ];

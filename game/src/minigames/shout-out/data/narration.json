@@ -1,0 +1,7 @@
+[
+  {"key": "so_welcome", "category": "introduction", "file": "shout-out/narration/so_welcome.mp3", "title": "Welcome to Shout Out", "transcript": "Buzz-in trivia. Know it? Hit the buzzer before anyone else. The AI is playing too, and it is not as clever as it thinks.", "durationMs": 7001},
+  {"key": "so_categories", "category": "introduction", "file": "shout-out/narration/so_categories.mp3", "title": "Pick your categories", "transcript": "First, pick up to two categories on your phone. The most popular ones make the cut, plus a wildcard.", "durationMs": 5982},
+  {"key": "so_buzz", "category": "introduction", "file": "shout-out/narration/so_buzz.mp3", "title": "Buzz in", "transcript": "Read the question, wait for the answers, then hit BUZZ. Too early and you are locked out for a moment.", "durationMs": 5538},
+  {"key": "so_answer", "category": "introduction", "file": "shout-out/narration/so_answer.mp3", "title": "Answer fast", "transcript": "First to buzz picks an answer. Right: points. Wrong: you lose some, and everyone else gets a go.", "durationMs": 5538},
+  {"key": "so_double", "category": "introduction", "file": "shout-out/narration/so_double.mp3", "title": "Double points", "transcript": "The last questions are worth double. Your points go to your team: Humans or AI.", "durationMs": 4963}
+]

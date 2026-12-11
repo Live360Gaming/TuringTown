@@ -16,10 +16,10 @@ const WORDS_BOTTOM = 652;
  * A step is plain data (see a game's tutorial data file):
  *   {id, type: 'animation', title?, caption, durationMs, narration?, animation}
  *  - animation: a named animation from ./animations.js (a placeholder image is drawn if there is no such animation)
- * Every step shows its title (if any) and caption, and can play a narration sound (an audio key). A step lasts
- * `durationMs`, a minimum: a step with narration also waits for the line to end, plus a short pause (AUDIO_MIX in
- * core/music.js), so the voice is never cut off. A clip that is missing, failed to load or never reports its end falls
- * back to the visual timing. Only one line plays at a time. The music is ducked from the first line until the tutorial
+ * Every step shows its title (if any) and caption, and can play a narration sound (an audio key). A step that is
+ * spoken lasts as long as its line plus a short pause, and at least `AUDIO_MIX.spokenStepMinMs` (both in core/music.js),
+ * so every step is paced the same way and the voice is never cut off. `durationMs` is the step's time when its line cannot be said (none, missing, failed
+ * to load, or autoplay blocked). Only one line plays at a time. The music is ducked from the first line until the tutorial
  * ends or is skipped, rather than bobbing up and down between lines.
  *
  * `onStep(index)` is called as each step starts, so the room's phones can follow along.
@@ -81,8 +81,10 @@ export class TutorialPlayer {
         // The step moves on once its visuals have had their time and its voice (if any) has finished.
         let visualsDone = false;
         let voiceDone = true;
+        let said = false;
+        let shortest = false;
         const advance = () => {
-            if (visualsDone && voiceDone && this.index === index) this.play(index + 1);
+            if (voiceDone && (said ? shortest : visualsDone) && this.index === index) this.play(index + 1);
         };
         const visualsEnd = () => {
             visualsDone = true;
@@ -91,8 +93,15 @@ export class TutorialPlayer {
 
         this.showVisuals(step, area);
         this.later(step.durationMs ?? 5000, visualsEnd);
+        this.later(Math.min(step.durationMs ?? 5000, AUDIO_MIX.spokenStepMinMs), () => {
+            shortest = true;
+            advance();
+        });
 
-        if (this.speak(step.narration, () => {
+        if (this.speak(step.narration, ok => {
+            // A line that was said paces the step on its own (with a floor, so a short line does not flash past); the
+            // visual time is only for a line that could not be.
+            said = ok;
             voiceDone = true;
             advance();
         })) voiceDone = false;
@@ -116,8 +125,8 @@ export class TutorialPlayer {
     }
 
     /**
-     * Speaks a narration line (a key of narration/manifest.json), ducking the music. Calls `onEnd` once it has been
-     * said. Returns false (and never calls `onEnd`) if it cannot be played, so the step keeps its visual timing.
+     * Speaks a narration line (a key of narration/manifest.json), ducking the music. Calls `onEnd(said)` after it, with
+     * `said` false when the line could not be played (missing, or autoplay blocked). Returns false (and never calls `onEnd`) if it cannot be played, so the step keeps its visual timing.
      */
     speak(key, onEnd) {
         const narration = getNarration(this.scene.game);
@@ -128,7 +137,8 @@ export class TutorialPlayer {
         this.narration = key;
         narration.play(key).then(result => {
             // A short pause after the voice before moving on.
-            if (result !== 'cancelled' && this.narration === key) this.later(AUDIO_MIX.narrationGapMs, onEnd);
+            if (result === 'cancelled' || this.narration !== key) return;
+            this.later(AUDIO_MIX.narrationGapMs, () => onEnd(result === 'completed' || result === 'timeout'));
         });
         return true;
     }

@@ -1,8 +1,8 @@
 {
   "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
   "dtype": "fp32",
-  "voice": "am_michael",
-  "speed": 1.0,
+  "voice": "am_puck",
+  "speed": 1.1,
   "pronounce": {},
   "audio": {
     "trimThresholdDb": -50,
@@ -15,7 +15,9 @@
     "mp3Quality": 4
   },
   "lists": {
-    "night": { "voice": "am_michael", "speed": 1.0 },
-    "turing-town": { "voice": "am_michael", "speed": 1.0 }
+    "night": { "voice": "am_puck", "speed": 1.1 },
+    "turing-town": { "voice": "am_puck", "speed": 1.1 },
+    "witty-bits": { "voice": "am_puck", "speed": 1.1 },
+    "shout-out": { "voice": "am_puck", "speed": 1.1, "pronounce": { "BUZZ": "buzz" } }
   }
 }

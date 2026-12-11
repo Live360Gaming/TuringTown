@@ -16,14 +16,17 @@ const DEFAULT_FADE_MS = 1500;
  *  - narrationVolume: the voice's own level (still scaled by the master volume).
  *  - duckFactor:      the music's level while anyone is speaking, as a share of its normal level (0.30 = 30%, about -10 dB).
  *  - duckDownMs / duckUpMs: how long the music takes to dip under the voice, and to come back after it.
- *  - narrationGapMs:  the pause after a line before the tutorial moves to the next step.
+ *  - narrationGapMs:  the pause after a line, before the next step or the next queued line.
+ *  - spokenStepMinMs: the least time a spoken tutorial step or transition stays on screen, so a short line does not
+ *                     flash past (a step is never longer than its own `durationMs` because of it).
  */
 export const AUDIO_MIX = {
     narrationVolume: 1.0,
     duckFactor: 0.30,
     duckDownMs: 250,
     duckUpMs: 600,
-    narrationGapMs: 350,
+    narrationGapMs: 800,
+    spokenStepMinMs: 4500,
 };
 
 /**

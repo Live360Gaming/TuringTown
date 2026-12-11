@@ -1,0 +1,7 @@
+[
+  {"key": "wb_welcome", "category": "introduction", "file": "witty-bits/narration/wb_welcome.mp3", "title": "Welcome to Witty Bits", "transcript": "The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.", "durationMs": 5172},
+  {"key": "wb_write", "category": "introduction", "file": "witty-bits/narration/wb_write.mp3", "title": "Write", "transcript": "You get two prompts on your phone. Write the funniest short answer you can. No names or personal details.", "durationMs": 6191},
+  {"key": "wb_faceoff", "category": "introduction", "file": "witty-bits/narration/wb_faceoff.mp3", "title": "Face off", "transcript": "Two answers to the same prompt go head to head, with no names. Everyone who did not write them votes.", "durationMs": 6008},
+  {"key": "wb_points", "category": "introduction", "file": "witty-bits/narration/wb_points.mp3", "title": "Score", "transcript": "Points are shared by votes. Get every vote for a bonus. Round two is worth double.", "durationMs": 4754},
+  {"key": "wb_lastbit", "category": "introduction", "file": "witty-bits/narration/wb_lastbit.mp3", "title": "The Last Bit", "transcript": "Finally, everyone answers one prompt and every vote counts. Your points go to your team: Humans or AI.", "durationMs": 6687}
+]

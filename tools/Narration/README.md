@@ -40,8 +40,9 @@ and exits with an error. Shorten the transcript or raise `speed`.
   `pronounce` table and the `audio` settings (loudness in LUFS, true peak, silence trim, lead-in and tail, MP3 quality).
   Changing any of them marks every line it affects for regeneration. A block under `lists` (`night`, or a game's folder
   name such as `turing-town`) overrides them for that list's lines, so each list can have its own voice and speed.
-- `pronounce`: word → phonemes, for a word the model says wrong, for example `{"Turing": "tjˈʊɹɪŋ"}`. The model reads
-  it as `[Turing](/tjˈʊɹɪŋ/)`. Only what the model hears changes. The caption still shows the transcript.
+- `pronounce`: whole word → a plain respelling, for a word the model says wrong, for example `{"BUZZ": "buzz"}` (in
+  capitals it would be spelled out). kokoro-js has no phoneme markup: brackets and slashes would be read aloud, so the
+  tool refuses them. Only what the model hears changes. The caption still shows the transcript.
 - `generated.json`: for each line, the transcript and the settings hash its clip was made from. Commit it with the
   clips. CI fails if a transcript differs from the one here.
 - `src/provider-kokoro.js`: the only file that knows the model. A second provider (for example a model that clones a

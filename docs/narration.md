@@ -1,17 +1,17 @@
 # Narration
 
-26 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
-`tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_michael` voice for
-both the night and Turing Town. Each list (the night's, each game's) can have its own voice and speed in
-`tools/Narration/voice.json`.
+36 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
+`tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_puck` voice at
+speed 1.1 for the night and every game. Each list (the night's, each game's) can have its own voice and speed in
+`tools/Narration/voice.json`. Turing Town, Witty Bits and Shout Out have spoken intros; Close Call has no intro stage.
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Clips | `game/public/audio/turing-town/narration/<key>.mp3` |
+| Clips | `game/public/audio/<game>/narration/<key>.mp3` (the night's goodbyes sit with Turing Town's lines) |
 | The generator, its voice settings and the transcript each clip was made from | `tools/Narration/` (`voice.json`, `generated.json`; see its README) |
-| The list (key, category, file, title, transcript, duration) | Turing Town's lines in `game/src/minigames/turing-town/data/narration.json`, the night's goodbye lines in `game/src/narration/manifest.json`; both embedded by the server too, and a key used twice stops it |
+| The list (key, category, file, title, transcript, duration) | Each game's lines in `game/src/minigames/<game>/data/narration.json`, the night's goodbye lines in `game/src/narration/manifest.json`; all embedded by the server too, and a key used twice stops it |
 | Client lookup | `game/src/narration/registry.js` |
 | Playback queue, timeouts, de-duplication | `game/src/core/narration/service.js` |
 | Phaser wiring and ducking | `game/src/core/narration/index.js` |
@@ -43,6 +43,7 @@ flowchart TD
 | the ending line | the final `Reveal` |
 | the truth line | `Results` (`hotSeatWasTheirs`), queued behind the ending line |
 | goodbye lines | the night's `Finale` |
+| `wb_*`, `so_*` | the five steps of Witty Bits' and Shout Out's Tutorial stage (`data/tutorial.js`; each caption is its line's transcript) |
 
 A beat that is switched off by its timing option is not announced.
 
@@ -67,7 +68,11 @@ flowchart LR
 - The six transitions come **before** an input or a reveal. The other four lines are said over the screen they
   describe, so they cost no extra time; they do overlap the first seconds of those votes and the final discussion.
 - The TV sends `transition-done` when the line ends. The server also moves on after `TransitionMaxSeconds` (15), which
-  `NarrationTests` keeps at least 3 seconds above the longest transition line (`rapid`, 10.0 s); `tools/Narration` reports a line that breaks this when it generates it.
+  `NarrationTests` keeps at least 3 seconds above the longest transition line (`rapid`, 8.9 s); `tools/Narration` reports a line that breaks this when it generates it.
+- A spoken intro step or transition lasts as long as its line plus `AUDIO_MIX.narrationGapMs` (800 ms), and at least
+  `AUDIO_MIX.spokenStepMinMs` (4.5 s), so every line gets the same breathing room and a short one does not flash past.
+  Its `durationMs` is used only when the line cannot be played (`TutorialPlayer`). Lines queued back to back (the
+  ending and truth lines, the two goodbyes) get the same 800 ms between them.
 - Nothing else waits for audio. A missing, blocked (autoplay) or silent line leaves the caption and the usual timing.
 - The ending line can outlast the 8 s Reveal; it carries on into Results. Leaving Results, the Finale or the room cuts it.
 

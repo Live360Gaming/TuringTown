@@ -4,13 +4,15 @@ import { createHash } from 'node:crypto';
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * The text the model speaks: the transcript with the pronounce table applied (word -> phonemes, as Kokoro's
- * `[word](/phonemes/)` markup). The transcript itself stays untouched, since it is the caption players read.
+ * The text the model speaks: the transcript with the pronounce table applied (whole word -> a respelling the model says
+ * right, e.g. "BUZZ" -> "buzz"). kokoro-js has no phoneme markup: brackets and slashes would be read out. The transcript
+ * itself stays untouched, since it is the caption players read.
  */
 export function spokenText(transcript, pronounce = {}) {
     let text = transcript;
-    for (const [word, phonemes] of Object.entries(pronounce)) {
-        text = text.replace(new RegExp(`(?<![\\w\\[])${escape(word)}(?![\\w\\]])`, 'g'), `[${word}](/${phonemes}/)`);
+    for (const [word, respelling] of Object.entries(pronounce)) {
+        if (/[[\]/()]/.test(respelling)) throw new Error(`pronounce "${word}": use a plain respelling, not markup`);
+        text = text.replace(new RegExp(`(?<!\\w)${escape(word)}(?!\\w)`, 'g'), respelling);
     }
     return text;
 }

@@ -15,14 +15,14 @@ public class NarrationTests
     private static string AudioRoot() => Path.Combine(RepoRoot(), "game", "public", "audio");
 
     [Fact]
-    public void The_manifest_has_26_unique_lines_in_four_categories()
+    public void The_lists_have_36_unique_lines_in_four_categories()
     {
         IReadOnlyList<NarrationEntry> entries = NarrationManifest.Entries;
 
-        Assert.Equal(26, entries.Select(e => e.Key).Distinct().Count());
-        Assert.Equal(26, entries.Count);
-        Assert.Equal([2, 10, 5, 9], new[] { "introduction", "transition", "ending", "goodbye" }.Select(c => entries.Count(e => e.Category == c)));
-        Assert.All(entries, e => Assert.Equal($"turing-town/narration/{e.Key}.mp3", e.File));
+        Assert.Equal(36, entries.Select(e => e.Key).Distinct().Count());
+        Assert.Equal(36, entries.Count);
+        Assert.Equal([12, 10, 5, 9], new[] { "introduction", "transition", "ending", "goodbye" }.Select(c => entries.Count(e => e.Category == c)));
+        Assert.All(entries, e => Assert.Matches($@"^[a-z-]+/narration/{e.Key}\.mp3$", e.File));
         Assert.All(entries, e => Assert.False(string.IsNullOrWhiteSpace(e.Transcript)));
     }
 

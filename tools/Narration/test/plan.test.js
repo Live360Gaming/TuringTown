@@ -4,12 +4,13 @@ import { lineHash, lineStatus, settingsFor, spokenText } from '../src/plan.js';
 import { setDuration } from '../src/manifest-edit.js';
 import { readLines } from '../src/lists.js';
 
-const settings = { model: 'm', dtype: 'fp32', voice: 'v', speed: 1, audio: {}, pronounce: { Turing: 'tjˈʊɹɪŋ' } };
+const settings = { model: 'm', dtype: 'fp32', voice: 'v', speed: 1, audio: {}, pronounce: { Turing: 'Tyooring' } };
 
 test('pronunciations apply to whole words only and leave the transcript alone', () => {
-    assert.equal(spokenText('Welcome to Turing Town.', settings.pronounce), 'Welcome to [Turing](/tjˈʊɹɪŋ/) Town.');
+    assert.equal(spokenText('Welcome to Turing Town.', settings.pronounce), 'Welcome to Tyooring Town.');
     assert.equal(spokenText('Turingly', settings.pronounce), 'Turingly');
     assert.equal(spokenText('no change', {}), 'no change');
+    assert.throws(() => spokenText('x', { x: '/eks/' }), /plain respelling/);
 });
 
 test('a line is regenerated when its transcript, the voice or a pronunciation it uses changes', () => {

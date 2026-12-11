@@ -1,6 +1,6 @@
 // How each part of the game looks while the announcer explains it (the server's Transition stage). The words and the
-// recordings are in narration/manifest.json; the caption is the line, so it doubles as subtitles. `durationMs` is the
-// least time on screen, used on its own when the line cannot be played.
+// clips are in ./narration.json; the caption is the line, so it doubles as subtitles. A spoken step lasts as long as its
+// line; `durationMs` is its time on screen only when the line cannot be played.
 import {narrationEntry} from '../../../narration/registry.js';
 
 const step = (key, animation, durationMs = 6000) => {

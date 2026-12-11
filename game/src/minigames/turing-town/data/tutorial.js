@@ -5,7 +5,7 @@ import {narrationEntry} from '../../../narration/registry.js';
 // The phones show the same title and caption, and the leader's phone can skip it.
 //
 // Each step has an announcer line (`narration`), and its caption is the line's exact words, so it doubles as subtitles.
-// `durationMs` is the step's minimum time on screen: a step also waits for its line to finish, plus a short pause.
+// A spoken step lasts as long as its line plus a short pause; `durationMs` is its time only when the line cannot play.
 export const TUTORIAL_STEPS = [
     {
         id: 'welcome',

@@ -1,106 +1,146 @@
 {
   "goodbye_thanks": {
     "transcript": "Thanks for playing!",
-    "hash": "60c9a18d32c02e46"
+    "hash": "0e7d8f380733f1c5"
   },
   "goodbye_remember": {
     "transcript": "The town will remember this.",
-    "hash": "32992405c9c04f90"
+    "hash": "34e46a24acffbb24"
   },
   "goodbye_neighbors": {
     "transcript": "No neighbors were permanently deleted.",
-    "hash": "f3d886c4cf1810b5"
+    "hash": "e9322af3df066651"
   },
   "goodbye_trust": {
     "transcript": "Trust is rebuilding. Please allow 3 to 5 business days.",
-    "hash": "87e589a71f1c9e43"
+    "hash": "af67968f663c3133"
   },
   "goodbye_bot_notes": {
     "transcript": "Somewhere, a bot is taking notes for next time.",
-    "hash": "a346b9dff58c13ed"
+    "hash": "4d22b09e5a72ddc9"
   },
   "goodbye_wrongly_accused": {
     "transcript": "If you were wrongly accused, you may sulk now.",
-    "hash": "80454fda5d9a48c4"
+    "hash": "af4f1c798df95867"
   },
   "goodbye_lock_doors": {
     "transcript": "Lock your doors. Check your friends.",
-    "hash": "236b7f028b632b96"
+    "hash": "f989dded7c7d0a9b"
   },
   "goodbye_better_alibi": {
     "transcript": "Same town tomorrow? Bring a better alibi.",
-    "hash": "9d236c6b8aa53c4c"
+    "hash": "ac94ee76d6278d58"
   },
   "goodbye_robotic": {
     "transcript": "Be honest. You sounded a little robotic too.",
-    "hash": "3fa6b091a4b9c205"
+    "hash": "9350bdc2458e0b09"
+  },
+  "so_welcome": {
+    "transcript": "Buzz-in trivia. Know it? Hit the buzzer before anyone else. The AI is playing too, and it is not as clever as it thinks.",
+    "hash": "544217301e0bf298"
+  },
+  "so_categories": {
+    "transcript": "First, pick up to two categories on your phone. The most popular ones make the cut, plus a wildcard.",
+    "hash": "79abf3a86d197005"
+  },
+  "so_buzz": {
+    "transcript": "Read the question, wait for the answers, then hit BUZZ. Too early and you are locked out for a moment.",
+    "hash": "6a5fa1e4e185e734"
+  },
+  "so_answer": {
+    "transcript": "First to buzz picks an answer. Right: points. Wrong: you lose some, and everyone else gets a go.",
+    "hash": "2dd929c405c683a7"
+  },
+  "so_double": {
+    "transcript": "The last questions are worth double. Your points go to your team: Humans or AI.",
+    "hash": "f4c998e940abb2b5"
   },
   "welcome": {
     "transcript": "Welcome to Turing Town. A quiet little town. Friendly neighbors. Nothing strange going on here… right?",
-    "hash": "cf0310c8cc7dabcb"
+    "hash": "76b35b76b4a804b2"
   },
   "infiltration": {
     "transcript": "Wrong. AI bots have slipped into town, disguised as residents. They look like you. They type like you. And they want to stay.",
-    "hash": "4bc802a7537de686"
+    "hash": "a5d0af6421fcba9d"
   },
   "survey": {
     "transcript": "First, the town survey. Answer a few questions about yourself. Don't worry: nobody else ever sees your answers.",
-    "hash": "a8ee9fe39d9a054c"
+    "hash": "19ae3b315e9f0eca"
   },
   "rapid": {
     "transcript": "Now, five questions and two minutes. This time the whole town sees what you write, so answer like yourself. No real names, and nothing personal.",
-    "hash": "e725a5abde21d4fa"
+    "hash": "d427da771c40c75b"
   },
   "tap": {
     "transcript": "Time's up. Read your neighbors carefully, then tap the one who seems a little off. Nobody leaves yet. But the town remembers.",
-    "hash": "64c1a28a259ae39f"
+    "hash": "d83f08da217455ab"
   },
   "meter": {
     "transcript": "The town has spoken. Well, whispered. The higher your meter, the more eyes are on you.",
-    "hash": "6a8e99bd52bf7bc2"
+    "hash": "9204423408d78043"
   },
   "topic": {
     "transcript": "One more question. Nobody sees your answer just yet. One of these may come back to haunt somebody.",
-    "hash": "b6bc3c6ba743a74d"
+    "hash": "fdf414c13a8bc3c1"
   },
   "hotseat": {
     "transcript": "Somebody is taking the hot seat. Suspicion loads the dice, but luck rolls them.",
-    "hash": "bdf674c18daad9f5"
+    "hash": "d6196399525eea3e"
   },
   "answer": {
     "transcript": "Here is the answer under their name. Careful: it is probably not theirs. Question them, and see how they handle it.",
-    "hash": "c2c5c2f985d9322a"
+    "hash": "d03254949421f52c"
   },
   "discussion": {
     "transcript": "To the town square. Everything is fair game: the answers, the meter, the hot seat. Talk it out.",
-    "hash": "6a801b9f58bbb19c"
+    "hash": "78e58979fece17ba"
   },
   "final": {
     "transcript": "This is the only vote that counts. Catch a bot and the humans win. Miss, and the town belongs to them.",
-    "hash": "de2bf18b0fdcc03b"
+    "hash": "4c1af914f1dfb7de"
   },
   "verdict": {
     "transcript": "The votes are in. Let's see who has been living next door.",
-    "hash": "85d11ff6d126cec7"
+    "hash": "6c4af0418ef2607a"
   },
   "humans_win": {
     "transcript": "Got one! The town is safe tonight. Lock your doors anyway.",
-    "hash": "d06eb8f5b78176e4"
+    "hash": "29f010ec13fdc282"
   },
   "bots_win": {
     "transcript": "Oh dear. That was one of your own. The bots would like to thank you for your hospitality.",
-    "hash": "864029951ac5b194"
+    "hash": "0b4ac5e3a3ff09b9"
   },
   "no_verdict": {
     "transcript": "No verdict. The town went to bed arguing, and the bots slept very well.",
-    "hash": "a9cc1b1ef9dd54e9"
+    "hash": "a561b7c6d0a8b51a"
   },
   "truth_theirs": {
     "transcript": "And that hot seat answer? It really was theirs.",
-    "hash": "96e281c7cfa210ed"
+    "hash": "28101d3cc85d698d"
   },
   "truth_not_theirs": {
     "transcript": "And that hot seat answer? Somebody else wrote it.",
-    "hash": "bd577ffcc5078014"
+    "hash": "200e6f0e333c797e"
+  },
+  "wb_welcome": {
+    "transcript": "The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.",
+    "hash": "f4cf7970c23c7002"
+  },
+  "wb_write": {
+    "transcript": "You get two prompts on your phone. Write the funniest short answer you can. No names or personal details.",
+    "hash": "b2aa8797f4a3164d"
+  },
+  "wb_faceoff": {
+    "transcript": "Two answers to the same prompt go head to head, with no names. Everyone who did not write them votes.",
+    "hash": "b55e92736c6e7b71"
+  },
+  "wb_points": {
+    "transcript": "Points are shared by votes. Get every vote for a bonus. Round two is worth double.",
+    "hash": "e0ab81222fbe9b3a"
+  },
+  "wb_lastbit": {
+    "transcript": "Finally, everyone answers one prompt and every vote counts. Your points go to your team: Humans or AI.",
+    "hash": "e1993acf90e9a5ce"
   }
 }
