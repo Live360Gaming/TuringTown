@@ -33,10 +33,39 @@ public sealed class FoundryTriviaGenerator(ILlmClient llm, BotPrompts prompts, I
         LlmResult written = await llm.CompleteAsync(
             options.Value.Calls.Request(ShoutOutAiCalls.Trivia, system, user, LlmJsonSchema.Of("trivia", Schema(request.Categories))), ct);
 
-        IReadOnlyList<TriviaQuestion> questions = TriviaValidator.Usable(Parse(written.Text), request.Policy);
+        IReadOnlyList<TriviaQuestion> questions = TriviaValidator.Usable(Parse(written.Text), request.Policy, request.Categories);
         if (questions.Count == 0) return [];
         return await CheckAsync(questions, ct);
     }
+
+    /// <summary>
+    /// Fresh, specific categories for this game ("90s cartoons", not "TV"), each with the built-in genre it belongs to.
+    /// The engine keeps the usable ones and tops them up (<see cref="TriviaCategories.Offer"/>).
+    /// </summary>
+    public async Task<IReadOnlyList<TriviaCategory>> CategoriesAsync(CategoryRequest request, CancellationToken ct)
+    {
+        string system = prompts.Render("trivia-categories-system", new Dictionary<string, string> { ["tone"] = prompts.Tone(request.Policy) });
+        string user = prompts.Render("trivia-categories-task", new Dictionary<string, string>
+        {
+            ["count"] = request.Count.ToString(),
+            ["eras"] = request.Eras.Count == 0 ? "unknown" : PromptJson.Serialize(request.Eras.Select(e => new { era = e.Era, people = e.Count })),
+            ["recent"] = PromptJson.Serialize(request.Recent),
+            ["genres"] = PromptJson.Serialize(TriviaCategories.All.Select(c => new { genre = c.Id, name = c.Name })),
+            ["seed"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(4))
+        });
+        JsonObject category = AgentJson.Object(("name", AgentJson.String()), ("genre", AgentJson.Enum(TriviaCategories.All.Select(c => c.Id))));
+        JsonObject schema = AgentJson.Object(("categories", new JsonObject { ["type"] = "array", ["items"] = category }));
+
+        LlmResult made = await llm.CompleteAsync(
+            options.Value.Calls.Request(ShoutOutAiCalls.TriviaCategories, system, user, LlmJsonSchema.Of("trivia_categories", schema)), ct);
+        return ParseCategories(made.Text);
+    }
+
+    internal static IReadOnlyList<TriviaCategory> ParseCategories(string json) =>
+        AgentJson.Parse(json).GetProperty("categories").EnumerateArray()
+            .Select(c => new TriviaCategory("", PromptText.NormalizeDashes(PromptText.Sanitize(c.GetProperty("name").GetString(), 60)).Trim(),
+                c.GetProperty("genre").GetString()))
+            .ToArray();
 
     /// <summary>Asks the model to answer each question cold; keeps only the ones it gets right.</summary>
     private async Task<IReadOnlyList<TriviaQuestion>> CheckAsync(IReadOnlyList<TriviaQuestion> questions, CancellationToken ct)

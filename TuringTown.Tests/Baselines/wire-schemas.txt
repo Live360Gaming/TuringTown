@@ -1874,6 +1874,12 @@
         "null"
       ],
       "default": null
+    },
+    "speech": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [

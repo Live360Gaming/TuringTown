@@ -189,7 +189,7 @@ public partial class WireBaselineTests
     private static readonly (string Section, Type Options)[] SectionsAfterGames =
     [
         ("Ai", typeof(AiOptions)), ("Storage", typeof(StorageOptions)), ("ContentSafety", typeof(ContentSafetyOptions)),
-        ("RateLimits", typeof(RateLimitOptions)), ("Season", typeof(SeasonOptions))
+        ("RateLimits", typeof(RateLimitOptions)), ("Season", typeof(SeasonOptions)), ("Speech", typeof(TuringTown.Services.Speech.SpeechOptions))
     ];
 
     /// <summary>

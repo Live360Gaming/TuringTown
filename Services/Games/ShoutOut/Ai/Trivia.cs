@@ -34,12 +34,25 @@ public sealed record TriviaQuestion(
 /// </summary>
 public sealed record TriviaRequest(IReadOnlyList<TriviaCategory> Categories, IReadOnlyList<EraCount> Eras, int Count, ContentPolicy Policy);
 
+/// <summary>
+/// What the category writer is asked for: <paramref name="Count"/> fresh categories for a room that grew up in
+/// <paramref name="Eras"/>, not the <paramref name="Recent"/> ones the room has already been offered.
+/// </summary>
+public sealed record CategoryRequest(int Count, IReadOnlyList<EraCount> Eras, IReadOnlyList<string> Recent, ContentPolicy Policy);
+
 public interface ITriviaGenerator
 {
     Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(TriviaRequest request, CancellationToken ct);
+
+    /// <summary>Categories made up for this game, or none to use the built-in ones (see <see cref="TriviaCategories.Offer"/>).</summary>
+    Task<IReadOnlyList<TriviaCategory>> CategoriesAsync(CategoryRequest request, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<TriviaCategory>>([]);
 }
 
-/// <summary>The categories the room votes on. Broad genres, so the built-in bank and the AI both fill any of them.</summary>
+/// <summary>
+/// The built-in categories: broad genres the built-in bank fills. They are offered when the AI makes up none, and an
+/// AI-made category belongs to one of them (its genre).
+/// </summary>
 public static class TriviaCategories
 {
     public static readonly TriviaCategory[] All =
@@ -57,6 +70,34 @@ public static class TriviaCategories
     public static TriviaCategory? Find(string? id) => All.Cast<TriviaCategory?>().FirstOrDefault(c => c!.Value.Id == id);
 
     public static string NameOf(string id) => Find(id)?.Name ?? id;
+
+    public const int MaxNameLength = 28;
+
+    /// <summary>
+    /// The categories to offer: the AI's usable ones (a name of a sensible length, not twice, a known genre), topped
+    /// up from the built-in ones in a random order. The AI's get the ids <c>x1</c>, <c>x2</c>, ...
+    /// </summary>
+    public static IReadOnlyList<TriviaCategory> Offer(IReadOnlyList<TriviaCategory> made, int count, IRandomSource random)
+    {
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        List<TriviaCategory> offer = [];
+        foreach (TriviaCategory c in made)
+        {
+            if (offer.Count == count) break;
+            string name = c.Name?.Trim() ?? "";
+            if (name.Length is < 3 or > MaxNameLength || Find(c.Genre) is null || !names.Add(name)) continue;
+            offer.Add(new TriviaCategory($"x{offer.Count + 1}", name, c.Genre));
+        }
+        foreach (TriviaCategory c in random.Shuffled(All))
+        {
+            if (offer.Count == count) break;
+            if (names.Add(c.Name)) offer.Add(c);
+        }
+        return offer;
+    }
+
+    /// <summary>The built-in category a category belongs to: itself, or an AI-made one's genre.</summary>
+    public static string GenreOf(TriviaCategory c) => c.Genre ?? c.Id;
 }
 
 /// <summary>
@@ -70,10 +111,11 @@ public static class TriviaValidator
     public const int MaxTextLength = 160;
     public const int MaxOptionLength = 40;
 
-    public static string? Problem(TriviaQuestion? q, ContentPolicy policy)
+    /// <param name="categories">The game's own categories, AI-made ones included; a built-in category is always known.</param>
+    public static string? Problem(TriviaQuestion? q, ContentPolicy policy, IReadOnlyList<TriviaCategory>? categories = null)
     {
         if (q is null) return "no question";
-        if (TriviaCategories.Find(q.CategoryId) is null) return $"unknown category '{q.CategoryId}'";
+        if (TriviaCategories.Find(q.CategoryId) is null && categories?.Any(c => c.Id == q.CategoryId) != true) return $"unknown category '{q.CategoryId}'";
         string text = q.Text?.Trim() ?? "";
         if (text.Length is < MinTextLength or > MaxTextLength) return $"question is {text.Length} chars: \"{text}\"";
         if (TextChecks.AsksForPersonalDetail(text)) return $"asks for a personal detail: \"{text}\"";
@@ -93,13 +135,15 @@ public static class TriviaValidator
         return null;
     }
 
-    public static bool IsValid(TriviaQuestion? q, ContentPolicy policy) => Problem(q, policy) is null;
+    public static bool IsValid(TriviaQuestion? q, ContentPolicy policy, IReadOnlyList<TriviaCategory>? categories = null) =>
+        Problem(q, policy, categories) is null;
 
     /// <summary>The usable questions, without repeats, in their order.</summary>
-    public static IReadOnlyList<TriviaQuestion> Usable(IEnumerable<TriviaQuestion?> questions, ContentPolicy policy)
+    public static IReadOnlyList<TriviaQuestion> Usable(IEnumerable<TriviaQuestion?> questions, ContentPolicy policy,
+        IReadOnlyList<TriviaCategory>? categories = null)
     {
         HashSet<string> texts = new(StringComparer.OrdinalIgnoreCase);
-        return questions.Where(q => IsValid(q, policy) && texts.Add(q!.Text.Trim())).Select(q => q!).ToArray();
+        return questions.Where(q => IsValid(q, policy, categories) && texts.Add(q!.Text.Trim())).Select(q => q!).ToArray();
     }
 }
 
@@ -182,7 +226,8 @@ public sealed class BuiltInTrivia : ITriviaGenerator
     {
         random ??= CryptoRandomSource.Instance;
         HashSet<string> skip = new(exclude ?? [], StringComparer.OrdinalIgnoreCase);
-        HashSet<string> chosen = request.Categories.Select(c => c.Id).ToHashSet();
+        // An AI-made category is filled from its genre.
+        HashSet<string> chosen = request.Categories.Select(TriviaCategories.GenreOf).ToHashSet();
         HashSet<string> eras = request.Eras.Select(e => e.Era).ToHashSet();
 
         int Rank(TriviaQuestion q) =>
@@ -202,7 +247,7 @@ public sealed class BuiltInTrivia : ITriviaGenerator
     /// </summary>
     public static IReadOnlyList<TriviaQuestion> Complete(IReadOnlyList<TriviaQuestion> generated, TriviaRequest request, IRandomSource? random = null)
     {
-        IReadOnlyList<TriviaQuestion> usable = TriviaValidator.Usable(generated, request.Policy);
+        IReadOnlyList<TriviaQuestion> usable = TriviaValidator.Usable(generated, request.Policy, request.Categories);
         return usable.Count >= request.Count
             ? usable
             : [.. usable, .. Pick(request, request.Count - usable.Count, usable.Select(q => q.Text), random)];
@@ -220,13 +265,22 @@ public sealed class BuiltInTrivia : ITriviaGenerator
 /// <summary>
 /// Wraps the AI's trivia generator in a time limit: a slow or failing generator gives no questions. Checking them and
 /// filling in from the built-in bank is the engine's (<see cref="BuiltInTrivia.Complete"/>), so it holds for every
-/// generator.
+/// generator. The categories get their own, shorter limit (<paramref name="categoriesTimeout"/>): a slow writer means the
+/// built-in categories, never a wait.
 /// </summary>
-public sealed class FallbackTriviaGenerator(ITriviaGenerator inner, TimeSpan timeout, ILogger logger) : ITriviaGenerator
+public sealed class FallbackTriviaGenerator(ITriviaGenerator inner, TimeSpan timeout, ILogger logger, TimeSpan? categoriesTimeout = null)
+    : ITriviaGenerator
 {
     public async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(TriviaRequest request, CancellationToken ct)
     {
         AiAttempt<IReadOnlyList<TriviaQuestion>> attempt = await AiFallback.TryAsync("trivia", timeout, c => inner.GenerateAsync(request, c), logger, ct);
         return attempt is { Ok: true, Value: { } generated } ? generated : [];
+    }
+
+    public async Task<IReadOnlyList<TriviaCategory>> CategoriesAsync(CategoryRequest request, CancellationToken ct)
+    {
+        AiAttempt<IReadOnlyList<TriviaCategory>> attempt = await AiFallback.TryAsync("trivia_categories", categoriesTimeout ?? timeout,
+            c => inner.CategoriesAsync(request, c), logger, ct);
+        return attempt is { Ok: true, Value: { } made } ? made : [];
     }
 }

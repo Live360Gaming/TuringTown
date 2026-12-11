@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
 using TuringTown.Services.Games;
+using TuringTown.Services.Speech;
 
 namespace TuringTown.Tests;
 
@@ -48,7 +49,8 @@ internal sealed class ShoutOutHarness : TestBroadcaster
     };
 
     /// <param name="random">The bots' dice. The default (0.99) makes them never know an answer and never buzz.</param>
-    public ShoutOutHarness(int humans, Action<ShoutOutOptions>? configure = null, ITriviaGenerator? trivia = null, Func<double>? random = null)
+    public ShoutOutHarness(int humans, Action<ShoutOutOptions>? configure = null, ITriviaGenerator? trivia = null, Func<double>? random = null,
+        ISpeechSynthesizer? speech = null)
     {
         configure?.Invoke(Options);
         Room = TestRooms.ReadyLobby(humans, out Player[] players);
@@ -56,7 +58,7 @@ internal sealed class ShoutOutHarness : TestBroadcaster
         Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
         Engine = new ShoutOutEngine(Room, trivia ?? new FixedTrivia(10), new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance,
-            night: null, random: new TestRandom(random ?? (() => 0.99)));
+            night: null, random: new TestRandom(random ?? (() => 0.99)), speech: speech);
         Outcome = Task.Run(Engine.PlayAsync);
     }
 

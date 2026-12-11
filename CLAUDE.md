@@ -24,7 +24,7 @@ Backend (repo root): `dotnet test TuringTown.slnx --configuration Release` is wh
 `TuringTown.Tests/` (xUnit). Game rules run on a fake clock (`Harness.cs`), and `HubIntegrationTests` plays a whole
 game over real SignalR connections. Single test: `dotnet test TuringTown.Tests --filter "FullyQualifiedName~<TestName>"`.
 The root project's globbing excludes `TuringTown.Tests/**` (see `TuringTown.csproj`); keep that when adding files there.
-`TestEnvironment.cs` forces `Ai:Provider=Scripted`, archiving off and content safety off through environment variables, so
+`TestEnvironment.cs` forces `Ai:Provider=Scripted`, archiving off, content safety off and speech off through environment variables, so
 a developer's user secrets never make a test call Azure. A test that needs another setting overrides it in code.
 `BotEvalTests` (the real model) is skipped unless `TURINGTOWN_EVAL=1` and the Foundry settings are set
 (`TURINGTOWN_EVAL_GAMES` sets how many games it plays, 3 by default).
@@ -46,6 +46,8 @@ Narration: `tools/Narration` (Node, run in WSL; not in CI) generates the announc
 local voice model (Kokoro), one voice and speed per list in its `voice.json`. `npm run generate` there makes only the
 new or changed lines and fills in `durationMs`, and `npm run status` lists them. Never hand-edit a `durationMs` or a transcript
 without generating: `NarrationTests` checks both against the MP3s and `tools/Narration/generated.json`. See its README.
+`npm run serve` there is the speech service that reads Shout Out's questions aloud during a game (`Speech:Provider=Kokoro`,
+on in Development only; without the service the questions are just shown).
 
 CI (`.github/workflows/ci.yml`) also builds the Docker image and smoke-tests `/` and `/api/test` with
 `scripts/verify-endpoints.sh`. Deploys happen only when a stable GitHub Release is published. See

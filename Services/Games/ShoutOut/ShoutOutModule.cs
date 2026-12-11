@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Speech;
 
 namespace TuringTown.Services.Games;
 
@@ -13,7 +14,8 @@ public sealed class ShoutOutModule(
     TimeProvider time,
     IOptions<ShoutOutOptions> options,
     IRandomSource random,
-    ILoggerFactory loggerFactory) : IGameModule
+    ILoggerFactory loggerFactory,
+    ISpeechSynthesizer speech) : IGameModule
 {
     /// <summary>Plays with whoever is seated.</summary>
     public static SeatRules SeatRules => SeatRules.Any;
@@ -27,7 +29,7 @@ public sealed class ShoutOutModule(
 
     public IGameEngine Create(GameContext context) =>
         new ShoutOutEngine(context.Room, trivia.For(context.Ai), contentFilter, broadcaster, time,
-            options.Value.Clone(), loggerFactory.CreateLogger<ShoutOutEngine>(), context.Night, random);
+            options.Value.Clone(), loggerFactory.CreateLogger<ShoutOutEngine>(), context.Night, random, speech);
 
     /// <summary>Shout Out's trivia writer, with the built-in questions as its offline stand-in.</summary>
     public static void AddServices(IServiceCollection services)
@@ -37,6 +39,7 @@ public sealed class ShoutOutModule(
         // The fallback waits for both calls: the writing and the check that answers each question cold.
         services.AddAiAgent<ITriviaGenerator>(sp => sp.GetRequiredService<BuiltInTrivia>(), (ai, _) => new FallbackTriviaGenerator(
             new FoundryTriviaGenerator(ai.Llm, ai.Prompts, ai.Options),
-            ai.Wait(ShoutOutAiCalls.Trivia) + ai.Wait(ShoutOutAiCalls.TriviaCheck), ai.Logs.CreateLogger<FallbackTriviaGenerator>()));
+            ai.Wait(ShoutOutAiCalls.Trivia) + ai.Wait(ShoutOutAiCalls.TriviaCheck), ai.Logs.CreateLogger<FallbackTriviaGenerator>(),
+            ai.Wait(ShoutOutAiCalls.TriviaCategories)));
     }
 }

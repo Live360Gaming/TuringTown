@@ -3,8 +3,12 @@ namespace TuringTown.Models;
 // The stage data of Shout Out, the buzz-in trivia game (see docs/shout-out.md). Like every stage's data it is sent to
 // every screen, so it never says which seat is a bot.
 
-/// <summary>A trivia category the room can vote for.</summary>
-public readonly record struct TriviaCategory(string Id, string Name);
+/// <summary>
+/// A trivia category the room can vote for. One the AI made up for this game (say "90s cartoons") has a
+/// <paramref name="Genre"/>: the built-in category it belongs to, so the built-in questions can stand in for it. It
+/// stays on the server.
+/// </summary>
+public readonly record struct TriviaCategory(string Id, string Name, [property: System.Text.Json.Serialization.JsonIgnore] string? Genre = null);
 
 /// <summary>One answer to a trivia question. Ids are <c>a</c>..<c>d</c>.</summary>
 public readonly record struct TriviaOption(string Id, string Text);
@@ -28,7 +32,11 @@ public sealed record TriviaQuestionData(
     long BuzzOpensAtUtcMs,
     IReadOnlyList<Guid> Out,
     Guid? BuzzerId = null,
-    string? BuzzerAlias = null);
+    string? BuzzerAlias = null)
+{
+    /// <summary>The question read aloud, for the TV to play (<c>/api/speech/{id}</c>): only as it first goes up, and only when a clip was made.</summary>
+    public string? Speech { get; init; }
+}
 
 /// <summary>One buzz on a question and how it went.</summary>
 public readonly record struct TriviaAttempt(Guid PlayerId, string Alias, string? OptionId, bool Correct, int Points);

@@ -5,6 +5,7 @@ using TuringTown.Models;
 using TuringTown.Services;
 using TuringTown.Services.Ai;
 using TuringTown.Services.Games;
+using TuringTown.Services.Speech;
 using TuringTown.Services.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -62,6 +63,19 @@ builder.Services.AddOptions<ContentSafetyOptions>().Bind(builder.Configuration.G
     .Validate(o => o.Provider != ContentSafetyProvider.Azure || Uri.TryCreate(o.Endpoint, UriKind.Absolute, out _),
         "ContentSafety:Endpoint is missing or is not an absolute URL.")
     .ValidateOnStart();
+
+// Reading text aloud during a game (Shout Out's questions): off by default, the Kokoro speech service when set up.
+builder.Services.AddOptions<SpeechOptions>().Bind(builder.Configuration.GetSection(SpeechOptions.SectionName))
+    .ValidateDataAnnotations()
+    .Validate(o => o.Provider != SpeechProvider.Kokoro || Uri.TryCreate(o.Endpoint, UriKind.Absolute, out _),
+        "Speech:Endpoint is missing or is not an absolute URL.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<SpeechClips>();
+builder.Services.AddHttpClient<KokoroSpeech>();
+builder.Services.AddSingleton<ISpeechSynthesizer>(sp =>
+    sp.GetRequiredService<IOptions<SpeechOptions>>().Value.Provider == SpeechProvider.Kokoro
+        ? sp.GetRequiredService<KokoroSpeech>()
+        : new NoSpeech());
 
 builder.Services.AddSingleton<IBotMemoryStore, InMemoryBotMemoryStore>();
 builder.Services.AddSingleton<BotPrompts>();

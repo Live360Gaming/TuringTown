@@ -41,9 +41,19 @@ once per game, a little less on hard questions), buzzes quickly when it knows an
 sometimes stays quiet. It paces itself to the humans: when they buzz slowly, the bots slow down too. Bots also vote in
 the category vote, so the progress count never says how many humans there are. It reveals nobody (it does not implement `IRevealsSeats`).
 
+## Categories
+
+The AI makes up the game's categories as it starts (`ITriviaGenerator.CategoriesAsync`; on the real AI the
+`TriviaCategories` call, prompts `trivia-categories-system` and `trivia-categories-task`): specific ones such as "90s
+cartoons" or "Pizza toppings", pitched at the room's decades and never the ones the room was offered last game
+(`Room.RecentTriviaCategories`). Each belongs to a built-in **genre** (`TriviaCategories.All`, server only), so the
+built-in bank can fill its questions. `TriviaCategories.Offer` keeps the usable ones (a name of 3 to 28 characters, not
+twice, a known genre, passing `IContentFilter`) with the ids `x1`, `x2`, ... and tops them up with built-in categories,
+so there are always `CategoryChoices`. A slow (10 s) or failing call, and offline play, means the built-in categories.
+
 ## Questions
 
-`ITriviaGenerator` writes them. On the real AI, `FoundryTriviaGenerator` (prompts `trivia-system`, `trivia-task`) writes
+`ITriviaGenerator` writes them, once the categories are known. On the real AI, `FoundryTriviaGenerator` (prompts `trivia-system`, `trivia-task`) writes
 a few more than needed, pitched at the room's categories and decades (the night fact `NightFacts.RoomEras`, from Turing Town's
 [era questions](game-flow.md), when Turing Town has already run), and a second call (`trivia-check-task`) answers each
 one cold: any question it answers differently is dropped. `TriviaValidator` checks the rest (four distinct answers, a
@@ -72,8 +82,8 @@ The optional `ShoutOut` section (`ShoutOutOptions`):
 | `CategoryChoices` / `MaxCategoryPicks` | 6 / 2 | |
 | `Questions` / `DoubleQuestions` | 10 / 3 | |
 | `ReadSeconds` / `EarlyBuzzLockoutMs` | 3 / 1000 | |
-| `BuzzSeconds` / `RebuzzSeconds` / `AnswerSeconds` | 10 / 6 / 6 | |
-| `RevealSeconds` / `ResultsSeconds` | 5 / 25 | |
+| `BuzzSeconds` / `RebuzzSeconds` / `AnswerSeconds` | 8 / 6 / 6 | |
+| `RevealSeconds` / `ResultsSeconds` | 5 / 15 | |
 | `CorrectPoints` / `WrongPoints` | 500 / 250 | |
 | `BotCategoryMinDelayMs` / `BotCategoryMaxDelayMs` | 2000 / 9000 | |
 | `BotKnowledgeMin` / `BotKnowledgeMax` | 0.55 / 0.75 | |

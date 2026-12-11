@@ -121,6 +121,9 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>The goodbye line the last game night here ended on, so the next one picks another.</summary>
     internal string? LastGoodbye { get; set; }
 
+    /// <summary>The trivia categories this room was last offered, so the AI makes up different ones next time.</summary>
+    internal IReadOnlyList<string> RecentTriviaCategories { get; set; } = [];
+
     /// <summary>
     /// Secret identifying the host. Required to change settings.
     /// </summary>

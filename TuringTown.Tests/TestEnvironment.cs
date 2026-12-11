@@ -16,5 +16,6 @@ internal static class TestEnvironment
         Environment.SetEnvironmentVariable("Ai__Provider", "Scripted");
         Environment.SetEnvironmentVariable("Storage__ArchiveTranscripts", "false");
         Environment.SetEnvironmentVariable("ContentSafety__Provider", "None");
+        Environment.SetEnvironmentVariable("Speech__Provider", "None");
     }
 }

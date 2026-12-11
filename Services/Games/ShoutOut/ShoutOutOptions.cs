@@ -26,15 +26,24 @@ public sealed class ShoutOutOptions
     public int ReadSeconds { get; set; } = 3;
     public int EarlyBuzzLockoutMs { get; set; } = 1000;
 
+    /// <summary>
+    /// When the question is read aloud (see docs/narration.md, Speech:Provider) buzzing opens this long after the reading
+    /// ends, but never later than <see cref="MaxReadSeconds"/>. A clip not ready <see cref="ReadWaitMs"/> after the
+    /// question is due is skipped: the question goes up unread, with <see cref="ReadSeconds"/>.
+    /// </summary>
+    public int AfterReadingMs { get; set; } = 400;
+    public int MaxReadSeconds { get; set; } = 12;
+    public int ReadWaitMs { get; set; } = 1500;
+
     /// <summary>How long buzzing stays open, and how long it reopens for after a wrong answer.</summary>
-    public int BuzzSeconds { get; set; } = 10;
+    public int BuzzSeconds { get; set; } = 8;
     public int RebuzzSeconds { get; set; } = 6;
 
     /// <summary>The buzzer's time to pick an answer.</summary>
     public int AnswerSeconds { get; set; } = 6;
 
     public int RevealSeconds { get; set; } = 5;
-    public int ResultsSeconds { get; set; } = 25;
+    public int ResultsSeconds { get; set; } = 15;
 
     /// <summary>A right answer earns this (twice in the double round); a wrong one or a timeout costs <see cref="WrongPoints"/>.</summary>
     public int CorrectPoints { get; set; } = 500;

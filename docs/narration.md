@@ -126,3 +126,16 @@ Build (`npm run build` in `game/`), `dotnet run`, open the TV and at least two p
 - [ ] Finale: "Thanks for playing!" then one line that matches the text. Play again: a different line.
 - [ ] Return to the lobby mid-line: silence. Start another game without refreshing.
 - [ ] Block `localcdn.t3.tigrisfiles.io`: everything still plays.
+
+## Read aloud during a game
+
+Shout Out's questions are read aloud as they go up, when the server has `Speech:Provider=Kokoro` (on in Development;
+`None` by default, so tests and CI never load a voice model). The speech service is `npm run serve` in `tools/Narration`:
+the same model, voice (the `shout-out` list's) and loudness as the recorded lines. The server asks for each question one
+ahead (`ISpeechSynthesizer`, `Services/Speech/`), keeps the clip in memory (`SpeechClips`) and sends its id with the
+question (`TriviaQuestionData.speech`, never earlier); the TV plays `/api/speech/<id>` (`core/narration/live.js`).
+Buzzing opens `ShoutOut:AfterReadingMs` (400 ms) after the reading ends, within `ReadSeconds` and `MaxReadSeconds`. A clip
+not ready `ReadWaitMs` (1.5 s) after its question is due is skipped and the question goes up unread with `ReadSeconds`.
+
+Production: the Docker image does not run the speech service yet, so it stays `None` there. Running it on the server
+costs about 1 GB of memory and a CPU core while it speaks (Fable's review, 2026-12-11); Azure Speech is the fallback plan.

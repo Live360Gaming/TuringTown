@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Speech;
 
 namespace TuringTown.Services.Games;
 
@@ -24,6 +25,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
 
     private readonly Room _room;
     private readonly ITriviaGenerator _trivia;
+    private readonly ISpeechSynthesizer _speech;
     private readonly IContentFilter _contentFilter;
     private readonly IRoomBroadcaster _broadcaster;
     private readonly GameClock _clock;
@@ -62,9 +64,11 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         ShoutOutOptions options,
         ILogger logger,
         NightContext? night = null,
-        IRandomSource? random = null)
+        IRandomSource? random = null,
+        ISpeechSynthesizer? speech = null)
     {
         _random = random ?? CryptoRandomSource.Instance;
+        _speech = speech ?? new NoSpeech();
         _room = room;
         _kit = new EngineKit(room, broadcaster);
         _trivia = trivia;
@@ -94,20 +98,27 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         {
             await _broadcaster.RosterChanged(_room);
 
-            TriviaCategory[] offered = _random.Shuffled(TriviaCategories.All)
-                .Take(Math.Clamp(_opt.CategoryChoices, 2, TriviaCategories.All.Length)).ToArray();
-            lock (_gate) _offered = offered;
-
-            // The questions are written while the room watches the tutorial and votes, across every category on offer
-            // (twice as many as needed), so the vote only has to pick among them and nobody waits for the AI.
-            Task<IReadOnlyList<TriviaQuestion>> generating = GenerateAsync(offered, Math.Max(1, _opt.Questions) * 2);
+            // The AI makes up this game's categories, then writes the questions across every one on offer (twice as many
+            // as needed), all while the room watches the tutorial, so the vote only picks among them and nobody waits.
+            Task<IReadOnlyList<TriviaCategory>> offering = OfferCategoriesAsync();
+            Task<IReadOnlyList<TriviaQuestion>> generating = GenerateAsync(offering, Math.Max(1, _opt.Questions) * 2);
 
             await RunTutorialAsync();
+            IReadOnlyList<TriviaCategory> offered = await offering;
+            lock (_gate) _offered = offered;
             IReadOnlyList<string> chosen = await RunCategoriesAsync(offered);
-            IReadOnlyList<TriviaQuestion> questions = Order(await generating, chosen, Math.Max(1, _opt.Questions), _random);
+            // A question the built-in bank filled in for an AI-made category carries its genre.
+            string[] wanted = [.. chosen, .. offered.Where(c => chosen.Contains(c.Id)).Select(TriviaCategories.GenreOf)];
+            IReadOnlyList<TriviaQuestion> questions = Order(await generating, wanted, Math.Max(1, _opt.Questions), _random);
 
+            // Each question is read aloud; the next one is made while this one plays, so it is ready when it comes up.
+            Task<SpeechClip?> reading = ReadAloudAsync(questions[0]);
             for (int i = 0; i < questions.Count; i++)
-                await RunQuestionAsync(i, questions.Count, questions[i], doubled: i >= questions.Count - _opt.DoubleQuestions);
+            {
+                Task<SpeechClip?> now = reading;
+                if (i + 1 < questions.Count) reading = ReadAloudAsync(questions[i + 1]);
+                await RunQuestionAsync(i, questions.Count, questions[i], doubled: i >= questions.Count - _opt.DoubleQuestions, now);
+            }
 
             await RunResultsAsync();
 
@@ -132,6 +143,36 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         await _stages.EnterAsync(ShoutOutStages.Tutorial, 0, 0, max, null);
         await _clock.WaitAsync(max, _tutorial.Done);
     }
+
+    /// <summary>
+    /// The categories to vote on: the ones the AI made up for this room (passing the content filter, never last game's),
+    /// topped up with built-in ones, so there are always <see cref="ShoutOutOptions.CategoryChoices"/>.
+    /// </summary>
+    private async Task<IReadOnlyList<TriviaCategory>> OfferCategoriesAsync()
+    {
+        int count = Math.Clamp(_opt.CategoryChoices, 2, TriviaCategories.All.Length);
+        ContentPolicy policy = _room.ContentPolicy;
+        IReadOnlyList<string> recent = _room.RecentTriviaCategories;
+        List<TriviaCategory> made = [];
+        try
+        {
+            CategoryRequest request = new(count, _night?.GetOrDefault(NightFacts.RoomEras, []) ?? [], recent, policy);
+            foreach (TriviaCategory c in await _trivia.CategoriesAsync(request, _cts.Token))
+                if (!recent.Contains(c.Name, StringComparer.OrdinalIgnoreCase) && await _contentFilter.IsAllowedAsync(c.Name, policy, _cts.Token))
+                    made.Add(c);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Room {Room}: trivia categories could not be made up, using the built-in ones", _room.Code);
+        }
+
+        IReadOnlyList<TriviaCategory> offered = TriviaCategories.Offer(made, count, _random);
+        _room.RecentTriviaCategories = offered.Where(c => c.Genre is not null).Select(c => c.Name).ToArray();
+        return offered;
+    }
+
+    private async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(Task<IReadOnlyList<TriviaCategory>> offering, int count) =>
+        await GenerateAsync(await offering, count);
 
     /// <summary>Questions from the generator (validated, topped up from the built-in bank), each passing the content filter.</summary>
     private async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(IReadOnlyList<TriviaCategory> categories, int count)
@@ -239,11 +280,38 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
 
     // ---------------------------------------------------------------- a question
 
-    private async Task RunQuestionAsync(int index, int count, TriviaQuestion question, bool doubled)
+    /// <summary>The question read aloud, or null (no speech service, or it failed): the words are then only shown.</summary>
+    private async Task<SpeechClip?> ReadAloudAsync(TriviaQuestion question)
     {
+        try
+        {
+            return await _speech.SpeakAsync(question.Text, _cts.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Room {Room}: a question could not be read aloud", _room.Code);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// How long to read the question before buzzing opens: the clip and a breath when it is read aloud (within
+    /// <see cref="ShoutOutOptions.MaxReadSeconds"/>), otherwise <see cref="ShoutOutOptions.ReadSeconds"/>.
+    /// </summary>
+    internal static TimeSpan ReadTime(SpeechClip? clip, ShoutOutOptions opt) => clip is null
+        ? TimeSpan.FromSeconds(opt.ReadSeconds)
+        : TimeSpan.FromMilliseconds(Math.Clamp(clip.DurationMs + opt.AfterReadingMs, opt.ReadSeconds * 1000, opt.MaxReadSeconds * 1000));
+
+    private async Task RunQuestionAsync(int index, int count, TriviaQuestion question, bool doubled, Task<SpeechClip?> reading)
+    {
+        // A clip still being made gets a moment; after that the question goes up unread rather than keeping the room waiting.
+        if (!reading.IsCompleted) await Task.WhenAny(reading, _clock.Delay(TimeSpan.FromMilliseconds(_opt.ReadWaitMs), _cts.Token));
+        SpeechClip? clip = reading.IsCompletedSuccessfully ? reading.Result : null;
         TriviaOption[] options = question.Options.Select((o, i) => new TriviaOption(((char)('a' + i)).ToString(), o)).ToArray();
         string correctId = options[question.Correct].Id;
-        string category = TriviaCategories.NameOf(question.CategoryId);
+        string category;
+        lock (_gate)
+            category = _offered.FirstOrDefault(c => c.Id == question.CategoryId).Name ?? TriviaCategories.NameOf(question.CategoryId);
         int value = _opt.CorrectPoints * (doubled ? 2 : 1);
         List<TriviaAttempt> attempts = [];
         Dictionary<Guid, ShoutOutBotPolicy.BuzzPlan> plans = [];
@@ -259,7 +327,7 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
         while (true)
         {
             // ---- open for buzzing (after a moment to read the first time)
-            TimeSpan read = first ? TimeSpan.FromSeconds(_opt.ReadSeconds) : TimeSpan.Zero;
+            TimeSpan read = first ? ReadTime(clip, _opt) : TimeSpan.Zero;
             TimeSpan open = TimeSpan.FromSeconds(first ? _opt.BuzzSeconds : _opt.RebuzzSeconds);
             DateTimeOffset opensAt = _clock.UtcNow + read;
             Guid[] outNow;
@@ -274,7 +342,11 @@ public sealed class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwai
             }
 
             await _stages.EnterAsync(ShoutOutStages.Question, index + 1, attempts.Count, read + open,
-                new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow));
+                new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow)
+                {
+                    // Read aloud once, as the question first goes up.
+                    Speech = first ? clip?.Id : null
+                });
 
             using (CancellationTokenSource buzzing = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
             {
