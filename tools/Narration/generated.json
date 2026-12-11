@@ -1,0 +1,106 @@
+{
+  "goodbye_thanks": {
+    "transcript": "Thanks for playing!",
+    "hash": "60c9a18d32c02e46"
+  },
+  "goodbye_remember": {
+    "transcript": "The town will remember this.",
+    "hash": "32992405c9c04f90"
+  },
+  "goodbye_neighbors": {
+    "transcript": "No neighbors were permanently deleted.",
+    "hash": "f3d886c4cf1810b5"
+  },
+  "goodbye_trust": {
+    "transcript": "Trust is rebuilding. Please allow 3 to 5 business days.",
+    "hash": "87e589a71f1c9e43"
+  },
+  "goodbye_bot_notes": {
+    "transcript": "Somewhere, a bot is taking notes for next time.",
+    "hash": "a346b9dff58c13ed"
+  },
+  "goodbye_wrongly_accused": {
+    "transcript": "If you were wrongly accused, you may sulk now.",
+    "hash": "80454fda5d9a48c4"
+  },
+  "goodbye_lock_doors": {
+    "transcript": "Lock your doors. Check your friends.",
+    "hash": "236b7f028b632b96"
+  },
+  "goodbye_better_alibi": {
+    "transcript": "Same town tomorrow? Bring a better alibi.",
+    "hash": "9d236c6b8aa53c4c"
+  },
+  "goodbye_robotic": {
+    "transcript": "Be honest. You sounded a little robotic too.",
+    "hash": "3fa6b091a4b9c205"
+  },
+  "welcome": {
+    "transcript": "Welcome to Turing Town. A quiet little town. Friendly neighbors. Nothing strange going on here… right?",
+    "hash": "cf0310c8cc7dabcb"
+  },
+  "infiltration": {
+    "transcript": "Wrong. AI bots have slipped into town, disguised as residents. They look like you. They type like you. And they want to stay.",
+    "hash": "4bc802a7537de686"
+  },
+  "survey": {
+    "transcript": "First, the town survey. Answer a few questions about yourself. Don't worry: nobody else ever sees your answers.",
+    "hash": "a8ee9fe39d9a054c"
+  },
+  "rapid": {
+    "transcript": "Now, five questions and two minutes. This time the whole town sees what you write, so answer like yourself. No real names, and nothing personal.",
+    "hash": "e725a5abde21d4fa"
+  },
+  "tap": {
+    "transcript": "Time's up. Read your neighbors carefully, then tap the one who seems a little off. Nobody leaves yet. But the town remembers.",
+    "hash": "64c1a28a259ae39f"
+  },
+  "meter": {
+    "transcript": "The town has spoken. Well, whispered. The higher your meter, the more eyes are on you.",
+    "hash": "6a8e99bd52bf7bc2"
+  },
+  "topic": {
+    "transcript": "One more question. Nobody sees your answer just yet. One of these may come back to haunt somebody.",
+    "hash": "b6bc3c6ba743a74d"
+  },
+  "hotseat": {
+    "transcript": "Somebody is taking the hot seat. Suspicion loads the dice, but luck rolls them.",
+    "hash": "bdf674c18daad9f5"
+  },
+  "answer": {
+    "transcript": "Here is the answer under their name. Careful: it is probably not theirs. Question them, and see how they handle it.",
+    "hash": "c2c5c2f985d9322a"
+  },
+  "discussion": {
+    "transcript": "To the town square. Everything is fair game: the answers, the meter, the hot seat. Talk it out.",
+    "hash": "6a801b9f58bbb19c"
+  },
+  "final": {
+    "transcript": "This is the only vote that counts. Catch a bot and the humans win. Miss, and the town belongs to them.",
+    "hash": "de2bf18b0fdcc03b"
+  },
+  "verdict": {
+    "transcript": "The votes are in. Let's see who has been living next door.",
+    "hash": "85d11ff6d126cec7"
+  },
+  "humans_win": {
+    "transcript": "Got one! The town is safe tonight. Lock your doors anyway.",
+    "hash": "d06eb8f5b78176e4"
+  },
+  "bots_win": {
+    "transcript": "Oh dear. That was one of your own. The bots would like to thank you for your hospitality.",
+    "hash": "864029951ac5b194"
+  },
+  "no_verdict": {
+    "transcript": "No verdict. The town went to bed arguing, and the bots slept very well.",
+    "hash": "a9cc1b1ef9dd54e9"
+  },
+  "truth_theirs": {
+    "transcript": "And that hot seat answer? It really was theirs.",
+    "hash": "96e281c7cfa210ed"
+  },
+  "truth_not_theirs": {
+    "transcript": "And that hot seat answer? Somebody else wrote it.",
+    "hash": "bd577ffcc5078014"
+  }
+}

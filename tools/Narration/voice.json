@@ -1,0 +1,21 @@
+{
+  "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
+  "dtype": "fp32",
+  "voice": "am_michael",
+  "speed": 1.0,
+  "pronounce": {},
+  "audio": {
+    "trimThresholdDb": -50,
+    "leadInMs": 60,
+    "tailMs": 200,
+    "loudnessLufs": -16,
+    "truePeakDb": -1.5,
+    "loudnessRange": 11,
+    "sampleRate": 44100,
+    "mp3Quality": 4
+  },
+  "lists": {
+    "night": { "voice": "am_michael", "speed": 1.0 },
+    "turing-town": { "voice": "am_michael", "speed": 1.0 }
+  }
+}

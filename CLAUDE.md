@@ -42,6 +42,11 @@ Output goes to `tools/UiAudit/out/` (git-ignored). Its folder is excluded from t
 Run one mode at a time: runs share port 5299, and each deletes its `out/<mode>` first (on Windows that fails while a
 shell sits inside it).
 
+Narration: `tools/Narration` (Node, run in WSL; not in CI) generates the announcer MP3s from the narration lists with a
+local voice model (Kokoro), one voice and speed per list in its `voice.json`. `npm run generate` there makes only the
+new or changed lines and fills in `durationMs`, and `npm run status` lists them. Never hand-edit a `durationMs` or a transcript
+without generating: `NarrationTests` checks both against the MP3s and `tools/Narration/generated.json`. See its README.
+
 CI (`.github/workflows/ci.yml`) also builds the Docker image and smoke-tests `/` and `/api/test` with
 `scripts/verify-endpoints.sh`. Deploys happen only when a stable GitHub Release is published. See
 [docs/RELEASING.md](docs/RELEASING.md).

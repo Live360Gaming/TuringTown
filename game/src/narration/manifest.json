@@ -1,11 +1,11 @@
 [
-  {"key": "goodbye_thanks", "category": "goodbye", "file": "turing-town/narration/goodbye_thanks.mp3", "title": "Goodbye", "transcript": "Thanks for playing!", "durationMs": 1272},
-  {"key": "goodbye_remember", "category": "goodbye", "file": "turing-town/narration/goodbye_remember.mp3", "title": "Goodbye", "transcript": "The town will remember this.", "durationMs": 1848},
-  {"key": "goodbye_neighbors", "category": "goodbye", "file": "turing-town/narration/goodbye_neighbors.mp3", "title": "Goodbye", "transcript": "No neighbors were permanently deleted.", "durationMs": 2328},
-  {"key": "goodbye_trust", "category": "goodbye", "file": "turing-town/narration/goodbye_trust.mp3", "title": "Goodbye", "transcript": "Trust is rebuilding. Please allow 3 to 5 business days.", "durationMs": 4704},
-  {"key": "goodbye_bot_notes", "category": "goodbye", "file": "turing-town/narration/goodbye_bot_notes.mp3", "title": "Goodbye", "transcript": "Somewhere, a bot is taking notes for next time.", "durationMs": 5040},
-  {"key": "goodbye_wrongly_accused", "category": "goodbye", "file": "turing-town/narration/goodbye_wrongly_accused.mp3", "title": "Goodbye", "transcript": "If you were wrongly accused, you may sulk now.", "durationMs": 3360},
-  {"key": "goodbye_lock_doors", "category": "goodbye", "file": "turing-town/narration/goodbye_lock_doors.mp3", "title": "Goodbye", "transcript": "Lock your doors. Check your friends.", "durationMs": 2568},
-  {"key": "goodbye_better_alibi", "category": "goodbye", "file": "turing-town/narration/goodbye_better_alibi.mp3", "title": "Goodbye", "transcript": "Same town tomorrow? Bring a better alibi.", "durationMs": 3360},
-  {"key": "goodbye_robotic", "category": "goodbye", "file": "turing-town/narration/goodbye_robotic.mp3", "title": "Goodbye", "transcript": "Be honest. You sounded a little robotic too.", "durationMs": 3528}
+  {"key": "goodbye_thanks", "category": "goodbye", "file": "turing-town/narration/goodbye_thanks.mp3", "title": "Goodbye", "transcript": "Thanks for playing!", "durationMs": 1332},
+  {"key": "goodbye_remember", "category": "goodbye", "file": "turing-town/narration/goodbye_remember.mp3", "title": "Goodbye", "transcript": "The town will remember this.", "durationMs": 1881},
+  {"key": "goodbye_neighbors", "category": "goodbye", "file": "turing-town/narration/goodbye_neighbors.mp3", "title": "Goodbye", "transcript": "No neighbors were permanently deleted.", "durationMs": 2429},
+  {"key": "goodbye_trust", "category": "goodbye", "file": "turing-town/narration/goodbye_trust.mp3", "title": "Goodbye", "transcript": "Trust is rebuilding. Please allow 3 to 5 business days.", "durationMs": 4206},
+  {"key": "goodbye_bot_notes", "category": "goodbye", "file": "turing-town/narration/goodbye_bot_notes.mp3", "title": "Goodbye", "transcript": "Somewhere, a bot is taking notes for next time.", "durationMs": 2873},
+  {"key": "goodbye_wrongly_accused", "category": "goodbye", "file": "turing-town/narration/goodbye_wrongly_accused.mp3", "title": "Goodbye", "transcript": "If you were wrongly accused, you may sulk now.", "durationMs": 2952},
+  {"key": "goodbye_lock_doors", "category": "goodbye", "file": "turing-town/narration/goodbye_lock_doors.mp3", "title": "Goodbye", "transcript": "Lock your doors. Check your friends.", "durationMs": 2168},
+  {"key": "goodbye_better_alibi", "category": "goodbye", "file": "turing-town/narration/goodbye_better_alibi.mp3", "title": "Goodbye", "transcript": "Same town tomorrow? Bring a better alibi.", "durationMs": 3161},
+  {"key": "goodbye_robotic", "category": "goodbye", "file": "turing-town/narration/goodbye_robotic.mp3", "title": "Goodbye", "transcript": "Be honest. You sounded a little robotic too.", "durationMs": 3030}
 ]

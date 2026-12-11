@@ -1,12 +1,16 @@
 # Narration
 
-26 recorded lines, played on the **TV only**. Phones never load or play them.
+26 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
+`tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_michael` voice for
+both the night and Turing Town. Each list (the night's, each game's) can have its own voice and speed in
+`tools/Narration/voice.json`.
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Recordings | `game/public/audio/turing-town/narration/<key>.mp3` |
+| Clips | `game/public/audio/turing-town/narration/<key>.mp3` |
+| The generator, its voice settings and the transcript each clip was made from | `tools/Narration/` (`voice.json`, `generated.json`; see its README) |
 | The list (key, category, file, title, transcript, duration) | Turing Town's lines in `game/src/minigames/turing-town/data/narration.json`, the night's goodbye lines in `game/src/narration/manifest.json`; both embedded by the server too, and a key used twice stops it |
 | Client lookup | `game/src/narration/registry.js` |
 | Playback queue, timeouts, de-duplication | `game/src/core/narration/service.js` |
@@ -63,7 +67,7 @@ flowchart LR
 - The six transitions come **before** an input or a reveal. The other four lines are said over the screen they
   describe, so they cost no extra time; they do overlap the first seconds of those votes and the final discussion.
 - The TV sends `transition-done` when the line ends. The server also moves on after `TransitionMaxSeconds` (15), which
-  `NarrationTests` keeps at least 3 seconds above the longest transition line (`survey`, 10.4 s).
+  `NarrationTests` keeps at least 3 seconds above the longest transition line (`rapid`, 10.0 s); `tools/Narration` reports a line that breaks this when it generates it.
 - Nothing else waits for audio. A missing, blocked (autoplay) or silent line leaves the caption and the usual timing.
 - The ending line can outlast the 8 s Reveal; it carries on into Results. Leaving Results, the Finale or the room cuts it.
 
@@ -84,8 +88,11 @@ The host can pause a game only on the server; the client does not pause audio.
 
 ## Adding or replacing a line
 
-Replace the MP3, then update its `transcript` and `durationMs` in the manifest. Run `npm test` in `game/` and
-`dotnet test`.
+Add the entry to its list, or edit its `transcript`. Then run `npm run generate` in `tools/Narration` (in WSL; see its
+README). It regenerates only the lines that are new or changed, fills in `durationMs` and writes a review page to listen
+to. Commit the MP3s, the list and `tools/Narration/generated.json` together, then run `npm test` in `game/` and
+`dotnet test`. `NarrationTests` fails when a `durationMs` does not match its MP3's real length, or when a transcript
+changed after its clip was generated.
 
 ## Manual test
 

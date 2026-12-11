@@ -1,7 +1,7 @@
-// The recorded narration: the night's own lines in ./manifest.json, and each game's in minigames/<id>/data/narration.json,
+// The narration: the night's own lines in ./manifest.json, and each game's in minigames/<id>/data/narration.json,
 // found by folder. An entry has key, category, file (under public/audio), title, transcript and duration. The server
-// embeds the same files (Services/Games/NarrationManifest.cs). The transcripts are the script the lines were recorded
-// from; they have not been checked against the audio.
+// embeds the same files (Services/Games/NarrationManifest.cs). The clips are generated from the transcripts by
+// tools/Narration, which also fills in the durations.
 import nightLines from './manifest.json';
 
 const gameLines = Object.values(import.meta.glob('../minigames/*/data/narration.json', {eager: true, import: 'default'}));
