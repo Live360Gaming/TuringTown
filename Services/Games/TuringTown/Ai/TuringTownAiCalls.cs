@@ -3,7 +3,7 @@ namespace TuringTown.Services.Ai;
 /// <summary>The kinds of model call Turing Town makes, with their defaults (settings keys <c>Ai:Calls:&lt;Kind&gt;</c>).</summary>
 public static class TuringTownAiCalls
 {
-    public static AiCall Chat { get; } = new("Chat", () => new() { ReasoningEffort = "high", MaxOutputTokens = 1000, TimeoutMs = 8000 });
+    public static AiCall Chat { get; } = new("Chat", () => new() { ReasoningEffort = "low", MaxOutputTokens = 2500, TimeoutMs = 8000 });
     public static AiCall Vote { get; } = new("Vote", () => new() { ReasoningEffort = "low", MaxOutputTokens = 1000, TimeoutMs = 8000 });
     public static AiCall Onboarding { get; } = new("Onboarding", () => new() { ReasoningEffort = "low", MaxOutputTokens = 1500, TimeoutMs = 15000 });
 
