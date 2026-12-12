@@ -13,6 +13,7 @@ namespace TuringTown.Tests.Architecture;
 /// <item><c>stage &lt;core&gt; &lt;stage&gt;</c>: core names a game's stage.</item>
 /// <item><c>name &lt;core type&gt; &lt;name&gt;</c>: a core identifier carries a game's name.</item>
 /// <item><c>id &lt;core&gt; &lt;game id&gt;</c>: core spells a game's id.</item>
+/// <item><c>action &lt;core&gt; &lt;action&gt;</c>: core spells a game's own action (only the shared chat actions are core's).</item>
 /// <item><c>member &lt;Type.Member&gt;</c>: a core contract has a member only some games need.</item>
 /// <item><c>import &lt;core file&gt; &lt;file&gt;</c>: client core imports a game's file.</item>
 /// <item><c>borrow &lt;file&gt; &lt;key&gt;</c>: a file uses an asset key another game declares.</item>
@@ -56,6 +57,8 @@ public sealed class BoundaryTests
 
             Put("Services/Games/AlphaGame/AlphaEngine.cs", "namespace X;\npublic sealed class AlphaEngine { BetaThing b; string p = \"alpha-task\"; string s = \"Spin\"; }\n");
             Put("Services/Games/AlphaGame/AlphaGameStages.cs", "namespace X;\npublic static class AlphaGameStages { public const string Spin = \"Spin\"; }\n");
+            Put("Services/Games/AlphaGame/AlphaGameActions.cs",
+                "namespace X;\npublic static class AlphaGameActions { const string Spin = \"spin-wheel\"; string n = \"Too late.\"; string c = \"chat.send\"; }\n");
             Put("Services/Games/AlphaGame/Prompts/alpha-task.md", "version: 1");
             Put("Services/Ai/Prompts/beta-task.md", "version: 1");
             Put("Services/Games/BetaGameEngine.cs", "namespace X;\npublic sealed class BetaThing { string p = \"beta-task\"; }\n");
@@ -70,6 +73,7 @@ public sealed class BoundaryTests
                     string s = $"{(true ? "alpha-game" : "x")}";
                     int AlphaGameLimit;
                     string st = "Spin";
+                    string act = "spin-wheel", chat = "chat.send", note = "Too late.";
                 }
                 """);
             Put("Program.cs", "using X;\nservices.AddGames(c, g => g\n    .Add<AlphaGameModule, AlphaGameOptions>(AlphaGameOptions.SectionName));\npublic partial class Program { }\n");
@@ -80,6 +84,7 @@ public sealed class BoundaryTests
                 const re = /'/g;
                 if (state.stage === 'Spin') session.invoke('Buzz');
                 const id = 'alpha-game';
+                session.act('spin-wheel', {}); session.act('chat.send', {});
                 """);
             Put("game/src/minigames/alpha-game/music.js", "export const TRACKS = {\n    alpha_song: {file: 'a.mp3'},\n};\n");
             Put("game/src/minigames/beta-game/music.js", "import {y} from '../alpha-game/music.js';\nexport const t = () => `alpha_song`;\n");
@@ -95,6 +100,8 @@ public sealed class BoundaryTests
                 "ref Core AlphaEngine",
                 "ref Core Declared",
                 "id Core alpha-game",
+                "action Core spin-wheel",
+                "action core/a.js spin-wheel",
                 "name Core AlphaGameLimit",
                 "stage Core Spin",
                 "literal AlphaEngine Spin",
@@ -110,7 +117,7 @@ public sealed class BoundaryTests
             Assert.True(scan.StillMisplaced("Declared", "beta-game"));
             // Comments, the registration line and a prompt in its own game's folder are not couplings.
             Assert.DoesNotContain(found, f => f.StartsWith("ref Program") || f.StartsWith("name Program") || f.Contains("alpha-task")
-                || f.Contains("narration bye") || f.Contains("AlphaGameStages"));
+                || f.Contains("narration bye") || f.Contains("AlphaGameStages") || f.Contains("chat.send") || f.Contains("Too late."));
             Assert.Single(found, f => f == "id core/a.js alpha-game");
         }
         finally

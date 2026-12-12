@@ -31,7 +31,13 @@ internal sealed partial class Boundaries
     ];
 
     /// <summary>Stages core may name: the night's own and the shared tutorial's.</summary>
-    public static readonly string[] CoreStages = ["Lobby", "Planning", "Scoreboard", "Finale", "Tutorial"];
+    public static readonly string[] CoreStages = ["Lobby", "Planning", "Scoreboard", "Highlights", "Finale", "Tutorial"];
+
+    /// <summary>
+    /// The actions every game with a chat shares (<c>ChatActions</c>). A game's own actions are the lowercase literals of
+    /// its <c>&lt;Game&gt;Actions</c> class, and core never spells one.
+    /// </summary>
+    public static readonly string[] CoreActions = ["chat.send", "chat.typing"];
 
     /// <summary>String literals that spell a stage's name but mean something else (type, literal).</summary>
     public static readonly (string Type, string Literal)[] NotStages =
@@ -53,7 +59,18 @@ internal sealed partial class Boundaries
         [typeof(GameResult)] = ["Completed", "Awards", "Unmasked", "SeatPoints", "Failed", "Highlights", "Accolades"],
         [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot",
             "Set", "Add", "TryGet", "GetOrDefault", "Items"],
-        [typeof(AiCalls)] = ["Plan", "All", "Get", "Request", "AddDefaults"]
+        [typeof(AiCalls)] = ["Plan", "All", "Get", "Request", "AddDefaults"],
+        // A game keeps what lives as long as the room in GameMemory<T>(gameKey), never in a member of its own.
+        [typeof(Models.Room)] =
+        [
+            "Code", "HostToken", "ContentPolicy", "State", "StageSeq", "Unmasked", "LastGoodbye", "LobbyDisconnectGrace",
+            "ClaimHost", "ReleaseHost", "IsHost", "IsHostClaimed", "IsLeader", "IsCurrentConnection", "ConnectionOf",
+            "AnyoneConnected", "AwaySeats", "SetConnected", "SetDisconnected", "GetDisconnectCount", "GetLobbyKey",
+            "TryAddPlayer", "TryRemovePlayer", "TryRemoveDisconnected", "TryChangeCharacter", "TrySetReady", "TryStart",
+            "TryUpdateSettings", "TryGetPlayer", "TryGetSeat", "GetPlayerInfo", "GetRoster", "GetSeats",
+            "Snapshot", "GetSnapshot", "SetState", "TryUpdateState", "RecordProgress", "ResetToLobby",
+            "AssignSaboteur", "Eliminate", "ReviveAll", "GameMemory"
+        ]
     };
 
     private static readonly string[] SkippedFolders =
@@ -63,6 +80,7 @@ internal sealed partial class Boundaries
     private readonly IReadOnlyList<string> _games;
     private readonly Dictionary<string, string> _declaredPlaces;
     private readonly List<string> _found = [];
+    private readonly HashSet<string> _gameActions = [];
 
     private Boundaries(string root, Dictionary<string, string> declaredPlaces)
     {
@@ -118,6 +136,10 @@ internal sealed partial class Boundaries
     [GeneratedRegex(@"\b[A-Za-z_]\w*\b")]
     private static partial Regex Identifier { get; }
 
+    /// <summary>An action's name (<c>vote</c>, <c>rapid-answer</c>), as against a refusal message in the same class.</summary>
+    [GeneratedRegex(@"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$")]
+    private static partial Regex ActionName { get; }
+
     private string? GameOfPath(string path)
     {
         Match m = Regex.Match(path, "^Services/Games/([A-Za-z0-9]+)/");
@@ -159,6 +181,9 @@ internal sealed partial class Boundaries
             if (GameOfPath(unit.File) != owner && _declaredPlaces.ContainsKey(unit.Name)) _misplaced.Add($"{unit.Name} {owner}");
         }
 
+        foreach (Unit unit in units.Where(u => typeOwner.ContainsKey(u.Name) && u.Name.EndsWith("Actions", StringComparison.Ordinal)))
+            _gameActions.UnionWith(unit.Literals.Where(l => ActionName.IsMatch(l)).Except(CoreActions));
+
         string[] allStages = GameStageNames().Concat(NightStageNames()).Distinct().ToArray();
         string[] gameStages = GameStageNames().Except(CoreStages).ToArray();
 
@@ -186,7 +211,10 @@ internal sealed partial class Boundaries
                     Add("name", unit.Name, m.Value);
 
             foreach (string literal in unit.Literals)
+            {
                 if (_games.Contains(literal)) Add("id", unit.Name, literal);
+                if (_gameActions.Contains(literal)) Add("action", unit.Name, literal);
+            }
         }
 
         Prompts(units, typeOwner);
@@ -245,13 +273,25 @@ internal sealed partial class Boundaries
     {
         foreach ((Type type, string[] allowed) in CoreMembers)
         {
+            // Internal members count too: a game's vocabulary on Room is as much a leak when only the server sees it.
             IEnumerable<string> names = type
-                .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(Visible)
                 .Where(m => m is not MethodInfo { IsSpecialName: true } and not ConstructorInfo)
                 .Select(m => m.Name)
                 .Where(n => !n.Contains('<') && n is not ("Equals" or "GetHashCode" or "ToString" or "Deconstruct"));
             foreach (string name in names.Distinct().Except(allowed)) Add("member", $"{type.Name}.{name}");
         }
+
+        static bool Visible(MemberInfo m) => m switch
+        {
+            MethodBase b => b.IsPublic || b.IsAssembly || b.IsFamilyOrAssembly,
+            FieldInfo f => f.IsPublic || f.IsAssembly || f.IsFamilyOrAssembly,
+            PropertyInfo p => p.GetMethod is { } g ? Visible(g) : p.SetMethod is { } s && Visible(s),
+            EventInfo e => e.AddMethod is { } a && Visible(a),
+            Type t => t.IsNestedPublic || t.IsNestedAssembly,
+            _ => false
+        };
     }
 
     // ---- Client ----
@@ -308,6 +348,7 @@ internal sealed partial class Boundaries
                 if (owner is not null) continue;
                 if (_games.Contains(literal)) Add("id", rel, literal);
                 if (gameStages.Contains(literal)) Add("stage", rel, literal);
+                if (_gameActions.Contains(literal)) Add("action", rel, literal);
             }
         }
 
