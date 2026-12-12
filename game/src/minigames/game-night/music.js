@@ -6,6 +6,7 @@ export function trackFor(state) {
         case 'Lobby':
         case 'Planning':
         case 'Scoreboard':
+        case 'Highlights':
             return 'tt_music_lobby';
         case 'Finale':
             // The tracks are written from the humans' side.

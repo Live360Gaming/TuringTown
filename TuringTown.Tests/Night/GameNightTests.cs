@@ -539,7 +539,7 @@ public class GameNightTests
     }
 
     [Fact]
-    public async Task The_finale_shows_each_game_s_highlights_and_a_few_awards_and_nothing_before_it()
+    public async Task Before_the_finale_the_highlights_show_each_game_s_best_moment_and_a_few_awards_and_nothing_earlier()
     {
         NightHarness h = new(2, Plan("a", "b"),
             room =>
@@ -555,14 +555,18 @@ public class GameNightTests
 
         await h.PlayThroughAsync("a", "b");
 
-        FinaleData finale = h.Last<FinaleData>(NightStages.Finale);
+        HighlightsData shown = h.Last<HighlightsData>(NightStages.Highlights);
         PlayerSeat[] people = h.Room.GetSeats().Where(s => !s.IsBot).ToArray();
-        FinaleHighlight highlight = Assert.Single(finale.Highlights);
+        FinaleHighlight highlight = Assert.Single(shown.Highlights);
         Assert.Equal(("a", "Crowd favourite", people[1].Alias), (highlight.GameId, highlight.Title, highlight.Alias));
-        Assert.Equal([(Superlatives.Mvp, people[0].Alias), ("Funniest", people[1].Alias)], finale.Superlatives.Select(s => (s.Title, s.Alias)));
+        Assert.Equal([(Superlatives.Mvp, people[0].Alias), ("Funniest", people[1].Alias)], shown.Superlatives.Select(s => (s.Title, s.Alias)));
 
-        List<GameState> before;
-        lock (h.States) before = h.States.Where(s => s.Stage != NightStages.Finale).ToList();
-        Assert.DoesNotContain(before, s => System.Text.Json.JsonSerializer.Serialize(s.Data).Contains("Crowd favourite"));
+        List<GameState> states;
+        lock (h.States) states = h.States.ToList();
+        // Nothing of it before the Highlights, which come right before the Finale and unmask nobody (the Finale does).
+        int at = states.FindIndex(s => s.Stage == NightStages.Highlights);
+        Assert.DoesNotContain(states.Take(at), s => System.Text.Json.JsonSerializer.Serialize(s.Data).Contains("Crowd favourite"));
+        Assert.Equal(NightStages.Finale, states.Skip(at + 1).First(s => s.GameId == GameIds.Night).Stage);
+        Assert.Empty((states[at].Unmasked ?? []).Except(states[at - 1].Unmasked ?? []));
     }
 }

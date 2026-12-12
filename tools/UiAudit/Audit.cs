@@ -68,7 +68,7 @@ public static class AuditServer
         ["ShoutOut__RebuzzSeconds"] = "12", ["ShoutOut__AnswerSeconds"] = "12", ["ShoutOut__RevealSeconds"] = "15",
         ["ShoutOut__ResultsSeconds"] = "15",
         ["GameNight__PlanningMaxSeconds"] = "5", ["GameNight__PlanRevealSeconds"] = "15", ["GameNight__ScoreboardSeconds"] = "15",
-        ["GameNight__FinaleSeconds"] = "20",
+        ["GameNight__HighlightsSeconds"] = "15", ["GameNight__FinaleSeconds"] = "20",
     };
 
     public static async Task<Process> StartAsync(string repo, string url, string logPath)

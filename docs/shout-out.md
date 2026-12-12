@@ -46,7 +46,7 @@ the category vote, so the progress count never says how many humans there are. I
 The AI makes up the game's categories as it starts (`ITriviaGenerator.CategoriesAsync`; on the real AI the
 `TriviaCategories` call, prompts `trivia-categories-system` and `trivia-categories-task`): specific ones such as "90s
 cartoons" or "Pizza toppings", pitched at the room's decades and never the ones the room was offered last game
-(`Room.RecentTriviaCategories`). Each belongs to a built-in **genre** (`TriviaCategories.All`, server only), so the
+(Shout Out's `Room.GameMemory`). Each belongs to a built-in **genre** (`TriviaCategories.All`, server only), so the
 built-in bank can fill its questions. `TriviaCategories.Offer` keeps the usable ones (a name of 3 to 28 characters, not
 twice, a known genre, passing `IContentFilter`) with the ids `x1`, `x2`, ... and tops them up with built-in categories,
 so there are always `CategoryChoices`. A slow (10 s) or failing call, and offline play, means the built-in categories.

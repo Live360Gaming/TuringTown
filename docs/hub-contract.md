@@ -48,7 +48,7 @@ Client to server (a refused call throws a `HubException` with a readable message
 | `SetPaused(bool paused)` | host | A game that can pause (`IHasPause`). The stage clock stops and nobody can chat or vote until it resumes |
 | `TutorialDone()` | host, or the leader player (to skip the intro) | Tutorial |
 | `Act(request)` | the host or a player | see above |
-| `ContinueNight(stageSeq)` | host or leader | Results: on to the night's Scoreboard or Finale. `stageSeq` names the screen the button was on: a press for a screen that is over is refused ("That part is already over."), and a second press for the same screen does nothing, so the night never skips a screen |
+| `ContinueNight(stageSeq)` | host or leader | Results: on to the night's Scoreboard, Highlights or Finale; also past the Scoreboard, the Highlights and the Finale. `stageSeq` names the screen the button was on: a press for a screen that is over is refused ("That part is already over."), and a second press for the same screen does nothing, so the night never skips a screen |
 
 `endsAtUtcMs` is the server's clock. Clients compute `serverTimeUtcMs - Date.now()` from the join result and count down
 with it, so every screen shows the same time even if a device clock is wrong (`GameSession.msLeft`).

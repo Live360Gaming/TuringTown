@@ -423,28 +423,38 @@ public sealed partial class GameNight : IDisposable
         Guid[] bots = roles.Where(r => r.WasBot).Select(r => r.PlayerId).ToArray();
 
         string winner = totals.Humans > totals.Ai ? "Humans" : totals.Ai > totals.Humans ? "AI" : "Tie";
+        IReadOnlyList<Standing> standings = Standings();
+        await HighlightsAsync(seats, standings);
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.FinaleSeconds);
         Task signal = NewContinueSignal();
         string goodbye = NarrationManifest.PickGoodbye(_room.LastGoodbye);
         _room.LastGoodbye = goodbye;
         // Every bot becomes public with the Finale state itself (see Room.SetState).
-        IReadOnlyList<Standing> standings = Standings();
-        Dictionary<Guid, string> aliases = seats.ToDictionary(s => s.Id, s => s.Alias);
-        FinaleHighlight[] highlights;
-        IReadOnlyList<Superlative> superlatives;
-        lock (_gate)
-        {
-            highlights = _highlights.Select(x => new FinaleHighlight(x.Game.GameId, x.Game.Title, x.Highlight.Title, x.Highlight.Text,
-                x.Highlight.Detail, x.Highlight.PlayerId, x.Highlight.PlayerId is { } id ? aliases.GetValueOrDefault(id) : null)).ToArray();
-            superlatives = Superlatives.Pick(_accolades, standings);
-        }
-        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, standings, roles)
-        {
-            Goodbye = goodbye, Highlights = highlights, Superlatives = superlatives
-        }, bots);
+        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, standings, roles) { Goodbye = goodbye }, bots);
         lock (_gate)
             _unmasked.UnionWith(bots);
+        await _clock.WaitAsync(duration, signal);
+    }
+
+    /// <summary>
+    /// Before the winner: each game's best moments and a few awards, when the games gave any. Nothing is unmasked here,
+    /// so who won and who was an AI still come out together, with the Finale.
+    /// </summary>
+    private async Task HighlightsAsync(IReadOnlyList<PlayerSeat> seats, IReadOnlyList<Standing> standings)
+    {
+        Dictionary<Guid, string> aliases = seats.ToDictionary(s => s.Id, s => s.Alias);
+        HighlightsData data;
+        lock (_gate)
+            data = new HighlightsData(
+                _highlights.Select(x => new FinaleHighlight(x.Game.GameId, x.Game.Title, x.Highlight.Title, x.Highlight.Text,
+                    x.Highlight.Detail, x.Highlight.PlayerId, x.Highlight.PlayerId is { } id ? aliases.GetValueOrDefault(id) : null)).ToArray(),
+                Superlatives.Pick(_accolades, standings));
+        if (data.Highlights.Count == 0 && data.Superlatives.Count == 0) return;
+
+        TimeSpan duration = TimeSpan.FromSeconds(_opt.HighlightsSeconds);
+        Task signal = NewContinueSignal();
+        await EnterStageAsync(NightStages.Highlights, duration, data);
         await _clock.WaitAsync(duration, signal);
     }
 
@@ -506,7 +516,8 @@ public sealed partial class GameNight : IDisposable
                 return error;
             }
 
-            if (state.Stage is not (NightStages.Scoreboard or NightStages.Finale)) return "There is nothing to continue right now.";
+            if (state.Stage is not (NightStages.Scoreboard or NightStages.Highlights or NightStages.Finale))
+                return "There is nothing to continue right now.";
 
             _continuedSeq = stageSeq;
             _continue.TrySetResult();

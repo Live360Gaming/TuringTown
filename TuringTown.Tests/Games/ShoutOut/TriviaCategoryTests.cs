@@ -83,7 +83,7 @@ public class TriviaCategoryTests
             vote.Categories.Select(c => c.Name));
         Assert.Equal("90s cartoons", h.Question.Category);
         Assert.DoesNotContain(h.Messages, m => m.Json.Contains("\"genre\"", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(vote.Categories.Select(c => c.Name), h.Room.RecentTriviaCategories);
+        Assert.Equal(vote.Categories.Select(c => c.Name), h.Room.GameMemory<ShoutOutRoomMemory>(ShoutOutModule.Id).RecentCategories);
         Assert.Empty(trivia.Requests[0].Recent);
     }
 }

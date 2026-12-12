@@ -121,8 +121,13 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     /// <summary>The goodbye line the last game night here ended on, so the next one picks another.</summary>
     internal string? LastGoodbye { get; set; }
 
-    /// <summary>The trivia categories this room was last offered, so the AI makes up different ones next time.</summary>
-    internal IReadOnlyList<string> RecentTriviaCategories { get; set; } = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _gameMemory = new();
+
+    /// <summary>
+    /// What game <paramref name="gameKey"/> keeps about this room from one play to the next (lost with the room), so
+    /// Room itself never names a game's things. Never a role, a token or a private answer.
+    /// </summary>
+    internal T GameMemory<T>(string gameKey) where T : class, new() => (T)_gameMemory.GetOrAdd(gameKey, _ => new T());
 
     /// <summary>
     /// Secret identifying the host. Required to change settings.

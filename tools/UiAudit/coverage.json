@@ -17,6 +17,7 @@
 
     {"game": "game-night", "stage": "Planning", "clients": ["tv", "phone"]},
     {"game": "game-night", "stage": "Scoreboard", "clients": ["tv", "phone"]},
+    {"game": "game-night", "stage": "Highlights", "clients": ["tv", "phone"]},
     {"game": "game-night", "stage": "Finale", "clients": ["tv", "phone"]},
 
     {"game": "turing-town", "stage": "Tutorial", "clients": ["tv", "phone"]},

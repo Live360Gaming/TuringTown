@@ -79,7 +79,7 @@ served under a sub-path).
   (`GameActionRouter` checks seat, game, stage entry and stage, then the game's `IHasActions` handler); refusals come
   back as an `ActResult` code.
 - **The game night** ([docs/game-night.md](docs/game-night.md)). `StartGame` starts a `Services/Games/GameNight` (one per
-  room, via `GameCoordinator`): Planning → each game → Scoreboard → ... → Finale → Lobby, Humans vs AI on points, on the
+  room, via `GameCoordinator`): Planning → each game → Scoreboard → ... → Highlights → Finale → Lobby, Humans vs AI on points, on the
   same seats. Each game is an `IGameModule` (registered with `AddGames` in `Program.cs`, described by its `game.json`)
   that makes an `IGameEngine` (play and cancel; everything else is an opt-in capability, `EngineCapabilities.cs`), which
   returns a `GameResult` and never resets the room. The optional **Saboteur** is one human, picked at random by the
@@ -110,7 +110,7 @@ served under a sub-path).
 **Client** (`game/src/`):
 - One Phaser `Game` (`main.js`) with all scenes registered up front: `Boot` → `Preloader` → `MainMenu` → `Host` (the TV
   lobby), or `Player` (join) → `PlayerLobby`. The game's own screens, one per stage and role, come from each
-  `minigames/<game>/index.js` (its `SCENES`; `game-night` is Planning/Scoreboard/Finale), which `main.js` finds by folder
+  `minigames/<game>/index.js` (its `SCENES`; `game-night` is Planning/Scoreboard/Highlights/Finale), which `main.js` finds by folder
   (`import.meta.glob`), so no core file names a game. What core needs to know about a game without its scenes (id, music,
   narration and secret-card hooks) is its `game.js`, found the same way by `minigames/games.js`. A game's actions are
   in its `api.js`, over `GameSession.act` (the hub's `Act`). `HostSettings` and

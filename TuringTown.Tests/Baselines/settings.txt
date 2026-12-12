@@ -5,6 +5,7 @@ Game:LobbyDisconnectGraceSeconds = 15
 Game:MaxPlayers = 4
 Game:MinPlayers = 2
 GameNight:FinaleSeconds = 45
+GameNight:HighlightsSeconds = 15
 GameNight:PlanRevealSeconds = 6
 GameNight:PlanningMaxSeconds = 15
 GameNight:SaboteurChance = 0.5

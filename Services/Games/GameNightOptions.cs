@@ -18,6 +18,9 @@ public sealed class GameNightOptions
     /// <summary>The Scoreboard between games (the host or leader can continue sooner).</summary>
     public int ScoreboardSeconds { get; set; } = 12;
 
+    /// <summary>The Highlights before the Finale, when the games gave any (the host or leader can move on sooner).</summary>
+    public int HighlightsSeconds { get; set; } = 15;
+
     /// <summary>The Finale (the host or leader can return to the lobby sooner).</summary>
     public int FinaleSeconds { get; set; } = 45;
 

@@ -155,13 +155,13 @@ public readonly record struct FinaleData(
 {
     /// <summary>The goodbye line after "Thanks for playing!" (a narration key), the same on every screen.</summary>
     public string? Goodbye { get; init; }
-
-    /// <summary>Each game's best moments, in the order the games were played.</summary>
-    public IReadOnlyList<FinaleHighlight> Highlights { get; init; } = [];
-
-    /// <summary>A few awards for the players, at most one each (see <see cref="Services.Games.Superlatives"/>).</summary>
-    public IReadOnlyList<Superlative> Superlatives { get; init; } = [];
 }
+
+/// <summary>
+/// Data for the Highlights before the Finale: each game's best moments, in the order the games were played, and a few
+/// awards for the players, at most one each (see <see cref="Services.Games.Superlatives"/>). It names no role.
+/// </summary>
+public readonly record struct HighlightsData(IReadOnlyList<FinaleHighlight> Highlights, IReadOnlyList<Superlative> Superlatives);
 
 /// <summary>A game's highlight at the Finale (see <see cref="Services.Games.Highlight"/>), with its game and the player's alias.</summary>
 public readonly record struct FinaleHighlight(string GameId, string Game, string Title, string Text, string? Detail, Guid? PlayerId, string? Alias);

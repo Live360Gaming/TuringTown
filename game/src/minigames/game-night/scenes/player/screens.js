@@ -41,6 +41,23 @@ export class GameNightPlayerScoreboard extends NightScreen {
     }
 }
 
+// Before the Finale: the TV shows the night's highlights; the phone says if this player won an award.
+export class GameNightPlayerHighlights extends NightScreen {
+    constructor() {
+        super('GameNightPlayerHighlights');
+        this.continueLabel = 'And the winner is...';
+    }
+
+    lines({superlatives = []}) {
+        const mine = superlatives.find(s => s.playerId === this.session.you?.id);
+        return {
+            title: 'Tonight\'s highlights',
+            body: mine ? `You won ${mine.title}!` : 'Look at the TV!',
+            detail: mine ? mine.reason : 'The winner is next.',
+        };
+    }
+}
+
 export class GameNightPlayerFinale extends NightScreen {
     constructor() {
         super('GameNightPlayerFinale');
@@ -62,17 +79,14 @@ export class GameNightPlayerFinale extends NightScreen {
         super.layout(m);
     }
 
-    lines({winner, teams = {humans: 0, ai: 0}, roles = [], superlatives = []}) {
+    lines({winner, teams = {humans: 0, ai: 0}, roles = []}) {
         const title = winner === 'Humans' ? 'The humans win the night!' : winner === 'AI' ? 'The AI wins the night!' : 'A perfect tie!';
         const bots = roles.filter(r => r.wasBot).map(r => r.alias);
         const saboteur = roles.find(r => r.saboteur);
-        // This player's own award, if the night gave them one (the TV shows them all).
-        const mine = superlatives.find(s => s.playerId === this.session.you?.id);
         return {
             title,
             body: `Humans ${teams.humans}  vs  AI ${teams.ai}`,
             detail: [
-                mine ? `You won ${mine.title}! (${mine.reason})` : '',
                 bots.length ? `The AI was: ${bots.join(', ')}` : '',
                 saboteur?.playerId === this.session.you?.id ? 'You were the Saboteur, playing for the AI!'
                     : saboteur ? `${saboteur.alias} was the Saboteur, playing for the AI.` : '',

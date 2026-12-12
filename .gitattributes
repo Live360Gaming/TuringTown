@@ -1,0 +1,3 @@
+# Git never converts line endings here: most of game/src is CRLF, the C#, game/test and tools are LF, and each file
+# keeps its own (see CLAUDE.md). Without this, a machine with core.autocrlf on would rewrite them.
+* -text

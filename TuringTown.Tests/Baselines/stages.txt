@@ -1,10 +1,12 @@
 # <gameId> <stage> <data type sent with it> ("none" when the stage has no data). Checked against a whole night where
 # nobody acts; regenerate with TURINGTOWN_UPDATE_BASELINES=1, which keeps every line already here.
 # witty-bits Matchup is added by hand: it needs two players to answer one prompt, which a night where nobody acts never has.
+# game-night Highlights too: it shows only when the games gave a highlight or an award, and nobody scoring gives none.
 close-call Guess CloseCallGuessData
 close-call Podium CloseCallPodiumData
 close-call Spread CloseCallSpreadData
 game-night Finale FinaleData
+game-night Highlights HighlightsData
 game-night Lobby none
 game-night Planning PlanningData
 game-night Scoreboard ScoreboardData
