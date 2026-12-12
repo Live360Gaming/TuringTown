@@ -1,8 +1,7 @@
-import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH} from '../../../../constants.js';
+import {HOST_CENTER_X, HOST_WIDTH} from '../../../../constants.js';
 import {createAvatar} from '../../../../core/characters.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
-import {createTextButton} from '../../../../core/ui/Button.js';
+import {addContinueButton} from '../../../game-night/continue.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {truthKey} from '../../narration.js';
@@ -59,20 +58,7 @@ export class TuringTownHostResults extends HostStage {
             getNarration(this.game).enqueue([truth], {occurrence: 'truth'});
         }
 
-        this.statusText = this.platedText(HOST_CENTER_X, 572, '', textStyle('name', {fontSize: '24px', color: COLORS.danger}));
-        this.stageSeq = this.session.state.stageSeq;
-        this.continueBtn = createTextButton(this, HOST_CENTER_X, HOST_HEIGHT - 70, 'Continue', () => this.continueNight(), {width: 320, height: 64, fontSize: '30px'});
-    }
-
-    // On to the next game of the night (or the finale). The press names this screen, so it counts once.
-    continueNight() {
-        const visit = this.visit;
-        this.continueBtn.setEnabled(false);
-        this.statusText.setText('');
-        this.session.invoke('ContinueNight', this.stageSeq).catch(err => {
-            if (!this.isCurrent(visit)) return;
-            this.continueBtn.setEnabled(true);
-            this.statusText.setText(hubErrorMessage(err));
-        });
+        // On to the next game of the night (or the finale).
+        addContinueButton(this, HOST_CENTER_X, this.reserveFooter(), 'Continue', {width: 320, fontSize: '30px'});
     }
 }

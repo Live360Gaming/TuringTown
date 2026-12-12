@@ -42,6 +42,8 @@ export class WittyBitsHostWriting extends HostStage {
         const rosterY = HOST_HEIGHT - 84;
         this.createRosterRow(rosterY, {size: 72});
         createTvChat(this, {x: 190, y: top, w: 900, h: rosterY - 52 - top});
+        // The hurry gag goes over the end of the chat, never over the roster that shows who is still writing.
+        this.gagBottom = rosterY - 56;
 
         this.listen(this.session, 'progress', () => this.showProgress());
         this.showProgress();

@@ -1,8 +1,10 @@
+import {HOST_CENTER_X} from '../../constants.js';
 import {createAvatar} from '../../core/characters.js';
 import {COLORS, HEX, textStyle} from '../../core/theme.js';
 import {addNameplate} from '../../core/ui/Nameplate.js';
 import {countUp, popIn} from '../../core/ui/motion.js';
 import {staggerDelays} from '../../core/ui/motionMath.js';
+import {addContinueButton} from './continue.js';
 
 // Every row comes in the same way, top first (the public ranking), so the motion says nothing the order does not.
 const ROW_IN_MS = 260;
@@ -38,6 +40,19 @@ export function drawStandings(scene, standings, {x, y, width, rowH = 58, max = 8
         countUp(scene, points, 0, standing.points, {delay: delays[i], duration: COUNT_MS});
         return row;
     });
+}
+
+/**
+ * A game's final scores on the TV: `title`, everyone's points this game (the state's `standings`), a Continue button
+ * when the night waits for one (`continues`), and a town-cast gag from the game's `folder`. Who is an AI is not said
+ * here: the night keeps that secret.
+ */
+export function drawFinalScores(scene, {title, folder, continues = true}) {
+    const {standings = []} = scene.session.state.data ?? {};
+    scene.setTitle(title);
+    drawStandings(scene, standings, {x: HOST_CENTER_X - 320, y: 110, width: 640, max: 8});
+    if (continues) addContinueButton(scene, HOST_CENTER_X, scene.reserveFooter(), 'Continue', {width: 300});
+    scene.sayGag('game_end', folder, 1200);
 }
 
 /** "Humans 1200 vs AI 900" as two big plates side by side, centred on `cx`. */

@@ -16,10 +16,11 @@ import {getMusic, LOBBY_TRACK, loadStageMusic, playTrack} from "../../core/music
 import {lineupLine} from "../../core/lineup.js";
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
-import {fadeIn, popIn, pulse} from "../../core/ui/motion.js";
+import {popIn, pulse} from "../../core/ui/motion.js";
 import {getNarration} from "../../core/narration/index.js";
 import {LobbyBanter} from "../../core/narration/banter.js";
-import {keysIn, narrationEntry, SPEAKERS} from "../../narration/registry.js";
+import {keysIn, narrationEntry} from "../../narration/registry.js";
+import {showCaption} from "../../core/ui/Caption.js";
 
 // The gag caption: between the games panel and the heads of the lineup.
 const GAG_Y = 400;
@@ -231,28 +232,20 @@ export class Host extends Scene {
     sayGag(key) {
         const narration = getNarration(this.game);
         if (narration.busy) return;
-        narration.sayIfQuiet(key);
+        const saying = narration.sayIfQuiet(key);
 
-        const {speaker, transcript, durationMs} = narrationEntry(key);
         this.gag?.destroy();
-        const box = this.add.container(HOST_CENTER_X, GAG_Y).setDepth(20);
-        const name = this.add.text(0, 0, (SPEAKERS[speaker] ?? SPEAKERS.announcer).toUpperCase(),
-            textStyle('meta', {fontSize: '16px', color: COLORS.gold})).setOrigin(0.5, 0);
-        const words = this.add.text(0, 0, transcript, textStyle('instruction', {
-            fontSize: '24px', align: 'center', stroke: undefined, strokeThickness: 0, wordWrap: {width: 820, useAdvancedWrap: true},
-        })).setOrigin(0.5, 0);
-        const height = 20 + name.height + 4 + words.height;
-        const width = Math.max(name.width, words.width) + 48;
-        name.setY(-height / 2 + 10);
-        words.setY(name.y + name.height + 4);
-        const plate = drawPlate(this.add.graphics(), -width / 2, -height / 2, width, height);
-        box.add([plate, name, words]);
-        fadeIn(this, box);
-        this.gag = box;
-        this.time.delayedCall(durationMs + 900, () => {
-            if (this.gag !== box) return;
-            box.destroy();
-            this.gag = null;
+        const gag = showCaption(this, key, {centerY: GAG_Y, fit: true, fade: true});
+        this.gag = gag;
+        const hide = () => {
+            gag.destroy();
+            if (this.gag === gag) this.gag = null;
+        };
+        // Until the line ends, or for its length when the TV may not play sound yet (nobody has clicked it).
+        saying.then(result => {
+            if (!gag.active) return;
+            if (result === 'missing' || result === 'blocked') this.time.delayedCall(narrationEntry(key).durationMs + 900, hide);
+            else hide();
         });
     }
 

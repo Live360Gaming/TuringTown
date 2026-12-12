@@ -153,8 +153,9 @@ served under a sub-path).
   the same animation.
 - **TV text** goes on a plate when it sits on the art: `HostStage.platedText` or `drawPlate` (`core/ui/Plate.js`). Screens
   lay content out between `headerBottom` and `narrationTop` (the top of the narration caption while it shows), so
-  nothing hides under the header or the caption. A town-cast gag (`sayGag`) ends its caption at `gagBottom`, which a
-  screen with a button along the bottom raises.
+  nothing hides under the header or the caption. Captions go through `core/ui/Caption.js`, one at a time. A
+  town-cast gag (`sayGag`) is skipped while another line plays, and ends its caption at `gagBottom`: a screen with a
+  button along the bottom places it with `reserveFooter()`, which raises the gag above it.
 - The main menu's buttons (`core/ui/MenuButton.js`) keep the painted art for the frame, icon and seasonal decorations
   and draw the words as live text on a screen over the art's own lettering. Its `TEXT_AREAS` table says where that
   lettering is for each season's art: new button art needs an entry there.

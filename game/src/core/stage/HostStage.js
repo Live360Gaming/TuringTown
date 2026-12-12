@@ -9,11 +9,12 @@ import {openOverlay} from './overlay.js';
 import {beginVisit} from './visit.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
 import {addNameplate} from '../ui/Nameplate.js';
-import {drawPlate, plateBehind} from '../ui/Plate.js';
+import {plateBehind} from '../ui/Plate.js';
 import {animateValue, pulse} from '../ui/motion.js';
 import {getNarration} from '../narration/index.js';
 import {speechOccurrence} from '../narration/scopes.js';
-import {keysIn, narrationEntry, SPEAKERS} from '../../narration/registry.js';
+import {keysIn, narrationEntry} from '../../narration/registry.js';
+import {showCaption} from '../ui/Caption.js';
 import {GagPicker} from '../narration/banter.js';
 
 // One deck of gags for the whole TV, so a gag does not come back until its pool has been heard.
@@ -23,6 +24,8 @@ const gags = new GagPicker();
 const HEADER_LEFT = 40;
 const HEADER_RIGHT = HOST_WIDTH - 40;
 const TIMER_ROOM = 130;
+// Under a footer button: room for the message a refused press shows (see minigames/game-night/continue.js).
+const FOOTER_BELOW = 34;
 
 /**
  * Base for a screen on the TV during a game: the fixed 16:9 canvas, background, a title, the stage countdown,
@@ -59,6 +62,8 @@ export class HostStage extends Scene {
         this.narrationTop = HOST_HEIGHT;
         // Where the bottom of a town-cast gag's caption goes; a screen with a button along the bottom raises it.
         this.gagBottom = HOST_HEIGHT - 14;
+        // The caption on screen now (see showLine).
+        this.caption = null;
         this.drawHeader();
 
         attachCountdown(this, this.session, this.timerText, {onTick: ms => this.tickTimer(ms)});
@@ -167,49 +172,58 @@ export class HostStage extends Scene {
      * caption's plate ends (the bottom of the screen by default).
      */
     speak(key, hostLine, {bottom = HOST_HEIGHT - 14} = {}) {
-        const entry = narrationEntry(key);
-        // A gag from the town cast says who is talking.
-        const speaker = entry.speaker ? this.add.text(HOST_CENTER_X, 0, (SPEAKERS[entry.speaker] ?? '').toUpperCase(),
-            textStyle('meta', {fontSize: '16px', color: COLORS.gold})).setOrigin(0.5, 0).setDepth(21) : null;
-        // The words first, so the plate can be as tall as they need.
-        const caption = this.add.text(HOST_CENTER_X, 0, entry.transcript, textStyle('instruction', {
-            fontSize: '24px', align: 'center', wordWrap: {width: HOST_WIDTH - 200, useAdvancedWrap: true},
-        })).setOrigin(0.5, 0).setDepth(21);
-        const host = hostLine ? this.add.text(HOST_CENTER_X, 0, hostLine, textStyle('instruction', {
-            fontSize: '22px', color: COLORS.gold, align: 'center', wordWrap: {width: HOST_WIDTH - 200, useAdvancedWrap: true},
-        })).setFontStyle('italic').setOrigin(0.5, 0).setDepth(21) : null;
-        const height = 28 + (speaker ? speaker.height + 4 : 0) + caption.height + (host ? 8 + host.height : 0);
-        const top = bottom - height;
-        speaker?.setY(top + 12);
-        caption.setY(speaker ? speaker.y + speaker.height + 4 : top + 14);
-        host?.setY(caption.y + caption.height + 8);
-        const plate = drawPlate(this.add.graphics().setDepth(20), 70, top, HOST_WIDTH - 140, height, {alpha: 0.94, edgeAlpha: 0.7, radius: 18});
-        const items = [plate, speaker, caption, host].filter(Boolean);
-        this.narrationTop = top;
-
-        const hide = () => {
-            items.forEach(item => item.active && item.destroy());
-            this.narrationTop = HOST_HEIGHT;
-        };
-        getNarration(this.game).play(key, {occurrence: speechOccurrence(key, this.session.state.round)}).then(result => {
-            if (!plate.active) return;
-            if (result === 'missing' || result === 'blocked') this.time.delayedCall(entry.durationMs, hide);
-            else hide();
-        });
+        this.showLine(key, getNarration(this.game).play(key, {occurrence: speechOccurrence(key, this.session.state.round)}),
+            {hostLine, bottom});
     }
 
     /**
      * Says one gag of a `category` (see the narration lists), only lines under `folder` (a game's audio folder) when
      * given, after `delayMs`. The town cast says it; the same gag does not come back until the rest have been heard.
-     * Its caption ends at `gagBottom`, so a screen can keep its bottom button clear.
+     * A gag never cuts in: while another line is being said it is skipped, caption and all. Its caption ends at
+     * `gagBottom`, so a screen can keep its bottom row clear (see reserveFooter).
      */
     sayGag(category, folder, delayMs = 0) {
         const key = gags.pick(keysIn(category, folder));
         if (!key) return;
         const visit = this.visit;
         this.time.delayedCall(delayMs, () => {
-            if (this.isCurrent(visit)) this.speak(key, undefined, {bottom: this.gagBottom});
+            if (!this.isCurrent(visit)) return;
+            const narration = getNarration(this.game);
+            if (!narration.busy) this.showLine(key, narration.sayIfQuiet(key), {bottom: this.gagBottom});
         });
+    }
+
+    /**
+     * Shows line `key`'s caption while `saying` (the narration's promise for it) runs: until the line ends, or for the
+     * line's length when it could not be played. One caption at a time: a new one replaces the last.
+     */
+    showLine(key, saying, {hostLine = null, bottom} = {}) {
+        this.caption?.destroy();
+        const caption = showCaption(this, key, {hostLine, bottom});
+        this.caption = caption;
+        this.narrationTop = caption.top;
+
+        const hide = () => {
+            caption.destroy();
+            if (this.caption !== caption) return;
+            this.caption = null;
+            this.narrationTop = HOST_HEIGHT;
+        };
+        saying.then(result => {
+            if (!caption.active) return;
+            if (result === 'missing' || result === 'blocked') this.time.delayedCall(narrationEntry(key).durationMs, hide);
+            else hide();
+        });
+    }
+
+    /**
+     * Keeps the bottom of the TV for a button `height` tall (and the message under it when a press is refused).
+     * Returns the button's centre y; a gag's caption then ends above the button.
+     */
+    reserveFooter(height = 64) {
+        const y = HOST_HEIGHT - FOOTER_BELOW - height / 2;
+        this.gagBottom = y - height / 2 - 14;
+        return y;
     }
 
     /**

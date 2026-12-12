@@ -1,4 +1,4 @@
-import {HOST_HEIGHT, HOST_WIDTH} from '../../../../constants.js';
+import {HOST_WIDTH} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
@@ -16,7 +16,7 @@ export class GameNightHostScoreboard extends HostStage {
         this.setTitle('Scoreboard');
         this.setInstruction(next ? `Up next: ${next.title}` : 'Up next: the finale');
         // One of the town cast comments on the standings, above the button.
-        this.gagBottom = HOST_HEIGHT - 138;
+        const buttonY = this.reserveFooter();
         this.sayGag('scoreboard', undefined, 700);
 
         const top = this.headerBottom + 20;
@@ -36,6 +36,6 @@ export class GameNightHostScoreboard extends HostStage {
             this.add.text(rightX, top + 190, 'Who is human? Keep guessing.', textStyle('name', {fontSize: '24px', color: COLORS.gold})).setOrigin(0.5);
         }
 
-        addContinueButton(this, rightX, HOST_HEIGHT - 90, next ? `Play ${next.title}` : 'Continue', {width: 400});
+        addContinueButton(this, rightX, buttonY, next ? `Play ${next.title}` : 'Continue', {width: 400});
     }
 }
