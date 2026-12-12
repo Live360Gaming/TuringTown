@@ -42,9 +42,10 @@ public sealed class NullGameArchive : IGameArchive
     public Task ArchiveAsync(GameArchive archive, CancellationToken ct) => Task.CompletedTask;
 }
 
-/// <summary>For local runs and tests.</summary>
+/// <summary>For local runs and tests. Keeps only the latest games, so a long-running server does not grow without end.</summary>
 public sealed class InMemoryGameArchive : IGameArchive
 {
+    internal const int Limit = 100;
     private readonly List<GameArchive> _archives = [];
 
     public IReadOnlyList<GameArchive> Archives
@@ -59,7 +60,10 @@ public sealed class InMemoryGameArchive : IGameArchive
     public Task ArchiveAsync(GameArchive archive, CancellationToken ct)
     {
         lock (_archives)
+        {
             _archives.Add(archive);
+            if (_archives.Count > Limit) _archives.RemoveAt(0);
+        }
         return Task.CompletedTask;
     }
 }

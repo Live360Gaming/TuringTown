@@ -4,7 +4,6 @@ import { LoadingIndicator } from '../../core/ui/LoadingIndicator.js';
 import { CHARACTER_KEYS, ROBOT_KEYS } from '../../constants.js';
 import { loadFonts } from '../../core/theme.js';
 import { assetPath } from '../../core/season.js';
-import { LOBBY_TRACK, TRACKS } from '../../core/music.js';
 import { loadCredentials, loadHostSeat } from '../../core/session.js';
 
 // Loading screen: downloads what every device draws before the menu. The TV's own art loads in Host, so a phone never
@@ -51,11 +50,8 @@ export class Preloader extends Scene
         this.load.setPath('assets/characters');
         [...CHARACTER_KEYS, ...ROBOT_KEYS].forEach(key => this.load.image(key, `${key}.png`));
 
+        // No music and no TV-only sounds here: phones never play them, so the TV loads them itself (see Host).
         this.load.setPath('audio');
-        // Only the lobby track here: phones never play music, so the TV loads the rest itself (see Host).
-        this.load.audio(LOBBY_TRACK, TRACKS[LOBBY_TRACK].file);
-        // The chat sound shared by every game (a message arrives on the TV).
-        this.load.audio('message_sfx2', 'shared/sfx/message_sfx2.mp3');
         // A player readying up in the lobby.
         this.load.audio('ready_sfx', 'shared/sfx/ready_sfx.mp3');
     }

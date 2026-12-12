@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import {COLORS, HEX} from '../theme.js';
+import {COLORS, HEX, textResolution} from '../theme.js';
 
 const GREEN = HEX.green;
 const CYAN = 0x00f0ff;
@@ -60,7 +60,7 @@ export class LoadingIndicator {
         this.glitchTimer = null;
         this.tweens = [];
 
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = textResolution();
         const mk = (color) => scene.add.text(0, 0, '', {fontFamily: FONT, color, fontStyle: 'bold'})
             .setResolution(dpr).setOrigin(1, 0.5).setDepth(1000);
 

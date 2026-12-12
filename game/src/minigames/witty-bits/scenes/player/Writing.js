@@ -1,8 +1,8 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {sendChat, submitAnswer} from '../../api.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
 import {PhoneChat, splitForChat} from '../../../../core/ui/PhoneChat.js';
+import {addFormQuestion, createDomForm, layoutFormScreen} from '../../../../core/ui/DomForm.js';
 
 const MAX_LENGTH = 80;
 
@@ -61,29 +61,12 @@ export class WittyBitsPlayerWriting extends PlayerStage {
 
     // A real HTML form, so phones bring up their keyboard and scroll to the field being typed in.
     buildForm() {
-        // The prompts scroll and Send stays below them (Phaser sets display: block on the element it holds, so the
-        // flex layout lives on an inner element).
-        this.form = this.add.dom(0, 0, 'div');
-        const wrap = this.form.node;
-        wrap.className = 'tt-formwrap';
-        const root = document.createElement('div');
-        root.className = 'tt-form';
-        wrap.append(root);
-        root.addEventListener('focusin', e => e.target.scrollIntoView?.({block: 'nearest'}));
+        const {dom, root} = createDomForm(this, {submitLabel: 'Send', onSubmit: () => this.submit()});
+        this.form = dom;
 
         this.fields = this.prompts.map((prompt, index) => {
-            const box = document.createElement('fieldset');
-            box.className = 'tt-q';
-
-            // textContent only: the prompt text comes from the server.
-            const legend = document.createElement('legend');
-            const eyebrow = document.createElement('span');
-            eyebrow.className = 'tt-eyebrow';
-            eyebrow.textContent = this.prompts.length > 1 ? `Prompt ${index + 1} / ${this.prompts.length}` : 'Prompt';
-            const text = document.createElement('span');
-            text.className = 'tt-q-text';
-            text.textContent = prompt.text;
-            legend.append(eyebrow, text);
+            const eyebrow = this.prompts.length > 1 ? `Prompt ${index + 1} / ${this.prompts.length}` : 'Prompt';
+            const box = addFormQuestion(root, eyebrow, prompt.text);
 
             const input = document.createElement('textarea');
             input.rows = 2;
@@ -92,16 +75,9 @@ export class WittyBitsPlayerWriting extends PlayerStage {
             input.placeholder = 'Your funniest answer';
             input.className = 'tt-input';
 
-            box.append(legend, input);
-            root.append(box);
+            box.append(input);
             return {prompt, input, box};
         });
-
-        const send = document.createElement('button');
-        send.textContent = 'Send';
-        send.className = 'tt-submit';
-        send.addEventListener('click', () => this.submit());
-        wrap.append(send);
     }
 
     async submit() {
@@ -113,9 +89,8 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         }
 
         this.sending = true;
-        this.setStatus('Sending...');
         const visit = this.visit;
-        try {
+        const taken = await this.send(async () => {
             for (const field of todo) {
                 const text = tidy(field.input.value);
                 await submitAnswer(this.session, field.prompt.promptId, text);
@@ -125,19 +100,18 @@ export class WittyBitsPlayerWriting extends PlayerStage {
                 myAnswers(this.session).add(text);
                 field.box.remove();
             }
-            vibrate(30);
+        }, {sending: 'Sending...'});
+        if (!this.isCurrent(visit)) return;
+        this.sending = false;
+        if (!taken) return;
+        vibrate(30);
 
-            if (this.sent.size === this.fields.length) {
-                this.form.destroy();
-                this.showWaiting();
-                this.relayout();
-            } else {
-                this.setStatus('Sent! Now the other one.');
-            }
-        } catch (err) {
-            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err));
-        } finally {
-            if (this.isCurrent(visit)) this.sending = false;
+        if (this.sent.size === this.fields.length) {
+            this.form.destroy();
+            this.showWaiting();
+            this.relayout();
+        } else {
+            this.setStatus('Sent! Now the other one.');
         }
     }
 
@@ -155,12 +129,6 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         this.chat = new PhoneChat(this, {send: text => sendChat(this.session, text), onStatus: text => this.setStatus(text)});
     }
 
-    /** A message under the form, or in the middle once it is done. Its height can change, so lay out again. */
-    setStatus(text) {
-        this.statusText.setText(text);
-        if (this.metrics) this.relayout();
-    }
-
     layout(m) {
         const {content, footer} = this.frame(m, {extra: this.chat ? this.chat.rowHeight(m) : 0});
         const formOpen = this.form?.active;
@@ -176,18 +144,6 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         this.fitBlock(this.title, m.type.title, content.w);
         this.fitBlock(this.statusText, m.type.small + 1, content.w);
 
-        // The title on top, any message at the bottom, and the form (which scrolls, with its button pinned) between.
-        const gap = m.space.md;
-        this.title.setPosition(content.cx, content.y + this.title.height / 2);
-        const statusH = this.statusText.text ? this.statusText.height + gap : 0;
-        this.statusText.setPosition(content.cx, content.y + content.h - this.statusText.height / 2);
-        const formTop = content.y + this.title.height + gap;
-        const formH = Math.max(120, content.y + content.h - statusH - formTop);
-        // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.
-        this.form.setOrigin(0, 0).setPosition(content.x, formTop);
-        this.form.node.style.width = `${content.w}px`;
-        this.form.node.style.height = `${formH}px`;
-        this.form.node.style.maxHeight = `${formH}px`;
-        this.form.updateSize();
+        layoutFormScreen(this, content, m.space.md);
     }
 }

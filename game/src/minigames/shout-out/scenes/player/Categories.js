@@ -5,6 +5,8 @@ import {gridColumns} from '../../../../core/stage/playerMetrics.js';
 import {COLORS} from '../../../../core/theme.js';
 import {chooseCategories} from '../../api.js';
 
+const GOT_IT = 'Got it! You can change your picks until time is up.';
+
 // Pick up to two categories. Each tap toggles one; the picks are sent as they change.
 export class ShoutOutPlayerCategories extends PlayerStage {
     constructor() {
@@ -20,7 +22,7 @@ export class ShoutOutPlayerCategories extends PlayerStage {
         this.statusText = this.addText('', {align: 'center'});
         this.cards = categories.map(category => this.createCard(category));
         this.cards.forEach(card => card.setPicked(this.picked.includes(card.id)));
-        if (this.picked.length) this.statusText.setText('Got it! You can change your picks until time is up.').setColor(COLORS.green);
+        if (this.picked.length) this.statusText.setText(GOT_IT).setColor(COLORS.green);
     }
 
     createCard(category) {
@@ -45,13 +47,8 @@ export class ShoutOutPlayerCategories extends PlayerStage {
         const request = this.request = (this.request ?? 0) + 1;
         const current = () => this.isCurrent(visit) && request === this.request;
         chooseCategories(this.session, [...this.picked])
-            .then(() => { if (current()) this.setStatus('Got it! You can change your picks until time is up.', COLORS.green); })
+            .then(() => { if (current()) this.setStatus(GOT_IT, COLORS.green); })
             .catch(err => { if (current()) this.setStatus(hubErrorMessage(err), COLORS.danger); });
-    }
-
-    setStatus(text, color = COLORS.text) {
-        this.statusText.setText(text).setColor(color);
-        this.relayout();
     }
 
     layout(m) {

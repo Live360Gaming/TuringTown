@@ -4,10 +4,10 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
-import {addContinueButton} from '../../continue.js';
+import {addContinueButton} from '../../../../core/ui/continue.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {goodbyeKeys, goodbyeText} from '../../quips.js';
-import {drawTeamTotals} from '../../standings.js';
+import {drawTeamTotals} from '../../../../core/ui/standings.js';
 import {burst, fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 

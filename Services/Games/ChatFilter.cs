@@ -72,6 +72,35 @@ public interface IContentFilter
     Task<bool> IsAllowedAsync(string text, ContentPolicy policy, CancellationToken ct);
 }
 
+public static class ContentFilterExtensions
+{
+    /// <summary>How many checks of one batch run at once (each is a call to the safety service when it is on).</summary>
+    public const int MaxParallelChecks = 8;
+
+    /// <summary>
+    /// Checks every text, a few at a time rather than one after another (a game checks dozens of questions and options
+    /// before it starts). The answers are in the order of <paramref name="texts"/>.
+    /// </summary>
+    public static async Task<bool[]> CheckAllAsync(this IContentFilter filter, IReadOnlyList<string> texts, ContentPolicy policy, CancellationToken ct)
+    {
+        bool[] allowed = new bool[texts.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, texts.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = MaxParallelChecks, CancellationToken = ct },
+            async (i, token) => allowed[i] = await filter.IsAllowedAsync(texts[i], policy, token));
+        return allowed;
+    }
+
+    /// <summary>The items whose texts (all of them) pass the filter, in their order. See <see cref="CheckAllAsync"/>.</summary>
+    public static async Task<List<T>> WhereAllowedAsync<T>(this IContentFilter filter, IReadOnlyList<T> items, Func<T, IEnumerable<string>> textsOf,
+        ContentPolicy policy, CancellationToken ct)
+    {
+        List<(int Item, string Text)> all = [.. items.SelectMany((item, i) => textsOf(item).Select(text => (i, text)))];
+        bool[] verdicts = await filter.CheckAllAsync([.. all.Select(x => x.Text)], policy, ct);
+        HashSet<int> refused = [.. all.Where((_, k) => !verdicts[k]).Select(x => x.Item)];
+        return [.. items.Where((_, i) => !refused.Contains(i))];
+    }
+}
+
 /// <summary>
 /// The default filter: lets everything through. <c>ContentSafety:Provider=Azure</c> swaps in Azure AI Content Safety.
 /// </summary>

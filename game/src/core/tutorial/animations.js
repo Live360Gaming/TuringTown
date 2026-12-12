@@ -1,5 +1,6 @@
 import {CHARACTER_KEYS, ROBOT_KEYS} from '../../constants.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
+import {still} from '../ui/motion.js';
 
 // Named animations a tutorial step can ask for (`animation: 'town'` in the game's tutorial data), so the data
 // stays plain and the code stays here. Each one adds its objects to `layer` and returns a function that stops it
@@ -13,6 +14,11 @@ function runner(scene) {
     const timers = [];
     return {
         tween(config) {
+            // Under reduced motion (or off screen) nothing moves: a move that ends somewhere new jumps there.
+            if (still(scene)) {
+                if (!config.yoyo) jumpToEnd(config);
+                return null;
+            }
             const tween = scene.tweens.add(config);
             tweens.push(tween);
             return tween;
@@ -28,6 +34,20 @@ function runner(scene) {
             tweens.forEach(tween => tween.remove());
         },
     };
+}
+
+// Tween settings that are not properties of the targets.
+const TWEEN_KEYS = new Set(['targets', 'duration', 'delay', 'ease', 'yoyo', 'repeat', 'hold', 'repeatDelay', 'onComplete', 'onStart', 'onUpdate']);
+
+/** Puts a tween's targets where it would have left them. */
+function jumpToEnd(config) {
+    const targets = [config.targets].flat();
+    for (const [key, value] of Object.entries(config)) {
+        if (TWEEN_KEYS.has(key)) continue;
+        const end = typeof value === 'object' && value !== null ? value.to : value;
+        if (typeof end === 'number') targets.forEach(target => { target[key] = end; });
+    }
+    config.onComplete?.();
 }
 
 /** A sprite at (x, y), `size` px square, added to the layer. */
@@ -109,7 +129,10 @@ export const TUTORIAL_ANIMATIONS = {
             loop: true,
             callback: () => {
                 order = [...order.slice(1), order[0]];
-                faces.forEach((face, i) => scene.tweens.add({targets: face, x: order[i], duration: 500}));
+                faces.forEach((face, i) => {
+                    if (still(scene)) face.setX(order[i]);
+                    else scene.tweens.add({targets: face, x: order[i], duration: 500});
+                });
             },
         });
 

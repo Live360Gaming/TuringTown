@@ -48,19 +48,6 @@ public class Player
     public bool Alive { get; set; } = true;
 
     /// <summary>
-    /// The hub connection currently representing this player, if any. Only changed through <see cref="Room"/>.
-    /// </summary>
-    public string? ConnectionId { get; set; }
-
-    public bool Connected { get; set; }
-
-    /// <summary>
-    /// How many times this player has dropped. A pending "clear them from the lobby" timer only acts if this
-    /// has not changed since it started, so a quick reconnect-and-drop is not cleared early.
-    /// </summary>
-    public int DisconnectCount { get; set; }
-
-    /// <summary>
     /// The lobby "I'm ready" flag, cleared when the room returns to the lobby. Bots are seated ready, so in a game every
     /// seat has the same value.
     /// </summary>

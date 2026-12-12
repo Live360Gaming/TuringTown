@@ -4,7 +4,7 @@ A console tool that plays real game nights in real browsers (a TV page and three
 person would see. It drives the game through the UI and through each page's own session, never around it, and it
 checks results on both sides: what the page shows and what the server says.
 
-It is a developer tool. It is not part of `TuringTown.slnx` or CI. Build it on its own.
+It is a developer tool. It is in `TuringTown.slnx`, so CI builds it (it never runs it); run it yourself.
 
 ## Prerequisites
 

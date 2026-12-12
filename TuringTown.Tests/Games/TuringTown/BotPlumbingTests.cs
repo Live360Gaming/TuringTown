@@ -62,12 +62,12 @@ public class BotPlumbingTests
     // ---------------------------------------------------------------- end of round
 
     [Fact]
-    public async Task Each_living_bot_gets_an_end_of_round_call_with_the_round_and_public_chat_only()
+    public async Task Each_living_bot_gets_an_end_of_round_call_after_an_early_vote()
     {
-        Harness h = new(humans: 3, o => o.BotMessagesPerRound = 1);
+        // The rapid-fire round's vote is not the last, so the bots write notes for the rounds still to come.
+        Harness h = new(humans: 3, o => { o.BotMessagesPerRound = 1; o.RapidFireSeconds = 10; });
         h.Agent.Chat = _ => null;
         await h.ThroughOnboardingAsync();
-        Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "I think it is not me"));
         await h.ToAsync(TuringTownStages.Voting, 1);
         foreach (Player human in h.Humans) await h.VoteAsync(human, h.Humans[1].Id == human.Id ? h.Humans[0].Id : h.Humans[1].Id);
         await h.ToAsync(TuringTownStages.Reveal);
@@ -78,8 +78,20 @@ public class BotPlumbingTests
 
         Assert.Equal(1, request.Context.Round);
         Assert.Equal(h.BotId, request.Context.Key.BotId);
-        Assert.Contains(request.RoundTranscript, l => l.Text == "I think it is not me");
         Assert.Single(request.Context.History);
+    }
+
+    [Fact]
+    public async Task No_notes_are_written_after_the_final_vote_since_the_game_ends_there()
+    {
+        Harness h = new(humans: 3, o => o.BotMessagesPerRound = 1);
+        h.Agent.Chat = _ => null;
+        await h.ThroughOnboardingAsync();
+        await h.ToAsync(TuringTownStages.Voting, 1);
+        foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
+        await h.ToAsync(TuringTownStages.Results);
+
+        lock (h.Agent.RoundEndRequests) Assert.Empty(h.Agent.RoundEndRequests);
     }
 
     [Fact]
@@ -421,11 +433,59 @@ public class BotPlumbingTests
         };
 
         await h.ThroughOnboardingAsync();
+        // Someone answers each line: a bot whose own line is the last thing said waits for something new before asking.
+        for (int lines = 1; lines < 3; lines++)
+        {
+            await h.UntilAsync(() => BotLines(h) >= lines, $"bot line {lines}");
+            Assert.Null(await h.Engine.SendChatAsync(h.Humans[lines % 2].Id, $"reply {lines}"));
+        }
         await h.UntilAsync(() => BotLines(h) >= 3, "three bot lines");
 
         long[] sent = h.Engine.GetTranscript().Where(m => m.PlayerId == h.BotId).Select(m => m.SentAtUtcMs).ToArray();
         double secondGap = sent[2] - sent[1];
         Assert.InRange(secondGap, 3500, 5250);
+    }
+
+    [Fact]
+    public async Task A_bot_in_a_quiet_chat_does_not_ask_its_agent_on_every_turn()
+    {
+        // Nobody says anything and the bot keeps answering SKIP: it asks again only after a couple of quiet turns, not on
+        // every one (each ask is a paid model call that would come back SKIP).
+        Harness h = new(humans: 2, o =>
+        {
+            o.BotMessagesPerRound = 5;
+            o.BotChatMinDelayMs = 1000;
+            o.BotChatMaxDelayMs = 1000;
+            o.DiscussionSeconds = 30;
+        });
+        h.Agent.Chat = _ => null;
+
+        await h.ThroughOnboardingAsync();
+        await h.ToAsync(TuringTownStages.Voting, 1);
+
+        int asks;
+        lock (h.Agent.ChatRequests) asks = h.Agent.ChatRequests.Count;
+        // About 30 turns of 1 s; asking on every one would have used all 15 attempts.
+        Assert.InRange(asks, 2, 12);
+    }
+
+    [Fact]
+    public async Task A_new_line_in_the_chat_makes_a_quiet_bot_ask_again_on_its_next_turn()
+    {
+        Harness h = new(humans: 2, o =>
+        {
+            o.BotMessagesPerRound = 5;
+            o.BotChatMinDelayMs = 1000;
+            o.BotChatMaxDelayMs = 1000;
+            o.DiscussionSeconds = 30;
+        });
+        h.Agent.Chat = _ => null;
+        await h.ThroughOnboardingAsync();
+        await h.UntilAsync(() => { lock (h.Agent.ChatRequests) return h.Agent.ChatRequests.Count >= 1; }, "the first ask");
+
+        Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "anyone here like tea"));
+        await h.UntilAsync(() => { lock (h.Agent.ChatRequests) return h.Agent.ChatRequests.Any(r => r.Recent.Any(l => l.Text == "anyone here like tea")); },
+            "an ask that sees the new line");
     }
 
     // ---------------------------------------------------------------- text from players is cleaned before a model sees it

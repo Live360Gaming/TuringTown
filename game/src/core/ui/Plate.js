@@ -1,4 +1,4 @@
-import {COLORS, HEX, textStyle} from '../theme.js';
+import {COLORS, HEX, textStyle, textResolution} from '../theme.js';
 
 // Dark rounded plates behind text, so words stay readable over busy art (TV) or stand out as a card (phone).
 
@@ -33,7 +33,7 @@ export function plateBehind(graphics, text, {padX = 18, padY = 10, ...look} = {}
 export function createPlatedText(scene, text, {role = 'body', style = {}, look = {}, pad = 14, fitWidth = false} = {}) {
     const plate = scene.add.graphics();
     const label = scene.add.text(0, 0, text, textStyle(role, {color: COLORS.text, align: 'center', ...style, wordWrap: {width: 200, useAdvancedWrap: true}}))
-        .setOrigin(0.5).setResolution(window.devicePixelRatio || 1);
+        .setOrigin(0.5).setResolution(textResolution());
     const card = scene.add.container(0, 0, [plate, label]);
     card.label = label;
     card.relayout = (width, fontSize) => {

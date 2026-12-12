@@ -1,9 +1,9 @@
 import {HOST_CENTER_X} from '../../constants.js';
-import {createAvatar} from '../../core/characters.js';
-import {COLORS, HEX, textStyle} from '../../core/theme.js';
-import {addNameplate} from '../../core/ui/Nameplate.js';
-import {countUp, popIn} from '../../core/ui/motion.js';
-import {staggerDelays} from '../../core/ui/motionMath.js';
+import {createAvatar} from '../characters.js';
+import {COLORS, HEX, textStyle} from '../theme.js';
+import {addNameplate} from './Nameplate.js';
+import {countUp, popIn} from './motion.js';
+import {staggerDelays} from './motionMath.js';
 import {addContinueButton} from './continue.js';
 
 // Every row comes in the same way, top first (the public ranking), so the motion says nothing the order does not.

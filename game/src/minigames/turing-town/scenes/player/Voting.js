@@ -1,8 +1,7 @@
 import {addHoverFill, BTN} from '../../../../core/ui/Button.js';
 import {createAvatar} from '../../../../core/characters.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {COLORS, HEX, readableOn, textStyle} from '../../../../core/theme.js';
-import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
+import {COLORS, HEX, readableOn, textStyle, textResolution} from '../../../../core/theme.js';
+import {CAN_CHANGE, PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {roundTitle} from '../../rounds.js';
 import {castVote} from '../../api.js';
 
@@ -77,19 +76,10 @@ export class TuringTownPlayerVoting extends PlayerStage {
                 });
                 block.classList.add('on');
                 label.textContent = 'Suspected ✓';
-                this.statusText.setText(`You suspect ${entry.alias}. Tap another to change.`);
+                this.setStatus(`You suspect ${entry.alias}. Tap another to change.`);
             };
             block.addEventListener('click', async () => {
-                const visit = this.visit;
-                try {
-                    await castVote(this.session, entry.playerId);
-                    if (!this.isCurrent(visit)) return;
-                    mark();
-                } catch (err) {
-                    if (!this.isCurrent(visit)) return;
-                    this.statusText.setText(hubErrorMessage(err));
-                }
-                this.relayout();
+                if (await this.send(() => castVote(this.session, entry.playerId))) mark();
             });
             list.append(block);
             if (this.session.yours()?.choice === entry.playerId) mark();
@@ -104,9 +94,9 @@ export class TuringTownPlayerVoting extends PlayerStage {
         const avatar = createAvatar(this, 0, 0, 64, player);
         const percent = this.session.state.data?.meter?.find(level => level.playerId === player.id)?.percent;
         const name = this.add.text(0, 0, player.alias, textStyle('name', {color: readableOn(player.color, COLORS.blue)}))
-            .setOrigin(0, 0.5).setResolution(window.devicePixelRatio);
+            .setOrigin(0, 0.5).setResolution(textResolution());
         const meta = this.add.text(0, 0, percent ? `${percent}% suspected` : '', textStyle('body', {color: COLORS.text}))
-            .setOrigin(0, 0.5).setResolution(window.devicePixelRatio);
+            .setOrigin(0, 0.5).setResolution(textResolution());
         const container = this.add.container(0, 0, [bg, avatar, name, meta]);
 
         addHoverFill(bg);
@@ -115,22 +105,13 @@ export class TuringTownPlayerVoting extends PlayerStage {
     }
 
     async vote(player, bg) {
-        const visit = this.visit;
-        try {
-            await castVote(this.session, player.id);
-            if (!this.isCurrent(visit)) return;
-            this.markVote(player, bg);
-        } catch (err) {
-            if (!this.isCurrent(visit)) return;
-            this.statusText.setText(hubErrorMessage(err));
-        }
-        this.relayout();
+        if (await this.send(() => castVote(this.session, player.id))) this.markVote(player, bg);
     }
 
     markVote(player, bg) {
         this.cards.forEach(card => card.bg.setStrokeStyle(3, 0xffffff));
         bg.setStrokeStyle(6, SELECTED);
-        this.statusText.setText(`You voted for ${player.alias}.\nYou can change it until time is up.`);
+        this.setStatus(`You voted for ${player.alias}.\n${CAN_CHANGE}`);
     }
 
     /** Sizes a card: avatar on the left, the name and the suspicion under it, at least a thumb tall. */

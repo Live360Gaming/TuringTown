@@ -1,7 +1,7 @@
-import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {createTextButton} from '../../../../core/ui/Button.js';
-import {COLORS} from '../../../../core/theme.js';
+import {PlayerStage} from './PlayerStage.js';
+import {hubErrorMessage} from '../gameHub.js';
+import {createTextButton} from '../ui/Button.js';
+import {COLORS} from '../theme.js';
 
 /**
  * A simple phone screen for the night's own stages: a title, a few lines, and (for the leader only, when

@@ -24,12 +24,6 @@ export class WittyBitsHostMatchup extends HostStage {
         const top = cardsBottom + 18;
         createTvChat(this, {x: 110, y: top, w: 1060, h: Math.min(this.narrationTop, 712) - top});
 
-        this.listen(this.session, 'progress', () => this.showProgress());
-        this.showProgress();
-    }
-
-    showProgress() {
-        const {done, total} = this.session.progress;
-        this.setProgress(done, total);
+        this.followProgress();
     }
 }

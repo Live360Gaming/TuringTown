@@ -2,8 +2,8 @@ import {HOST_WIDTH} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
-import {addContinueButton} from '../../continue.js';
-import {drawStandings, drawTeamTotals} from '../../standings.js';
+import {addContinueButton} from '../../../../core/ui/continue.js';
+import {drawStandings, drawTeamTotals} from '../../../../core/ui/standings.js';
 
 // Between two games: everyone's points so far, the team totals once no bot is hiding any more, and what is next.
 export class GameNightHostScoreboard extends HostStage {

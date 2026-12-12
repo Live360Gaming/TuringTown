@@ -65,7 +65,7 @@ public sealed partial class ShoutOutEngine
                 _buzzOpensAt = opensAt;
                 _buzzer = null;
                 _answer = null;
-                _signal = GameClock.NewSignal();
+                _signal.Reset();
                 outNow = _out.ToArray();
             }
 
@@ -76,14 +76,8 @@ public sealed partial class ShoutOutEngine
                     Speech = first ? clip?.Id : null
                 });
 
-            using (CancellationTokenSource buzzing = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
-            {
-                Task[] bots = _room.GetSeats().Where(s => s.IsBot && !outNow.Contains(s.Id))
-                    .Select(s => BotBuzzAsync(s.Id, question, opensAt, plans, buzzing.Token)).ToArray();
-                await _clock.WaitAsync(read + open, CurrentSignal());
-                buzzing.Cancel();
-                await Task.WhenAll(bots);
-            }
+            await _clock.RunStageAsync(read + open, _signal.Task,
+                ct => _room.GetSeats().Where(s => s.IsBot && !outNow.Contains(s.Id)).Select(s => BotBuzzAsync(s.Id, question, opensAt, plans, ct)));
 
             Guid? buzzer;
             lock (_gate)
@@ -99,13 +93,9 @@ public sealed partial class ShoutOutEngine
             await _stages.EnterAsync(ShoutOutStages.Buzzed, index + 1, attempts.Count, answerTime,
                 new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow, who, seat.Alias));
 
-            Task botAnswer = Task.CompletedTask;
-            using CancellationTokenSource answering = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-            if (seat.IsBot)
-                botAnswer = BotAnswerAsync(who, question, options, plans.GetValueOrDefault(who), answerTime, answering.Token);
-            await _clock.WaitAsync(answerTime, CurrentSignal());
-            answering.Cancel();
-            await botAnswer;
+            await _clock.RunStageAsync(answerTime, _signal.Task, ct => seat.IsBot
+                ? [BotAnswerAsync(who, question, options, plans.GetValueOrDefault(who), answerTime, ct)]
+                : []);
 
             string? picked;
             lock (_gate)
@@ -119,7 +109,7 @@ public sealed partial class ShoutOutEngine
             AddPoints(who, points);
             attempts.Add(new TriviaAttempt(who, seat.Alias ?? "", picked, right, points));
             if (right)
-                lock (_gate) _right[who] = _right.GetValueOrDefault(who) + 1;
+                lock (_gate) _right.Add(who);
             if (right) break;
 
             bool anyoneLeft;
@@ -165,8 +155,7 @@ public sealed partial class ShoutOutEngine
 
             _buzzer = playerId;
             _phase = Phase.Buzzed;
-            signal = _signal;
-            _signal = GameClock.NewSignal();
+            signal = _signal.Reset();
             human = _room.TryGetSeat(playerId, out PlayerSeat seat) && !seat.IsBot;
         }
 
@@ -187,7 +176,7 @@ public sealed partial class ShoutOutEngine
             if (error is not null) return false;
 
             _answer = optionId;
-            signal = _signal;
+            signal = _signal.Current;
         }
 
         signal.TrySetResult();

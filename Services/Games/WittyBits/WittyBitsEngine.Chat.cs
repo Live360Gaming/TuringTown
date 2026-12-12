@@ -13,7 +13,7 @@ public sealed partial class WittyBitsEngine
 
     // Guarded by _gate: how many lines humans have sent, and a signal that completes on the next one.
     private long _humanLines;
-    private TaskCompletionSource _humanSpoke = GameClock.NewSignal();
+    private readonly StageSignal _humanSpoke = new();
 
     // A bot in its own matchup that says "mine" or "I wrote" gives itself away.
     private static readonly Regex ClaimsAnswer = new(@"\b(mine|my answer|my one|i wrote|wrote (it|that|this|one))\b",
@@ -59,8 +59,7 @@ public sealed partial class WittyBitsEngine
             if (!sender.IsBot)
             {
                 _humanLines++;
-                _humanSpoke.TrySetResult();
-                _humanSpoke = GameClock.NewSignal();
+                _humanSpoke.Reset().TrySetResult();
             }
         }
 

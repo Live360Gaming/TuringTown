@@ -237,6 +237,47 @@ public class StorageSafetyAndWiringTests
         Assert.True(await filter.IsAllowedAsync("hello", AiKit.Mature, default));
     }
 
+    [Fact]
+    public async Task A_text_is_sent_to_the_service_once_and_its_answer_serves_both_policies()
+    {
+        int calls = 0;
+        IContentFilter filter = Filter((_, _) =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int> { ["Violence"] = 2 });
+        });
+
+        Assert.False(await filter.IsAllowedAsync("a duel at dawn", AiKit.Family, default));
+        Assert.True(await filter.IsAllowedAsync("a duel at dawn", AiKit.Mature, default));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task A_failed_check_is_not_remembered()
+    {
+        int calls = 0;
+        IContentFilter filter = Filter((_, _) =>
+        {
+            if (Interlocked.Increment(ref calls) == 1) throw new HttpRequestException("blip");
+            return Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int> { ["Hate"] = 6 });
+        });
+
+        Assert.True(await filter.IsAllowedAsync("text", AiKit.Family, default)); // fails open
+        Assert.False(await filter.IsAllowedAsync("text", AiKit.Family, default));
+    }
+
+    [Fact]
+    public async Task A_batch_keeps_its_order_and_drops_every_item_with_a_refused_text()
+    {
+        IContentFilter filter = Filter((text, _) => Task.FromResult<IReadOnlyDictionary<string, int>>(
+            new Dictionary<string, int> { ["Hate"] = text.Contains("bad") ? 6 : 0 }));
+        string[][] items = [["q1", "a", "b"], ["q2", "bad option"], ["q3"], ["bad q4", "c"], ["q5"]];
+
+        List<string[]> kept = await filter.WhereAllowedAsync(items, item => item, AiKit.Family, default);
+
+        Assert.Equal(["q1", "q3", "q5"], kept.Select(item => item[0]));
+    }
+
     [Theory]
     [InlineData("Hate", 2)]
     [InlineData("SelfHarm", 2)]

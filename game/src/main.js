@@ -51,8 +51,9 @@ const config = {
     ]
 };
 
-// The server picks the season before any art is loaded (fast fallback to the normal look if it does not answer).
-export default ensureLatestBuild().then(loadSeason).then(() => {
+// The server picks the season before any art is loaded (fast fallback to the normal look if it does not answer). The
+// build check runs alongside it: when it reloads the page it never resolves, and the season's answer is simply dropped.
+export default Promise.all([ensureLatestBuild(), loadSeason()]).then(() => {
     const game = new Game(config);
     // The UI audit tool (tools/UiAudit) reads the running game through this, only on a page opened with ?audit.
     if (new URLSearchParams(window.location.search).has('audit')) window.__ttAudit = Object.freeze({game});

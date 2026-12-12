@@ -1,5 +1,5 @@
 import {currentSeason} from '../season.js';
-import {FONTS} from '../theme.js';
+import {FONTS, textResolution} from '../theme.js';
 
 // The main menu's two big buttons (TV and JOIN). The painted art gives the metal frame, the glowing icon and any
 // seasonal decorations; the words are real text drawn on a "screen" set into the art, so they stay sharp and are sized
@@ -31,7 +31,7 @@ const MIN_SUBTITLE = 14;
 export function createMenuButton(scene, key, {title, subtitle, short = subtitle, accent}, onClick) {
     const art = scene.add.image(0, 0, key);
     const screen = scene.add.graphics();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = textResolution();
     const glow = `#${accent.toString(16).padStart(6, '0')}`;
     const titleText = scene.add.text(0, 0, title, {fontFamily: FONTS.display, color: '#ffffff'})
         .setOrigin(0.5).setResolution(dpr).setShadow(0, 0, glow, 14, false, true);

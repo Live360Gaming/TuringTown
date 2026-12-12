@@ -146,13 +146,10 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     private readonly HashSet<Guid> _unmasked = [];
     private ProgressInfo? _progress;
 
-    /// <summary>True once a TV has joined as the host (see <see cref="ClaimHost"/>).</summary>
-    private bool _hostClaimed;
+    /// <summary>Who is connected: the TV, and each human's connection and drop count.</summary>
+    private readonly RoomPresence _presence = new();
 
-    /// <summary>The TV's open connections (a refresh opens the new one before the old one reports closing).</summary>
-    private readonly HashSet<string> _hostConnections = [];
-
-    // Guards every field above. Private, so no other code can take it (lock (room) elsewhere would share it).
+    // Guards every field above (and the presence). Private, so no other code can take it (lock (room) elsewhere would share it).
     private readonly object _gate = new();
 
     // Must be called with the lock held.
@@ -263,8 +260,6 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
             Alias = alias,
             Color = color,
             IsBot = isBot,
-            // Bots are always "online"; there is no connection to lose.
-            Connected = isBot,
             // Bots only join when the night starts, when every human is ready: they are seated ready too, so the flag
             // is the same for every seat in a game.
             Ready = isBot
@@ -495,7 +490,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     }
 
     // Must be called with the lock held (the leader is the first human in join order).
-    private PlayerSeat ToSeat(Player p) => new(p.Id, p.Alias, p.Color, p.CharacterId, p.IsBot, p.Alive, p.Connected,
+    private PlayerSeat ToSeat(Player p) => new(p.Id, p.Alias, p.Color, p.CharacterId, p.IsBot, p.Alive, p.IsBot || _presence.IsConnected(p.Id),
         p.Ready, !p.IsBot && _players.FirstOrDefault(x => !x.IsBot) == p, p.LobbyKey) { IsSaboteur = p.IsSaboteur };
 
     /// <summary>
@@ -522,12 +517,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     {
         lock (_gate)
         {
-            Player? player = Find(playerId);
-            if (player is null) return null;
-            string? previous = player.ConnectionId;
-            player.ConnectionId = connectionId;
-            player.Connected = true;
-            return previous == connectionId ? null : previous;
+            return Find(playerId) is null ? null : _presence.Connect(playerId, connectionId);
         }
     }
 
@@ -535,27 +525,21 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     public bool IsCurrentConnection(Guid playerId, string connectionId)
     {
         lock (_gate)
-            return Find(playerId)?.ConnectionId == connectionId;
+            return Find(playerId) is not null && _presence.ConnectionOf(playerId) == connectionId;
     }
 
     /// <summary>A TV joined as the host on <paramref name="connectionId"/>. A room nobody ever hosts is removed (see <see cref="IsHostClaimed"/>).</summary>
     public void ClaimHost(string connectionId)
     {
         lock (_gate)
-        {
-            _hostClaimed = true;
-            _hostConnections.Add(connectionId);
-        }
+            _presence.ClaimHost(connectionId);
     }
 
     /// <summary>A TV's connection closed. Returns true while another TV connection is still open.</summary>
     public bool ReleaseHost(string connectionId)
     {
         lock (_gate)
-        {
-            _hostConnections.Remove(connectionId);
-            return _hostConnections.Count > 0;
-        }
+            return _presence.ReleaseHost(connectionId);
     }
 
     /// <summary>True while a TV or any human is connected: a room nobody is connected to for long is closed (RoomSweeper).</summary>
@@ -564,7 +548,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         get
         {
             lock (_gate)
-                return _hostConnections.Count > 0 || _players.Any(p => !p.IsBot && p.Connected);
+                return _presence.HostConnected || _players.Any(p => !p.IsBot && _presence.IsConnected(p.Id));
         }
     }
 
@@ -573,7 +557,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         get
         {
             lock (_gate)
-                return _hostClaimed;
+                return _presence.HostClaimed;
         }
     }
 
@@ -587,11 +571,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         lock (_gate)
         {
             Player? player = Find(playerId);
-            if (player is null || player.IsBot || player.ConnectionId != connectionId) return false;
-            player.ConnectionId = null;
-            player.Connected = false;
-            player.DisconnectCount++;
-            return true;
+            return player is { IsBot: false } && _presence.Disconnect(playerId, connectionId);
         }
     }
 
@@ -601,19 +581,20 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     public TimeSpan LobbyDisconnectGrace => TimeSpan.FromSeconds(options.LobbyDisconnectGraceSeconds);
 
     /// <summary>
-    /// The player's current drop count (see <see cref="Player.DisconnectCount"/>).
+    /// The player's current drop count (see <see cref="RoomPresence.DisconnectCount"/>): a pending "clear them from the
+    /// lobby" timer only acts if it has not changed since it started.
     /// </summary>
     public int GetDisconnectCount(Guid playerId)
     {
         lock (_gate)
-            return Find(playerId)?.DisconnectCount ?? 0;
+            return Find(playerId) is null ? 0 : _presence.DisconnectCount(playerId);
     }
 
     /// <summary>The humans who are not connected, with their drop counts (see <see cref="TryRemoveDisconnected"/>).</summary>
     public IReadOnlyList<(Guid PlayerId, int DisconnectCount)> AwaySeats()
     {
         lock (_gate)
-            return _players.Where(p => !p.IsBot && !p.Connected).Select(p => (p.Id, p.DisconnectCount)).ToArray();
+            return _players.Where(p => !p.IsBot && !_presence.IsConnected(p.Id)).Select(p => (p.Id, _presence.DisconnectCount(p.Id))).ToArray();
     }
 
     /// <summary>
@@ -629,9 +610,10 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
             if (_state.Stage != NightStages.Lobby) return false;
 
             Player? player = FindHuman(playerId);
-            if (player is null || player.Connected || player.DisconnectCount != disconnectCount) return false;
+            if (player is null || _presence.IsConnected(playerId) || _presence.DisconnectCount(playerId) != disconnectCount) return false;
 
             _players.Remove(player);
+            _presence.Forget(playerId);
             return true;
         }
     }
@@ -640,7 +622,7 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
     internal string? ConnectionOf(Guid playerId)
     {
         lock (_gate)
-            return Find(playerId)?.ConnectionId;
+            return Find(playerId) is null ? null : _presence.ConnectionOf(playerId);
     }
 
     /// <summary>
@@ -653,7 +635,9 @@ public class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyGame>? ga
         lock (_gate)
         {
             if (_state.Stage != NightStages.Lobby) return false;
-            return _players.RemoveAll(p => p.Id == playerId && !p.IsBot) > 0;
+            if (_players.RemoveAll(p => p.Id == playerId && !p.IsBot) == 0) return false;
+            _presence.Forget(playerId);
+            return true;
         }
     }
 

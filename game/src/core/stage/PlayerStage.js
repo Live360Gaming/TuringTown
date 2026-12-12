@@ -9,11 +9,15 @@ import {getSession, leaveToMenu} from '../session.js';
 import {attachCountdown, urgency} from '../countdown.js';
 import {pulse} from '../ui/motion.js';
 import {createAvatar} from '../characters.js';
-import {COLORS, HEX, textStyle} from '../theme.js';
+import {COLORS, HEX, textStyle, textResolution} from '../theme.js';
 import {measure, regions} from './playerMetrics.js';
 import {ScrollArea} from './ScrollArea.js';
 import {visibleArea, watchViewport} from '../viewport.js';
 import {gameFor, NIGHT_ID} from '../../minigames/games.js';
+import {hubErrorMessage} from '../gameHub.js';
+
+/** What a phone says after an answer or a vote that may still be changed. */
+export const CAN_CHANGE = 'You can change it until time is up.';
 
 /**
  * Base for a screen on a player's phone, tablet or laptop during a game. It fills the window and draws the card every
@@ -50,9 +54,9 @@ export class PlayerStage extends Scene {
         const you = this.session.you;
         this.youAvatar = you ? createAvatar(this, 0, 0, 72, you) : null;
         this.youText = this.add.text(0, 0, you?.alias ?? '', textStyle('name', {color: COLORS.text}))
-            .setOrigin(0, 0.5).setResolution(window.devicePixelRatio);
+            .setOrigin(0, 0.5).setResolution(textResolution());
         this.timerText = this.add.text(0, 0, '', textStyle('timer', {stroke: undefined, strokeThickness: 0}))
-            .setOrigin(1, 0.5).setResolution(window.devicePixelRatio);
+            .setOrigin(1, 0.5).setResolution(textResolution());
         // Above everything else: masked scroll content still takes input, and must never take a tap meant for Quit.
         this.quitBtn = createTextButton(this, 0, 0, 'Quit', () => leaveToMenu(this), {width: 84, height: 44, fontSize: '18px', variant: 'ghost'})
             .setDepth(10);
@@ -195,7 +199,8 @@ export class PlayerStage extends Scene {
     /** Sets a text's size and wrap width (long words break instead of running off the card). */
     fitBlock(text, fontSize, width) {
         text.setFontSize(fontSize);
-        text.setWordWrapWidth(width, true);
+        // Phaser redraws the text on every wrap call, even an unchanged one, and layout runs on every viewport step.
+        if (text.style.wordWrapWidth !== width || !text.style.wordWrapUseAdvanced) text.setWordWrapWidth(width, true);
         return text;
     }
 
@@ -268,15 +273,23 @@ export class PlayerStage extends Scene {
     fitText(text, fontSize, maxWidth, min = 13) {
         const full = text.getData('full') ?? text.text;
         text.setData('full', full).setText(full);
-        for (let size = fontSize; size >= min; size--) {
-            text.setFontSize(size);
-            if (text.width <= maxWidth) return;
+        // Every size tried redraws the text, so guess from one measurement (width grows with the font size) and only
+        // step down from there, rather than trying each size from the top.
+        text.setFontSize(fontSize);
+        if (text.width <= maxWidth) return;
+        let size = Math.max(min, Math.min(fontSize - 1, Math.floor(fontSize * maxWidth / text.width)));
+        text.setFontSize(size);
+        while (text.width > maxWidth && size > min) text.setFontSize(--size);
+        if (text.width <= maxWidth) return;
+        // Still too wide at the smallest size: the longest start of the text that fits with an ellipsis (binary search).
+        const cutAt = n => text.setText(`${full.slice(0, n).trimEnd()}…`);
+        let lo = 1, hi = full.length - 1, best = 1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            cutAt(mid);
+            if (text.width <= maxWidth) { best = mid; lo = mid + 1; } else hi = mid - 1;
         }
-        let cut = full;
-        while (text.width > maxWidth && cut.length > 1) {
-            cut = cut.slice(0, -1);
-            text.setText(`${cut.trimEnd()}…`);
-        }
+        cutAt(best);
     }
 
     /** Subscribe to an emitter for as long as this scene is running. */
@@ -287,6 +300,35 @@ export class PlayerStage extends Scene {
     /** A text object that stays sharp on high-DPI phones, and whose long words wrap instead of spilling out. */
     addText(text = '', style = {}) {
         return this.add.text(0, 0, text, textStyle('body', {color: COLORS.text, wordWrap: {width: 300, useAdvancedWrap: true}, ...style}))
-            .setOrigin(0.5).setResolution(window.devicePixelRatio);
+            .setOrigin(0.5).setResolution(textResolution());
+    }
+
+    /**
+     * Puts a message on the screen's status line (`this.statusText`, which the screen makes and places itself). Its
+     * height can change, so the screen lays out again.
+     */
+    setStatus(text, color = COLORS.text) {
+        this.statusText.setText(text).setColor(color);
+        if (this.metrics) this.relayout();
+    }
+
+    /**
+     * Sends something to the server and reports on the status line: `sending` while it goes, `sent` (in green) once
+     * the server took it, and the server's own words (in red) if it refused. `call` returns the hub call's promise. A
+     * reply that comes after the screen has moved on touches nothing. Resolves true only when the server took it and
+     * this screen is still showing.
+     */
+    async send(call, {sending = '', sent = ''} = {}) {
+        const visit = this.visit;
+        if (sending) this.setStatus(sending);
+        try {
+            await call();
+        } catch (err) {
+            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err), COLORS.danger);
+            return false;
+        }
+        if (!this.isCurrent(visit)) return false;
+        if (sent) this.setStatus(sent, COLORS.green);
+        return true;
     }
 }

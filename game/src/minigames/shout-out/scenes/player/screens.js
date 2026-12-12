@@ -1,4 +1,4 @@
-import {NightScreen} from '../../../game-night/scenes/player/NightScreen.js';
+import {NightScreen} from '../../../../core/stage/NightScreen.js';
 
 // The Shout Out phone screens that only point at the TV and say how you did.
 

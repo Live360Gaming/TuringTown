@@ -94,6 +94,14 @@ export function installTextDefaults(Phaser) {
     proto.text.themed = true;
 }
 
+/**
+ * The resolution for a text object. The canvas is drawn in CSS pixels, so a text texture at the full device pixel ratio
+ * only costs memory (9x on a DPR 3 phone) without getting sharper; 2 keeps a little supersampling and caps the cost.
+ */
+export function textResolution() {
+    return Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+}
+
 export function prefersReducedMotion() {
     return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }

@@ -1,5 +1,4 @@
-import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
+import {CAN_CHANGE, PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {COLORS} from '../../../../core/theme.js';
 import {myAnswers} from './Writing.js';
@@ -46,22 +45,13 @@ export class WittyBitsPlayerMatchup extends PlayerStage {
     }
 
     async vote(answer, card) {
-        const visit = this.visit;
-        try {
-            await castVote(this.session, answer.id);
-            if (!this.isCurrent(visit)) return;
-            this.markVote(card);
-        } catch (err) {
-            if (!this.isCurrent(visit)) return;
-            this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);
-        }
-        this.relayout();
+        if (await this.send(() => castVote(this.session, answer.id))) this.markVote(card);
     }
 
     markVote(card) {
         this.cards.forEach(c => c.setPicked(false));
         card.setPicked(true);
-        this.statusText.setText('Vote in! You can change it until time is up.').setColor(COLORS.green);
+        this.setStatus(`Vote in! ${CAN_CHANGE}`, COLORS.green);
     }
 
     layout(m) {

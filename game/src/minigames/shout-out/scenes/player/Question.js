@@ -1,7 +1,7 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
-import {COLORS, textStyle} from '../../../../core/theme.js';
+import {COLORS, textStyle, textResolution} from '../../../../core/theme.js';
 import {answer, buzz} from '../../api.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
 import {animate, pulse} from '../../../../core/ui/motion.js';
@@ -31,7 +31,7 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
         this.ringBox = this.add.container(0, 0, [ring]).setVisible(false);
         this.ringSwell = animate(this, {targets: ring, scale: 1.3, alpha: 0, duration: 900, repeat: -1, ease: 'Sine.easeOut'}, {loop: true}).tween;
         this.button = this.add.circle(0, 0, 150, BUZZ_WAIT).setStrokeStyle(8, 0xffffff).setInteractive({useHandCursor: true});
-        this.buttonLabel = this.add.text(0, 0, 'BUZZ', textStyle('button', {fontSize: '64px', color: COLORS.text})).setOrigin(0.5).setResolution(window.devicePixelRatio);
+        this.buttonLabel = this.add.text(0, 0, 'BUZZ', textStyle('button', {fontSize: '64px', color: COLORS.text})).setOrigin(0.5).setResolution(textResolution());
         this.button.on('pointerdown', () => this.buzz());
         this.input.keyboard.on('keydown-SPACE', () => this.buzz());
 
@@ -129,19 +129,11 @@ export class ShoutOutPlayerBuzzed extends PlayerStage {
         this.answered = true;
         card.setPicked(true);
         const visit = this.visit;
-        answer(this.session, id)
-            .then(() => { if (this.isCurrent(visit)) this.setStatus('Locked in! Look at the TV.'); })
-            .catch(err => {
-                if (!this.isCurrent(visit)) return;
-                this.answered = false;
-                card.setPicked(false);
-                this.setStatus(hubErrorMessage(err));
-            });
-    }
-
-    setStatus(text) {
-        this.statusText.setText(text);
-        this.relayout();
+        this.send(() => answer(this.session, id), {sent: 'Locked in! Look at the TV.'}).then(taken => {
+            if (taken || !this.isCurrent(visit)) return;
+            this.answered = false;
+            card.setPicked(false);
+        });
     }
 
     layout(m) {

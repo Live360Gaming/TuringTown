@@ -1,4 +1,4 @@
-import {COLORS, HEX, textStyle} from '../theme.js';
+import {COLORS, HEX, textStyle, textResolution} from '../theme.js';
 
 export const BTN = HEX.blue;
 const BTN_HOVER = 0x5272d6;
@@ -67,23 +67,30 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
             if (enabled && button.visible) onClick();
         });
     const text = scene.add.text(0, 0, label, textStyle(look.role, {fontSize, color: look.label})).setOrigin(0.5)
-        .setResolution(window.devicePixelRatio || 1);
+        .setResolution(textResolution());
     const button = scene.add.container(x, y, [gfx, hit, text]);
 
     // Shrinks the label to the button's inner width, down to 70% of its size, then cuts it with an ellipsis.
+    // Every size tried redraws the label, so the size is guessed from one measurement (width grows with it) and the cut
+    // is found by halving rather than one letter at a time.
     const fitLabel = () => {
         const room = size.width - Math.min(28, size.height * 0.5);
         text.setText(full);
+        text.setFontSize(size.font);
+        if (text.width <= room) return;
         const floor = Math.max(12, Math.round(size.font * 0.7));
-        for (let px = size.font; px >= floor; px--) {
-            text.setFontSize(px);
-            if (text.width <= room) return;
+        let px = Math.max(floor, Math.min(size.font - 1, Math.floor(size.font * room / text.width)));
+        text.setFontSize(px);
+        while (text.width > room && px > floor) text.setFontSize(--px);
+        if (text.width <= room) return;
+        const cutAt = n => text.setText(`${full.slice(0, n).trimEnd()}…`);
+        let lo = 1, hi = full.length - 1, best = 1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            cutAt(mid);
+            if (text.width <= room) { best = mid; lo = mid + 1; } else hi = mid - 1;
         }
-        let cut = full;
-        while (text.width > room && cut.length > 1) {
-            cut = cut.slice(0, -1);
-            text.setText(`${cut.trimEnd()}…`);
-        }
+        cutAt(best);
     };
     const restyle = () => {
         text.setStyle(textStyle(look.role, {fontSize: `${size.font}px`, color: enabled ? look.label : COLORS.textDim}))
@@ -94,6 +101,8 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
     restyle();
 
     button.setEnabled = on => {
+        // Called on every roster or room push; restyling redraws the label, so only when it changes.
+        if (on === enabled) return button;
         enabled = on;
         hit.input.cursor = on ? 'pointer' : 'default';
         restyle();
@@ -113,7 +122,15 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
     };
     /** Resizes the drawn button, its hit area and its label, so layouts size buttons instead of scaling them. */
     button.resize = (w, h, fontPx = size.font) => {
-        size = {width: Math.round(w), height: Math.round(h), font: Math.round(fontPx)};
+        const next = {width: Math.round(w), height: Math.round(h), font: Math.round(fontPx)};
+        // Layouts resize every button on every pass (each viewport step while a phone keyboard slides); an unchanged
+        // size needs no new label or drawing.
+        if (next.width === size.width && next.height === size.height && next.font === size.font) {
+            button.setScale(1);
+            press(false);
+            return button;
+        }
+        size = next;
         hit.setSize(size.width, size.height);
         hit.input.hitArea.setTo(0, 0, size.width, size.height);
         button.setScale(1);

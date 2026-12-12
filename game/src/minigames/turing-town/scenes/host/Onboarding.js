@@ -10,15 +10,9 @@ export class TuringTownHostOnboarding extends HostStage {
     build() {
         this.setTitle('Get to know each other');
         this.setInstruction('Answer the questions on your phone');
-        this.listen(this.session, 'progress', () => this.showProgress());
-        this.showProgress();
+        // Only humans fill in the form, so the total would tell the room how many bots there are: show the count only.
+        this.followProgress((done, total) => this.setProgress(done, total, {countOnly: true}));
 
         this.createRosterRow(HOST_CENTER_Y + 190);
-    }
-
-    showProgress() {
-        // Only humans fill in the form, so the total would tell the room how many bots there are: show the count only.
-        const {done, total} = this.session.progress;
-        this.setProgress(done, total, {countOnly: true});
     }
 }

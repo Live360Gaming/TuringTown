@@ -37,10 +37,10 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
     private readonly Dictionary<(string PromptId, Guid PlayerId), string> _answers = [];
-    private readonly Dictionary<Guid, int> _points = [];
+    private readonly SeatPoints _points = new();
 
     // For the Finale: the votes each author won, and the answer with the most votes all game.
-    private readonly Dictionary<Guid, int> _votesWon = [];
+    private readonly SeatPoints _votesWon = new();
     private (string Prompt, WittyEntryResult Answer)? _favourite;
     private readonly List<string> _taken = [];
     private IReadOnlyList<WittyAssignment> _writing = [];
@@ -49,7 +49,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     private HashSet<Guid> _voters = [];
     private bool _lastBit;
     private readonly Dictionary<Guid, string> _votes = [];
-    private TaskCompletionSource _stageDone = GameClock.NewSignal();
+    private readonly StageSignal _stageDone = new();
 
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
@@ -128,7 +128,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             await RunResultsAsync();
 
             lock (_gate)
-                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []) with
+                return new GameResult(true, _points.Awards("points"), []) with
                 {
                     Highlights = Highlights(),
                     Accolades = _votesWon.Where(v => v.Value > 0)
@@ -153,12 +153,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         return GameResult.Failed;
     }
 
-    private async Task RunTutorialAsync()
-    {
-        TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
-        await _stages.EnterAsync(WittyBitsStages.Tutorial, 0, 0, max, null);
-        await _clock.WaitAsync(max, _tutorial.Done);
-    }
+    private Task RunTutorialAsync() => _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
 
     /// <summary>
     /// Prompts from the generator if they pass validation and the content filter, otherwise the built-in ones. If not
@@ -198,38 +193,27 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         return Enumerable.Range(0, count).Select(i => fallback[i % fallback.Count]).ToArray();
     }
 
-    private async Task<bool> AllAllowedAsync(IReadOnlyList<WittyPrompt> prompts, ContentPolicy policy)
-    {
-        foreach (WittyPrompt prompt in prompts)
-            if (!await _contentFilter.IsAllowedAsync(prompt.Text, policy, _cts.Token)) return false;
-        return true;
-    }
+    private async Task<bool> AllAllowedAsync(IReadOnlyList<WittyPrompt> prompts, ContentPolicy policy) =>
+        (await _contentFilter.CheckAllAsync([.. prompts.Select(p => p.Text)], policy, _cts.Token)).All(allowed => allowed);
 
     private async Task RunWritingAsync(int round, bool lastBit, IReadOnlyList<WittyAssignment> assignments, TimeSpan duration)
     {
         lock (_gate)
         {
             _writing = assignments;
-            _stageDone = GameClock.NewSignal();
+            _stageDone.Reset();
         }
 
         await _stages.EnterAsync(WittyBitsStages.Writing, round, 0, duration, new WritingData(round, lastBit, assignments));
         await UpdateProgressAsync();
 
-        using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         HashSet<Guid> bots = _room.GetSeats().Where(s => s.IsBot).Select(s => s.Id).ToHashSet();
-        Task[] writers = assignments
-            .SelectMany(a => a.PlayerIds.Where(bots.Contains).Select(bot => BotWriteAsync(bot, a, duration, stage.Token)))
-            .ToArray();
-        // The bots chat while they write, like everyone else (about their own prompts, never their answers).
-        Task[] talkers = _room.GetSeats().Where(s => s.IsBot)
-            .Select(bot => BotChatAsync(bot, WittyChatMoment.Writing,
-                assignments.Where(a => a.PlayerIds.Contains(bot.Id)).Select(a => a.Text).ToArray(), [], false, stage.Token))
-            .ToArray();
-
-        await _clock.WaitAsync(duration, CurrentSignal());
-        stage.Cancel();
-        await Task.WhenAll(writers.Concat(talkers));
+        await _clock.RunStageAsync(duration, _stageDone.Task, ct => assignments
+            .SelectMany(a => a.PlayerIds.Where(bots.Contains).Select(bot => BotWriteAsync(bot, a, duration, ct)))
+            // The bots chat while they write, like everyone else (about their own prompts, never their answers).
+            .Concat(_room.GetSeats().Where(s => s.IsBot)
+                .Select(bot => BotChatAsync(bot, WittyChatMoment.Writing,
+                    assignments.Where(a => a.PlayerIds.Contains(bot.Id)).Select(a => a.Text).ToArray(), [], false, ct))));
 
         // A bot whose agent was too slow still answers (with a scripted line), so a missing answer is only ever a human's.
         foreach (WittyAssignment assignment in assignments)
@@ -271,7 +255,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             _voters = (lastBit ? seats : seats.Where(s => !authors.Contains(s.Id))).Select(s => s.Id).ToHashSet();
             _lastBit = lastBit;
             _votes.Clear();
-            _stageDone = GameClock.NewSignal();
+            _stageDone.Reset();
         }
 
         // Two or more answers go to a vote. A lone answer (the other player did not answer) wins by default.
@@ -282,17 +266,11 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
                 new MatchupData(round, lastBit, index, count, assignment.Text, entries, assignment.PlayerIds));
             await UpdateProgressAsync();
 
-            using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-            Task[] voters = seats.Where(s => s.IsBot && IsVoter(s.Id))
-                .Select(s => BotVoteAsync(s, assignment.Text, entries, entryAuthors, duration, stage.Token)).ToArray();
-            // And react to the answers on the TV. A bot that wrote one of them is told so, only to keep it quiet about it.
-            Task[] talkers = seats.Where(s => s.IsBot)
-                .Select(s => BotChatAsync(s, WittyChatMoment.Matchup, [assignment.Text], entries, authors.Contains(s.Id), stage.Token))
-                .ToArray();
-
-            await _clock.WaitAsync(duration, CurrentSignal());
-            stage.Cancel();
-            await Task.WhenAll(voters.Concat(talkers));
+            await _clock.RunStageAsync(duration, _stageDone.Task, ct => seats.Where(s => s.IsBot && IsVoter(s.Id))
+                .Select(s => BotVoteAsync(s, assignment.Text, entries, entryAuthors, duration, ct))
+                // And react to the answers on the TV. A bot that wrote one of them is told so, only to keep it quiet about it.
+                .Concat(seats.Where(s => s.IsBot)
+                    .Select(s => BotChatAsync(s, WittyChatMoment.Matchup, [assignment.Text], entries, authors.Contains(s.Id), ct))));
         }
 
         MatchupResultData result = Score(round, lastBit, index, count, assignment.Text, entries, entryAuthors, seats);
@@ -333,9 +311,9 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
             foreach (WittyEntryResult r in results)
             {
-                _points[r.AuthorId] = _points.GetValueOrDefault(r.AuthorId) + r.Points;
+                _points.Add(r.AuthorId, r.Points);
                 if (!r.Missing) _taken.Add(r.Text);
-                _votesWon[r.AuthorId] = _votesWon.GetValueOrDefault(r.AuthorId) + r.Votes;
+                _votesWon.Add(r.AuthorId, r.Votes);
                 if (!r.Missing && r.Votes > 0 && (_favourite is null || r.Votes > _favourite.Value.Answer.Votes))
                     _favourite = (prompt, r);
             }
@@ -360,7 +338,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         Standing[] standings;
         lock (_gate)
-            standings = [.. EngineKit.Standings(seats, _points)];
+            standings = [.. _points.Standings(seats)];
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
         await _stages.EnterAsync(WittyBitsStages.Results, 0, 0, duration, new WittyResultsData(standings));
@@ -376,8 +354,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             if (!_room.TryGetSeat(botId, out PlayerSeat bot)) return;
 
             // Write within the stage, like a person would, leaving a few seconds to spare.
-            int maxMs = (int)Math.Max(0, Math.Min(_opt.BotAnswerMaxDelayMs, stageLength.TotalMilliseconds - 3000));
-            TimeSpan pause = GameClock.RandomDelay(Math.Min(_opt.BotAnswerMinDelayMs, maxMs), maxMs, _random);
+            TimeSpan pause = GameClock.BotDelay(_opt.BotAnswerMinDelayMs, _opt.BotAnswerMaxDelayMs, stageLength, _random, marginMs: 3000);
             DateTimeOffset started = _clock.UtcNow;
 
             string? text = await _agent.WriteAnswerAsync(
@@ -428,8 +405,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             WittyEntry[] choices = entries.Where(e => !e.Missing && authors[e.Id] != bot.Id).ToArray();
             if (choices.Length == 0) return;
 
-            int maxMs = (int)Math.Max(0, Math.Min(_opt.BotVoteMaxDelayMs, stageLength.TotalMilliseconds - 2000));
-            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotVoteMinDelayMs, maxMs), maxMs, _random), ct);
+            await _clock.Delay(GameClock.BotDelay(_opt.BotVoteMinDelayMs, _opt.BotVoteMaxDelayMs, stageLength, _random), ct);
 
             string? choice = await _agent.VoteAsync(new WittyVoteRequest(new BotKey(_gameId, bot.Id), bot.Alias, prompt, choices, _room.ContentPolicy, _night?.Snapshot()), ct);
             // No answer, or one that is not on offer, is an abstention (as in Turing Town).
@@ -453,12 +429,6 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     }
 
     // ---------------------------------------------------------------- helpers
-
-    private Task CurrentSignal()
-    {
-        lock (_gate)
-            return _stageDone.Task;
-    }
 
     private bool HasAnswer(string promptId, Guid playerId)
     {
@@ -518,7 +488,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         {
             stageSeq = _room.StageSeq;
             progress = ComputeProgress();
-            signal = _stageDone;
+            signal = _stageDone.Current;
         }
 
         if (progress.Stage is not (WittyBitsStages.Writing or WittyBitsStages.Matchup)) return;

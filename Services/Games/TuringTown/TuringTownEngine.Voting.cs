@@ -59,19 +59,12 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             _votes.Clear();
-            _stageDone = GameClock.NewSignal();
+            _stageDone.Reset();
         }
 
         await EnterStageAsync(TuringTownStages.Voting, round, 0, duration, VotingData());
 
-        using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-        Task[] bots = BotSeats().Select(b => BotVoteAsync(b, round, stage.Token)).ToArray();
-
-        await UpdateProgressAsync();
-        await _clock.WaitAsync(duration, CurrentSignal());
-
-        stage.Cancel();
-        await Task.WhenAll(bots);
+        await _clock.RunStageAsync(duration, _stageDone.Task, ct => BotSeats().Select(b => BotVoteAsync(b, round, ct)), UpdateProgressAsync);
 
         // Before the tally, so nobody's screen shows who is out while the announcer is still talking.
         if (final) await TransitionAsync(ShowBeats.Verdict, round);
@@ -186,6 +179,10 @@ public sealed partial class TuringTownEngine
                 ? RapidLines()
                 : _chat.Snapshot().Where(m => m.SentAtUtcMs >= since).Select(m => new ChatLine(m.Alias, m.Text)).ToArray();
         }
+
+        // Notes only help a bot in a later round. After the final vote the game ends and its memory is deleted, so writing
+        // them would be a model call per bot that nobody reads.
+        if (reveal.Final) return;
 
         foreach (PlayerSeat bot in BotSeats())
         {

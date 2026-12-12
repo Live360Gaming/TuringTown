@@ -1,5 +1,5 @@
 import {PlayerTutorial} from '../../../../core/stage/PlayerTutorial.js';
-import {NightScreen} from '../../../game-night/scenes/player/NightScreen.js';
+import {NightScreen} from '../../../../core/stage/NightScreen.js';
 import {TUTORIAL_STEPS} from '../../data/tutorial.js';
 
 // The Witty Bits phone screens that only point at the TV and say how you did.

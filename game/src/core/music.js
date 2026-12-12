@@ -59,7 +59,12 @@ class Track {
         const ms = this.duckTarget < this.duck ? AUDIO_MIX.duckDownMs : AUDIO_MIX.duckUpMs;
         const range = Math.max(0.01, 1 - AUDIO_MIX.duckFactor);
         this.duck = approach(this.duck, this.duckTarget, ms > 0 ? range / ms * delta : Infinity);
-        this.sound.volume = this.base * this.level * this.duck;
+        // Steady most of the time: setting a sound's volume touches the audio graph, so only on a change.
+        const volume = this.base * this.level * this.duck;
+        if (volume !== this.volume) {
+            this.volume = volume;
+            this.sound.volume = volume;
+        }
     }
 }
 
@@ -218,7 +223,27 @@ export const TRACKS = {
     tt_music_defeat: {file: 'turing-town/music/turingtown_defeat.mp3', loop: false, volume: 0.40},
 };
 
-export const LOBBY_TRACK = 'tt_music_lobby';
+/** The shared tracks by what they are for, so a game's music.js names a track and never an audio key. */
+export const TRACK = {
+    lobby: 'tt_music_lobby',
+    questions: 'tt_music_questionnaire',
+    chat: 'tt_music_chat',
+    victory: 'tt_music_victory',
+    defeat: 'tt_music_defeat',
+};
+
+export const LOBBY_TRACK = TRACK.lobby;
+
+/**
+ * A game's trackFor from a table: stage name -> a TRACK value, or a function of the state that returns one (or null).
+ * A stage missing from the table is silent.
+ */
+export function stageTracks(table) {
+    return state => {
+        const track = Object.hasOwn(table, state?.stage ?? '') ? table[state.stage] : null;
+        return (typeof track === 'function' ? track(state) : track) ?? null;
+    };
+}
 
 /** Plays `key` with its settings from TRACKS. Result tracks fade in quickly over the outgoing music. */
 export function playTrack(game, key) {
@@ -232,7 +257,7 @@ export function playTrack(game, key) {
 }
 
 /**
- * Starts loading the tracks the Preloader skipped (it only loads the lobby track, since phones never play music), and
+ * Starts loading the tracks (the Preloader loads none, since phones never play music; the lobby track comes first), and
  * the tutorial's announcer lines. Safe to call again: only what is missing is loaded. A file that fails to load is
  * simply not played (the tutorial keeps its visual timing).
  */

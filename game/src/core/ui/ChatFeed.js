@@ -1,9 +1,13 @@
 import * as Phaser from 'phaser';
 import {createAvatar} from '../characters.js';
-import {COLORS, HEX, readableOn} from '../theme.js';
+import {COLORS, HEX, readableOn, textResolution} from '../theme.js';
 
 // A tap that moves less than this is a tap; more is a drag that scrolls.
 const DRAG_SLOP = 8;
+
+// The most messages the feed keeps (the server keeps up to 300). Each is a few objects, and every scroll step walks them,
+// so a long chat on a phone stays light; older lines drop off the top.
+const MAX_MESSAGES = 120;
 
 /**
  * A chat log in a rectangle, newest at the bottom. It follows new messages while you are at the bottom; drag or
@@ -29,12 +33,12 @@ export class ChatFeed {
         this.clip = scene.make.graphics({}, false);
         this.container.setMask(this.clip.createGeometryMask());
         this.typing = scene.add.text(0, 0, '', {fontSize: `${fontSize * 0.85}px`, fontStyle: 'italic', color: COLORS.textMuted})
-            .setResolution(window.devicePixelRatio);
+            .setResolution(textResolution());
         this.bar = scene.add.graphics();
         this.pill = scene.add.container(0, 0).setVisible(false).setDepth(6);
         this.pillBg = scene.add.graphics();
         this.pillText = scene.add.text(0, 0, '', {fontSize: '15px', fontStyle: '800', color: COLORS.bgDeep}).setOrigin(0.5)
-            .setResolution(window.devicePixelRatio);
+            .setResolution(textResolution());
         this.pillZone = scene.add.zone(0, 0, 10, 10).setInteractive({useHandCursor: true})
             .on('pointerup', () => this.scrollToBottom());
         this.pill.add([this.pillBg, this.pillText, this.pillZone]);
@@ -57,7 +61,7 @@ export class ChatFeed {
     }
 
     setMessages(messages) {
-        this.messages = [...messages];
+        this.messages = messages.slice(-MAX_MESSAGES);
         this.clearRows();
         this.render();
     }
@@ -70,6 +74,11 @@ export class ChatFeed {
 
     add(message) {
         this.messages.push(message);
+        if (this.messages.length > MAX_MESSAGES) {
+            this.messages.shift();
+            // The oldest row goes with its message (it may not have been made yet if nothing has rendered since).
+            if (this.rows.length > 0) this.rows.shift().items.forEach(item => item.destroy());
+        }
         if (this.fromBottom > 0) this.unseen++;
         this.render();
     }
@@ -91,13 +100,13 @@ export class ChatFeed {
         const gap = fontSize * 0.5;
         const textWidth = Math.max(40, width - avatarSize - gap - 8);
         const alias = this.scene.add.text(0, 0, message.alias, {fontSize: `${fontSize}px`, fontStyle: '800', color: readableOn(message.color, COLORS.surface)})
-            .setResolution(window.devicePixelRatio);
+            .setResolution(textResolution());
         if (alias.width > textWidth) alias.setWordWrapWidth(textWidth, true);
         const toMe = this.highlightPlayerId != null && message.mentions?.includes(this.highlightPlayerId);
         const body = this.scene.add.text(0, 0, message.text, {
             fontSize: `${fontSize}px`, color: toMe ? '#ffd54a' : '#ffffff', fontStyle: toMe ? '800' : '600',
             wordWrap: {width: textWidth, useAdvancedWrap: true},
-        }).setResolution(window.devicePixelRatio);
+        }).setResolution(textResolution());
         const avatar = createAvatar(this.scene, 0, 0, avatarSize, message);
         const height = Math.max(avatarSize, alias.height + body.height) + gap;
         const items = [avatar, alias, body];
@@ -114,8 +123,11 @@ export class ChatFeed {
         if (this.typingAliases.length > 0) {
             const names = this.typingAliases.length > 2 ? 'Several people' : this.typingAliases.join(' and ');
             const verb = this.typingAliases.length > 1 ? 'are' : 'is';
-            this.typing.setText(`${names} ${verb} typing...`).setFontSize(Math.round(fontSize * 0.85))
-                .setWordWrapWidth(width, true).setVisible(true);
+            // Phaser redraws a text on every size or wrap call, and render runs on every message: set only changes.
+            const typingSize = `${Math.round(fontSize * 0.85)}px`;
+            if (this.typing.style.fontSize !== typingSize) this.typing.setFontSize(typingSize);
+            if (this.typing.style.wordWrapWidth !== width) this.typing.setWordWrapWidth(width, true);
+            this.typing.setText(`${names} ${verb} typing...`).setVisible(true);
             logH -= this.typing.height + gap * 0.5;
             this.typing.setPosition(x, y + logH + gap * 0.25);
         } else {

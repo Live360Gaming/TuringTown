@@ -118,6 +118,26 @@ public class AiInfrastructureTests
         (await second.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
     }
 
+    [Fact]
+    public async Task A_call_given_up_while_queued_does_not_count_against_the_game()
+    {
+        (AiBudget budget, _) = Budget(l =>
+        {
+            l.MaxConcurrentCalls = 1;
+            l.MaxCallsPerGame = 2;
+        });
+        IDisposable first = await budget.BeginCallAsync("game-1", default);
+
+        using CancellationTokenSource cts = new();
+        Task<IDisposable> queued = budget.BeginCallAsync("game-1", cts.Token);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued);
+
+        first.Dispose();
+        // Only the first call counted, so the game still has its second.
+        (await budget.BeginCallAsync("game-1", default)).Dispose();
+    }
+
     // ---------------------------------------------------------------- the guarded client
 
     private sealed class StubLlm(Func<LlmCall, CancellationToken, Task<LlmResult>> reply) : ILlmClient
@@ -181,6 +201,25 @@ public class AiInfrastructureTests
         Task first = await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(5)));
         Assert.Same(call, first);
         await Assert.ThrowsAsync<TimeoutException>(() => call);
+    }
+
+    [Fact]
+    public async Task An_abandoned_call_keeps_its_place_until_it_really_ends_and_its_tokens_still_count()
+    {
+        (AiBudget budget, _) = Budget(l => l.MaxConcurrentCalls = 1);
+        // Still running at the service after the caller stopped waiting (the token is not honoured).
+        TaskCompletionSource<LlmResult> service = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StubLlm inner = new((_, _) => service.Task);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => Guarded(inner, budget).CompleteAsync(Call(TimeSpan.FromMilliseconds(50)), default));
+
+        Task<IDisposable> next = budget.BeginCallAsync(null, default);
+        await Task.Delay(100);
+        Assert.False(next.IsCompleted);
+
+        service.SetResult(new LlmResult("late", 40, 0, 2, 0));
+        (await next.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        Assert.Equal(42, budget.TokensToday);
     }
 
     [Fact]

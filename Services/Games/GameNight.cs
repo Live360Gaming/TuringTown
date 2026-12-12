@@ -63,10 +63,10 @@ public sealed partial class GameNight : IDisposable
     // What the games offered for the Finale: their highlights (with the game they came from) and award candidates.
     private readonly List<(NightGame Game, Highlight Highlight)> _highlights = [];
     private readonly List<Accolade> _accolades = [];
-    private readonly Dictionary<Guid, int> _seatPoints = [];
+    private readonly SeatPoints _seatPoints = new();
     private int _humans;
     private int _ai;
-    private TaskCompletionSource _continue = GameClock.NewSignal();
+    private readonly StageSignal _continue = new();
     // The stage occurrence (GameState.StageSeq) a Continue has already moved on from: a second press for it is a no-op.
     private long _continuedSeq;
     private Task? _loop;
@@ -349,7 +349,7 @@ public sealed partial class GameNight : IDisposable
             _humans += points.Humans;
             _ai += points.Ai;
             foreach ((Guid id, int p) in outcome.SeatPoints())
-                _seatPoints[id] = _seatPoints.GetValueOrDefault(id) + p;
+                _seatPoints.Add(id, p);
             foreach (Guid id in outcome.Unmasked)
                 _unmasked.Add(id);
         }
@@ -388,7 +388,7 @@ public sealed partial class GameNight : IDisposable
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         lock (_gate)
-            return EngineKit.Standings(seats, _seatPoints);
+            return _seatPoints.Standings(seats);
     }
 
     /// <summary>
@@ -464,6 +464,7 @@ public sealed partial class GameNight : IDisposable
         {
             _room.ResetToLobby();
             await _broadcaster.StateChanged(_room, _room.State);
+            // The roster, and with it the room's snapshot (phase and player count, now without the bots).
             await _broadcaster.RosterChanged(_room);
         }
         catch (Exception ex)
@@ -485,7 +486,7 @@ public sealed partial class GameNight : IDisposable
     {
         lock (_gate)
         {
-            _continue = GameClock.NewSignal();
+            _continue.Reset();
             return _continue.Task;
         }
     }
@@ -520,7 +521,7 @@ public sealed partial class GameNight : IDisposable
                 return "There is nothing to continue right now.";
 
             _continuedSeq = stageSeq;
-            _continue.TrySetResult();
+            _continue.Current.TrySetResult();
             return null;
         }
     }

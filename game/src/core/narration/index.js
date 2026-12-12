@@ -65,6 +65,8 @@ export function playSpeech(game, id) {
                     stop: () => {
                         audio.pause();
                         audio.removeAttribute('src');
+                        // Without a load() the element keeps the clip it had buffered (and may keep downloading it).
+                        audio.load();
                     },
                 };
             },

@@ -32,12 +32,6 @@ export class ShoutOutHostCategories extends HostStage {
         this.platedText(HOST_CENTER_X, 590, 'The two most picked make the cut, plus one wildcard.',
             textStyle('bodyOnArt', {fontSize: '26px', color: COLORS.cyan}), {padX: 26, padY: 10});
 
-        this.listen(this.session, 'progress', () => this.showProgress());
-        this.showProgress();
-    }
-
-    showProgress() {
-        const {done, total} = this.session.progress;
-        this.setProgress(done, total);
+        this.followProgress();
     }
 }

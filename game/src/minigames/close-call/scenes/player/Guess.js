@@ -1,8 +1,8 @@
-import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
+import {CAN_CHANGE, PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {guess} from '../../api.js';
 import {formatNumber, parseGuess, withUnit} from '../../format.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
+import {addFormQuestion, createDomForm, layoutFormScreen} from '../../../../core/ui/DomForm.js';
 
 // Type a number for the question on the TV. The guess can be changed until time runs out.
 export class CloseCallPlayerGuess extends PlayerStage {
@@ -33,24 +33,9 @@ export class CloseCallPlayerGuess extends PlayerStage {
 
     // A real HTML form, so phones bring up their keyboard (the number pad, through inputmode).
     buildForm(question, unit) {
-        this.form = this.add.dom(0, 0, 'div');
-        const wrap = this.form.node;
-        wrap.className = 'tt-formwrap';
-        const root = document.createElement('div');
-        root.className = 'tt-form';
-        wrap.append(root);
-
-        const box = document.createElement('fieldset');
-        box.className = 'tt-q';
-        // textContent only: the question comes from the server.
-        const legend = document.createElement('legend');
-        const eyebrow = document.createElement('span');
-        eyebrow.className = 'tt-eyebrow';
-        eyebrow.textContent = unit === 'year' ? 'Guess the year' : `Your guess, in ${unit}`;
-        const text = document.createElement('span');
-        text.className = 'tt-q-text';
-        text.textContent = question;
-        legend.append(eyebrow, text);
+        const {dom, root} = createDomForm(this, {submitLabel: 'Send', onSubmit: () => this.submit()});
+        this.form = dom;
+        const box = addFormQuestion(root, unit === 'year' ? 'Guess the year' : `Your guess, in ${unit}`, question);
 
         this.inputEl = document.createElement('input');
         this.inputEl.type = 'text';
@@ -63,14 +48,7 @@ export class CloseCallPlayerGuess extends PlayerStage {
             if (e.key === 'Enter') this.submit();
         });
 
-        box.append(legend, this.inputEl);
-        root.append(box);
-
-        const send = document.createElement('button');
-        send.textContent = 'Send';
-        send.className = 'tt-submit';
-        send.addEventListener('click', () => this.submit());
-        wrap.append(send);
+        box.append(this.inputEl);
     }
 
     async submit() {
@@ -82,31 +60,20 @@ export class CloseCallPlayerGuess extends PlayerStage {
         }
 
         this.sending = true;
-        this.setStatus('Sending...');
         const visit = this.visit;
-        try {
-            await guess(this.session, value);
-            if (!this.isCurrent(visit)) return;
-            vibrate(30);
-            this.sent = value;
-            this.showSent();
-        } catch (err) {
-            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err));
-        } finally {
-            if (this.isCurrent(visit)) this.sending = false;
-        }
+        const taken = await this.send(() => guess(this.session, value), {sending: 'Sending...'});
+        if (!this.isCurrent(visit)) return;
+        this.sending = false;
+        if (!taken) return;
+        vibrate(30);
+        this.sent = value;
+        this.showSent();
     }
 
     showSent() {
         if (this.sent == null) return;
         const {done, total} = this.session.progress;
-        this.setStatus(`Sent: ${withUnit(this.sent, this.unit)}\nYou can change it until time runs out${total > 0 ? ` (${done}/${total})` : ''}`);
-    }
-
-    /** A message under the form. Its height can change, so lay out again. */
-    setStatus(text) {
-        this.statusText.setText(text);
-        if (this.metrics) this.relayout();
+        this.setStatus(`Sent: ${withUnit(this.sent, this.unit)}${total > 0 ? ` (${done}/${total})` : ''}\n${CAN_CHANGE}`);
     }
 
     layout(m) {
@@ -115,17 +82,6 @@ export class CloseCallPlayerGuess extends PlayerStage {
         this.fitBlock(this.title, m.type.title, content.w);
         this.fitBlock(this.statusText, m.type.small + 1, content.w);
 
-        // The title on top, any message at the bottom, and the form between.
-        this.title.setPosition(content.cx, content.y + this.title.height / 2);
-        const statusH = this.statusText.text ? this.statusText.height + gap : 0;
-        this.statusText.setPosition(content.cx, content.y + content.h - this.statusText.height / 2);
-        const formTop = content.y + this.title.height + gap;
-        const formH = Math.max(120, content.y + content.h - statusH - formTop);
-        // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.
-        this.form.setOrigin(0, 0).setPosition(content.x, formTop);
-        this.form.node.style.width = `${content.w}px`;
-        this.form.node.style.height = `${formH}px`;
-        this.form.node.style.maxHeight = `${formH}px`;
-        this.form.updateSize();
+        layoutFormScreen(this, content, gap);
     }
 }

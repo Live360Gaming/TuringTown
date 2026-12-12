@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -119,6 +120,7 @@ public sealed class AiBudget
     /// </summary>
     public async Task<IDisposable> BeginCallAsync(string? scope, CancellationToken ct)
     {
+        Scope? charged = null;
         lock (_lock)
         {
             RollDay();
@@ -132,11 +134,23 @@ public sealed class AiBudget
                 if (s.Calls >= _limits.MaxCallsPerGame) throw new AiUnavailableException("this game used its call limit");
                 s.Calls++;
                 s.Last = now;
+                charged = s;
                 if (_scopes.Count > 2000) PruneScopes(now);
             }
         }
 
-        await _concurrency.WaitAsync(ct);
+        try
+        {
+            await _concurrency.WaitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // Given up while still queued for a place: it never reached the model, so it does not count against the game.
+            if (charged is not null)
+                lock (_lock)
+                    charged.Calls = Math.Max(0, charged.Calls - 1);
+            throw;
+        }
         return new Release(_concurrency);
     }
 
@@ -198,9 +212,15 @@ public sealed class AiBudget
 /// </summary>
 public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<GuardedLlmClient> logger) : ILlmClient
 {
+    /// <summary>How long past its timeout an abandoned call may keep its concurrency place before it is given back anyway.</summary>
+    internal static readonly TimeSpan AbandonedCallGrace = TimeSpan.FromMinutes(2);
+
     public async Task<LlmResult> CompleteAsync(LlmCall call, CancellationToken ct)
     {
-        using IDisposable permit = await Counted(call, () => budget.BeginCallAsync(call.Scope, ct));
+        // The permit is given back when the model call itself ends, not when the caller stops waiting: an abandoned call
+        // (below) is still running at the service, so it still counts towards MaxConcurrentCalls and its tokens still count.
+        IDisposable permit = await Counted(call, () => budget.BeginCallAsync(call.Scope, ct));
+        StrongBox<int> usageRecorded = new();
 
         long started = Stopwatch.GetTimestamp();
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -211,10 +231,27 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
             // WaitAsync as well as the token: the SDK does not always honour cancellation (a failing connection was seen to
             // hang for over a minute), and a bot whose call hangs shows "typing" and misses its turns. The abandoned call's
             // error is observed so it is not reported as unobserved.
-            Task<LlmResult> pending = inner.CompleteAsync(call, limit.Token);
+            Task<LlmResult> pending;
+            try
+            {
+                pending = inner.CompleteAsync(call, limit.Token);
+            }
+            catch
+            {
+                permit.Dispose();
+                throw;
+            }
             _ = pending.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            // When the call ends, its tokens count and its place is given back. A call that never ends at all must not hold
+            // its place for good: past its timeout plus a grace it is let go (and its tokens, if it ever answers, go uncounted).
+            _ = pending.WaitAsync(call.Timeout + AbandonedCallGrace).ContinueWith(t =>
+            {
+                if (pending.IsCompletedSuccessfully) RecordUsageOnce(usageRecorded, pending.Result);
+                permit.Dispose();
+                _ = t.Exception;
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             LlmResult result = await pending.WaitAsync(limit.Token);
-            budget.RecordUsage((long)result.InputTokens + result.OutputTokens);
+            RecordUsageOnce(usageRecorded, result);
             budget.RecordSuccess();
 
             double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -255,6 +292,12 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
                 ex is InvalidOperationException or TimeoutException or LlmServiceException ? ex.Message : "");
             throw;
         }
+    }
+
+    // The caller's success path and the call's own end both get here; only the first one counts.
+    private void RecordUsageOnce(StrongBox<int> recorded, LlmResult result)
+    {
+        if (Interlocked.Exchange(ref recorded.Value, 1) == 0) budget.RecordUsage((long)result.InputTokens + result.OutputTokens);
     }
 
     private async Task<T> Counted<T>(LlmCall call, Func<Task<T>> begin)

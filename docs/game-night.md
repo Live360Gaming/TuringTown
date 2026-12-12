@@ -175,8 +175,10 @@ The optional `GameNight` section (`GameNightOptions`):
 ## Adding a game
 
 1. Write an `IGameEngine` (see `WittyBitsEngine` for a small one, `CloseCallEngine` for the smallest; `GameStages` and
-   `GameClock` do the stage and pause plumbing, `TutorialGate` a how-to-play and `ContinueGate` a Results screen the
-   host continues from; take an `IRandomSource` for every pick, order and bot delay, so a test can pin them). Its `PlayAsync` ends when the game is over and returns a `GameResult`: awards to seats or to a side (see
+   `GameClock` do the stage and pause plumbing (`GameClock.RunStageAsync` runs the bots for a stage and stops them when
+   it ends, `GameClock.BotDelay` picks a bot's pause within it), `StageSignal` ends a stage early once everyone is done,
+   `SeatPoints` keeps a count per seat (points, or a tally for an accolade), `TutorialGate` a how-to-play and
+   `ContinueGate` a Results screen the host continues from; take an `IRandomSource` for every pick, order and bot delay, so a test can pin them). Its `PlayAsync` ends when the game is over and returns a `GameResult`: awards to seats or to a side (see
    "Score" above). It never resets the room. Everything else is opt-in: implement only the capabilities
    in `Services/Games/EngineCapabilities.cs` the game has (`IHasPause`, `IHasTutorial`, `IAwaitsContinue` for a Results
    screen the host continues from, `IHasChat`, `IRevealsSeats`, `IHasSecrets`, `IKnowsYourTurn`, `IWatchesPresence`).
@@ -203,7 +205,7 @@ The optional `GameNight` section (`GameNightOptions`):
 4. Add `minigames/<id>/` on the client; core finds it by folder, so no core file changes:
    - `index.js` exporting `SCENES`, the scenes keyed `<GameId>Host<Stage>` and `<GameId>Player<Stage>` (a tutorial is
      `core/stage/HostTutorial.js` and `PlayerTutorial.js` with the game's steps);
-   - `game.js` exporting `GAME = {id, trackFor}` (the music for each stage, from its `music.js`), plus the optional hooks
+   - `game.js` exporting `GAME = {id, trackFor}` (the music for each stage, from its `music.js`: a `stageTracks({Stage: TRACK.name})` table), plus the optional hooks
      `narrationScope(state)` and `showsSecret(state)` (see `minigames/games.js`);
    - `api.js` with one function per action, over `session.act(action, payload)`;
    - `data/game.json`, and `data/narration.json` for recorded lines (the same entries as `narration/manifest.json`;

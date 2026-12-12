@@ -18,15 +18,12 @@ export class TuringTownHostVoting extends HostStage {
         const final = data?.kind === 'Final';
         this.setTitle(roundTitle(this.session.state));
         // The vote on the five questions: everyone's answers side by side.
-        // The screen object is reused, so forget the last vote's counter.
-        this.progressText = null;
-        // How many have voted goes in the header (a count and a bar), clear of everything else.
-        this.listen(this.session, 'progress', () => this.showProgress());
         if (data?.kind === 'RapidFire') {
             this.setInstruction('Who seems off? Tap them on your phone. Nobody leaves yet.');
             this.speak('tap', data.hostLine);
             this.showAnswers(data);
-            this.showProgress();
+            // How many have voted goes in the header (a count and a bar), clear of the answers.
+            this.followProgress();
             return;
         }
 
@@ -38,10 +35,10 @@ export class TuringTownHostVoting extends HostStage {
             this.platedText(HOST_CENTER_X, y, meter, textStyle('meta', {fontSize: '20px'}), {padX: 14, padY: 6});
             y += 50;
         }
-        this.progressText = this.platedText(HOST_CENTER_X, y, '', textStyle('instruction', {fontSize: '30px'}), {padX: 22, padY: 8});
+        const voted = this.platedText(HOST_CENTER_X, y, '', textStyle('instruction', {fontSize: '30px'}), {padX: 22, padY: 8});
 
         createTable(this);
-        this.showProgress();
+        this.followProgress((done, total) => voted.setText(total > 0 ? `${done} of ${total} voted` : ''));
     }
 
     /**
@@ -83,11 +80,5 @@ export class TuringTownHostVoting extends HostStage {
                 y += t.height + gap;
             });
         });
-    }
-
-    showProgress() {
-        const {done, total} = this.session.progress;
-        if (this.progressText) this.progressText.setText(total > 0 ? `${done} of ${total} voted` : '');
-        else this.setProgress(done, total);
     }
 }

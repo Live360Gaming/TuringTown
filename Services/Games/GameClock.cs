@@ -127,6 +127,34 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
         }
     }
 
+    /// <summary>
+    /// Runs a stage that others take part in: <paramref name="start"/> starts their work (the bots') with a token that
+    /// is cancelled when the stage ends, then <paramref name="started"/> runs (if any), then this waits for
+    /// <paramref name="duration"/> or <paramref name="signal"/>, stops the work and waits for all of it to finish.
+    /// Throws if the game is cancelled meanwhile.
+    /// </summary>
+    public async Task RunStageAsync(TimeSpan duration, Task? signal, Func<CancellationToken, IEnumerable<Task>> start,
+        Func<Task>? started = null)
+    {
+        using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(gameToken);
+        Task[] work = start(stage.Token).ToArray();
+        if (started is not null) await started();
+        await WaitAsync(duration, signal);
+        stage.Cancel();
+        await Task.WhenAll(work);
+    }
+
     public static TimeSpan RandomDelay(int minMs, int maxMs, IRandomSource? random = null) =>
         TimeSpan.FromMilliseconds(maxMs <= minMs ? minMs : (random ?? CryptoRandomSource.Instance).Next(minMs, maxMs + 1));
+
+    /// <summary>
+    /// How long a bot waits before acting in a stage of <paramref name="stageLength"/>: a random pause from
+    /// <paramref name="minMs"/> to <paramref name="maxMs"/>, cut so it still acts <paramref name="marginMs"/> before
+    /// the stage ends.
+    /// </summary>
+    public static TimeSpan BotDelay(int minMs, int maxMs, TimeSpan stageLength, IRandomSource random, int marginMs = 2000)
+    {
+        int latest = (int)Math.Max(0, Math.Min(maxMs, stageLength.TotalMilliseconds - marginMs));
+        return RandomDelay(Math.Min(minMs, latest), latest, random);
+    }
 }

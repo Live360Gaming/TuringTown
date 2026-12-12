@@ -4,7 +4,7 @@ import {NetworkManager, serverBase} from "../../core/network.js";
 import {enterFullWindow, safeInsets} from "../../core/scaling.js";
 import {createTextButton} from "../../core/ui/Button.js";
 import {drawPanel} from "../../core/ui/Panel.js";
-import {COLORS, textStyle} from "../../core/theme.js";
+import {COLORS, textStyle, textResolution} from "../../core/theme.js";
 import {measure} from "../../core/stage/playerMetrics.js";
 import {visibleArea, watchViewport} from "../../core/viewport.js";
 import {forgetLeftSeat, leftSeat, loadCredentials, saveCredentials} from "../../core/session.js";
@@ -39,7 +39,7 @@ export class Player extends Scene {
 
         this.titleText = this.add.text(0, 0, 'Enter Room Code', textStyle('title', {strokeThickness: 0}))
             .setOrigin(0.5)
-            .setResolution(window.devicePixelRatio);
+            .setResolution(textResolution());
 
         // A real HTML input so phones bring up their keyboard.
         this.codeInput = this.add.dom(0, 0, 'input', {
@@ -66,7 +66,7 @@ export class Player extends Scene {
 
         this.statusText = this.add.text(0, 0, '', textStyle('body', {color: COLORS.text, align: 'center', wordWrap: {width: 300, useAdvancedWrap: true}}))
             .setOrigin(0.5)
-            .setResolution(window.devicePixelRatio);
+            .setResolution(textResolution());
 
         this.joinBtn = createTextButton(this, 0, 0, 'Join', () => this.join(), {variant: 'primary'});
         this.quitBtn = createTextButton(this, 0, 0, 'Back', () => this.quit(), {variant: 'ghost'});

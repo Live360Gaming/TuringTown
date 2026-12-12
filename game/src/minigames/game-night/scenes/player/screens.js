@@ -1,6 +1,6 @@
 import {goodbyeText} from '../../quips.js';
 import {saboteurLine} from '../../../../core/lineup.js';
-import {NightScreen} from './NightScreen.js';
+import {NightScreen} from '../../../../core/stage/NightScreen.js';
 
 // The night's own stages on the phone. The TV shows the detail; the phone says where things stand.
 

@@ -70,6 +70,12 @@ internal sealed partial class Boundaries
             "TryUpdateSettings", "TryGetPlayer", "TryGetSeat", "GetPlayerInfo", "GetRoster", "GetSeats",
             "Snapshot", "GetSnapshot", "SetState", "TryUpdateState", "RecordProgress", "ResetToLobby",
             "AssignSaboteur", "Eliminate", "ReviveAll", "GameMemory"
+        ],
+        // Room keeps who is connected here; like Room, it names no game.
+        [typeof(Models.RoomPresence)] =
+        [
+            "HostClaimed", "HostConnected", "ClaimHost", "ReleaseHost", "IsConnected", "ConnectionOf", "DisconnectCount",
+            "Connect", "Disconnect", "Forget"
         ]
     };
 

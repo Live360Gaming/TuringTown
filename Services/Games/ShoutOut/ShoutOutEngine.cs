@@ -40,10 +40,10 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
-    private readonly Dictionary<Guid, int> _points = [];
+    private readonly SeatPoints _points = new();
 
     // For the Finale: right answers per seat, and the questions nobody got (text, right answer, how many tried).
-    private readonly Dictionary<Guid, int> _right = [];
+    private readonly SeatPoints _right = new();
     private readonly List<(string Text, string Answer, int Tries)> _stumpers = [];
     private IReadOnlyList<TriviaCategory> _offered = [];
     private readonly Dictionary<Guid, string[]> _categoryVotes = [];
@@ -54,7 +54,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
     private Guid? _buzzer;
     private string? _answer;
     private IReadOnlyList<TriviaOption> _options = [];
-    private TaskCompletionSource _signal = GameClock.NewSignal();
+    private readonly StageSignal _signal = new();
 
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
@@ -127,7 +127,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
             await RunResultsAsync();
 
             lock (_gate)
-                return new GameResult(true, _points.Select(p => Award.ForSeat(p.Key, p.Value, "points")).ToArray(), []) with
+                return new GameResult(true, _points.Awards("points"), []) with
                 {
                     // The question that beat the most buzzers (or, if all were beaten, none), and who knew the most.
                     Highlights = _stumpers.OrderByDescending(s => s.Tries).Take(1)
@@ -150,12 +150,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         return GameResult.Failed;
     }
 
-    private async Task RunTutorialAsync()
-    {
-        TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
-        await _stages.EnterAsync(ShoutOutStages.Tutorial, 0, 0, max, null);
-        await _clock.WaitAsync(max, _tutorial.Done);
-    }
+    private Task RunTutorialAsync() => _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
 
     /// <summary>
     /// The categories to vote on: the ones the AI made up for this room (passing the content filter, never last game's),
@@ -210,17 +205,8 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
             _logger.LogWarning("Room {Room}: {Rejected} of {Total} generated trivia questions were rejected", _room.Code, generated.Count - kept, generated.Count);
         if (generated.Count > 0 && kept < count) AiFallback.Count("trivia_topup");
 
-        List<TriviaQuestion> allowed = [];
-        foreach (TriviaQuestion q in questions)
-            if (await AllowedAsync(q, policy)) allowed.Add(q);
-        return allowed;
-    }
-
-    private async Task<bool> AllowedAsync(TriviaQuestion q, ContentPolicy policy)
-    {
-        foreach (string text in q.Options.Prepend(q.Text))
-            if (!await _contentFilter.IsAllowedAsync(text, policy, _cts.Token)) return false;
-        return true;
+        // Each question and its options, a few checks at a time (about a hundred texts when the service is on).
+        return await _contentFilter.WhereAllowedAsync(questions, q => q.Options.Prepend(q.Text), policy, _cts.Token);
     }
 
     /// <summary>The chosen categories' questions first, then the rest, spread so one category does not come in a run.</summary>
@@ -245,7 +231,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         lock (_gate)
         {
             _categoryVotes.Clear();
-            _signal = GameClock.NewSignal();
+            _signal.Reset();
         }
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.CategoriesSeconds);
@@ -253,12 +239,8 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         await UpdateProgressAsync();
 
         // Bots vote too, so the count of votes says nothing about how many humans there are.
-        using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-        Task[] voters = _room.GetSeats().Where(s => s.IsBot).Select(s => BotCategoryVoteAsync(s.Id, offered, duration, stage.Token)).ToArray();
-
-        await _clock.WaitAsync(duration, CurrentSignal());
-        stage.Cancel();
-        await Task.WhenAll(voters);
+        await _clock.RunStageAsync(duration, _signal.Task,
+            ct => _room.GetSeats().Where(s => s.IsBot).Select(s => BotCategoryVoteAsync(s.Id, offered, duration, ct)));
 
         lock (_gate)
         {
@@ -282,22 +264,16 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         lock (_gate)
-            return EngineKit.Standings(seats, _points);
+            return _points.Standings(seats);
     }
 
     private void AddPoints(Guid player, int points)
     {
         lock (_gate)
-            _points[player] = _points.GetValueOrDefault(player) + points;
+            _points.Add(player, points);
     }
 
     // ---------------------------------------------------------------- helpers
-
-    private Task CurrentSignal()
-    {
-        lock (_gate)
-            return _signal.Task;
-    }
 
     /// <summary>The category vote's progress (humans who are here, and every bot), ending it once everyone has voted.</summary>
     private async Task UpdateProgressAsync()
@@ -312,7 +288,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
             PlayerSeat[] required = _kit.RequiredSeats();
             total = required.Length;
             done = required.Count(s => _categoryVotes.ContainsKey(s.Id));
-            signal = _signal;
+            signal = _signal.Current;
         }
 
         await _kit.ReportProgressAsync(stageSeq, done, total, signal);

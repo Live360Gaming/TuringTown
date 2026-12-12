@@ -18,6 +18,15 @@ export default defineConfig({
         // Outputs directly into the ASP.NET Core wwwroot/game folder
         outDir: '../wwwroot',
         // Clears old hashed JS/asset files on each build (also suppresses Vite's outside-root warning)
-        emptyOutDir: true
+        emptyOutDir: true,
+        rollupOptions: {
+            output: {
+                // The libraries in chunks of their own: their hash only changes when they are upgraded, so a deploy does not
+                // make every phone download Phaser again (the server keeps hashed files for a year, see Program.cs).
+                manualChunks: {phaser: ['phaser'], signalr: ['@microsoft/signalr']},
+            },
+        },
+        // Phaser alone is over 1 MB minified; it is one cached file, not a sign of a bloated bundle.
+        chunkSizeWarningLimit: 1500,
     }
 });

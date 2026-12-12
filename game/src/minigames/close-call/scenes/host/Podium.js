@@ -1,5 +1,5 @@
 import {HostStage} from '../../../../core/stage/HostStage.js';
-import {drawFinalScores} from '../../../game-night/standings.js';
+import {drawFinalScores} from '../../../../core/ui/standings.js';
 
 // The end of Close Call: everyone's points this game. The night moves on by itself: Close Call has no Results screen
 // to continue from.

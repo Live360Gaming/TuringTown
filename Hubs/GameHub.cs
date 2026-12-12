@@ -94,6 +94,8 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         Context.Items[RoleKey] = "player";
         Context.Items[RoomKey] = room;
         Context.Items[PlayerKey] = player.Id;
+        // A retry on the connection that already holds the seat changes nothing the room can see, so it is not told again.
+        bool retry = room.IsCurrentConnection(player.Id, Context.ConnectionId);
         await Groups.AddToGroupAsync(Context.ConnectionId, room.Code.ToString());
 
         // The newest connection owns the seat. An older one (another tab, or a phone that came back on a new
@@ -104,8 +106,11 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
             await broadcaster.SeatTaken(room, previous);
         }
 
-        await broadcaster.RosterChanged(room);
-        await NotifyPresence(room);
+        if (!retry)
+        {
+            await broadcaster.RosterChanged(room);
+            await NotifyPresence(room);
+        }
         return BuildJoinResult(room, player.Id);
     }
 
@@ -253,6 +258,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
     public async Task<PlayerInfo?> ChangeCharacter(string characterId)
     {
         (Room room, Guid playerId) = RequirePlayer();
+        string? before = room.GetPlayerInfo(playerId)?.CharacterId;
         string? error = room.TryChangeCharacter(playerId, characterId) switch
         {
             CharacterChangeError.None => null,
@@ -260,7 +266,8 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
             _ => "Unknown character."
         };
         Throw(error);
-        await broadcaster.RosterChanged(room);
+        // Picking the face you already have changes nothing, so the room is not told again.
+        if (before != characterId) await broadcaster.RosterChanged(room);
         return room.GetPlayerInfo(playerId);
     }
 
@@ -268,6 +275,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
     public async Task SetReady(bool ready)
     {
         (Room room, Guid playerId) = RequirePlayer();
+        bool? before = room.GetPlayerInfo(playerId)?.Ready;
         string? error = room.TrySetReady(playerId, ready) switch
         {
             ReadyError.None => null,
@@ -275,7 +283,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
             _ => "Join the room first."
         };
         Throw(error);
-        await broadcaster.RosterChanged(room);
+        if (before != ready) await broadcaster.RosterChanged(room);
     }
 
     // ---------------------------------------------------------------- helpers

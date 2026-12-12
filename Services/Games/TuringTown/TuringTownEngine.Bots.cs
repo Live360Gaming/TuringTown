@@ -152,6 +152,9 @@ public sealed partial class TuringTownEngine
         {
             int posted = 0;
             int attempt = 0;
+            int quietTurns = 0;
+            // How many chat lines there were when this bot last asked its agent (-1: it has not asked yet).
+            long seen = -1;
             // Quiet turns do not use up the budget, so cap the attempts as well.
             while (attempt < _opt.BotMessagesPerRound * 3 && posted < _opt.BotMessagesPerRound)
             {
@@ -163,20 +166,37 @@ public sealed partial class TuringTownEngine
                     continue;
                 }
 
-                attempt++;
                 await WaitForTurnAsync(bot, ct);
 
                 // Too close to the end to think of a line and type it. Like a person the timer catches mid-sentence, the
                 // bot just shows as typing until the discussion ends, with no message and no call to the agent.
-                if (DiscussionLeft() is { } left && left < TimeSpan.FromMilliseconds(_opt.BotLastLineMs))
+                if (DiscussionLeft() is { } left && left < LastLineCutoff(bot))
                 {
                     await TypeUntilTheEndAsync(bot, left, ct);
                     break;
                 }
 
+                // Nothing said since this bot last asked, and nobody waiting on it: asking again would almost always come
+                // back SKIP, and every ask is a paid model call. Like a person in a quiet chat it waits; after a couple of
+                // quiet turns it asks anyway, so a lull can still be broken.
+                bool nothingNew;
+                lock (_gate)
+                    nothingNew = _chatLines == seen && !_wake.Contains(bot.Id)
+                                 && !(_pendingMentions.TryGetValue(bot.Id, out List<ChatLine>? waiting) && waiting.Count > 0);
+                if (nothingNew && quietTurns < MaxQuietTurns)
+                {
+                    quietTurns++;
+                    // A short wait of its own, so a game configured with no pause between turns does not spin here.
+                    await _clock.Delay(TimeSpan.FromMilliseconds(250), ct);
+                    continue;
+                }
+                quietTurns = 0;
+                attempt++;
+
                 ChatRequest request;
                 lock (_gate)
                 {
+                    seen = _chatLines;
                     // Hand over what was said to the bot since it last spoke, and start collecting afresh.
                     ChatLine[] mentions = [];
                     if (_pendingMentions.TryGetValue(bot.Id, out List<ChatLine>? pending))
@@ -231,6 +251,8 @@ public sealed partial class TuringTownEngine
                     {
                         if (!_ownLines.TryGetValue(bot.Id, out List<string>? lines)) _ownLines[bot.Id] = lines = [];
                         lines.Add(line.Trim());
+                        // Its own line is nothing new to it; anyone else's that came in meanwhile still is.
+                        seen++;
                     }
                 }
             }
@@ -323,6 +345,22 @@ public sealed partial class TuringTownEngine
     {
         lock (_gate)
             return _wake.Contains(bot.Id);
+    }
+
+    /// <summary>Quiet turns in a row a bot waits out without asking its agent (see BotChatLoopAsync).</summary>
+    internal const int MaxQuietTurns = 2;
+
+    /// <summary>
+    /// The least discussion time left for a bot to start a line: <see cref="TuringTownOptions.BotLastLineMs"/>, or longer
+    /// when this bot's agent usually takes longer than that to answer (typing can shrink to nothing, the answer cannot), so
+    /// it does not pay for a line that would arrive after the chat has closed.
+    /// </summary>
+    private TimeSpan LastLineCutoff(PlayerSeat bot)
+    {
+        double latency;
+        lock (_gate)
+            latency = _latencyMs.GetValueOrDefault(bot.Id);
+        return TimeSpan.FromMilliseconds(Math.Max(_opt.BotLastLineMs, latency + _opt.BotEndMarginMs));
     }
 
     private void NoteLatency(PlayerSeat bot, TimeSpan took)

@@ -37,7 +37,7 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
             const index = this.index;
             this.answers[index] = input.value;
             this.pending?.remove();
-            this.pending = this.time.delayedCall(SEND_AFTER_MS, () => this.send(index));
+            this.pending = this.time.delayedCall(SEND_AFTER_MS, () => this.sendAnswer(index));
         });
         // Leaving the box (the keyboard closes, the phone locks) sends at once, and so does the screen closing.
         input.addEventListener('blur', () => this.flush());
@@ -66,7 +66,7 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
     flush() {
         this.pending?.remove();
         this.pending = null;
-        if (this.answers) this.send(this.index);
+        if (this.answers) this.sendAnswer(this.index);
     }
 
     move(step) {
@@ -83,7 +83,7 @@ export class TuringTownPlayerRapidFire extends PlayerStage {
         }
     }
 
-    async send(index) {
+    async sendAnswer(index) {
         const text = (this.answers[index] ?? '').trim();
         if (!text || text === this.sent[index]) return;
         this.sent[index] = text;

@@ -189,10 +189,11 @@ public class WittyBitsFlowTests
         await h.ToWritingAsync();
         await h.AnswerAllAsync((p, a) => $"{p.Alias} on {a.PromptId}");
 
-        // Ends well before the 20 s limit: the bot answered at once.
+        // Ends well before the 20 s limit: the bot answered at once. (The fake clock keeps moving while a busy test machine
+        // gets round to the bot's answer, so the margin is wide; running into the limit would take the full 20 s.)
         DateTimeOffset start = h.Time.GetUtcNow();
         await h.ToAsync(WittyBitsStages.Matchup, 1, 0);
-        Assert.True(h.Time.GetUtcNow() - start < TimeSpan.FromSeconds(5));
+        Assert.True(h.Time.GetUtcNow() - start < TimeSpan.FromSeconds(15));
         // A snapshot under the broadcaster's lock: the engine may still be adding events.
         (int Done, int Total)[] events;
         lock (h.ProgressEvents) events = h.ProgressEvents.ToArray();

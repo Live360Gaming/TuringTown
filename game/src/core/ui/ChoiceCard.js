@@ -1,5 +1,5 @@
 import {addHoverFill, BTN} from './Button.js';
-import {COLORS, HEX, textStyle} from '../theme.js';
+import {COLORS, HEX, textStyle, textResolution} from '../theme.js';
 import {pulse} from './motion.js';
 
 const PICKED = HEX.green;
@@ -16,7 +16,7 @@ export function createChoiceCard(scene, label, onTap, {dim = false, align = 'cen
     const bg = scene.add.rectangle(0, 0, 10, 10, BTN).setStrokeStyle(3, 0xffffff);
     const text = scene.add.text(0, 0, label, textStyle('name', {
         color: dim ? COLORS.textDim : COLORS.text, align, wordWrap: {width: 200, useAdvancedWrap: true},
-    })).setOrigin(0.5).setResolution(window.devicePixelRatio || 1);
+    })).setOrigin(0.5).setResolution(textResolution());
     const card = scene.add.container(0, 0, [bg, text]);
     card.bg = bg;
     card.label = text;

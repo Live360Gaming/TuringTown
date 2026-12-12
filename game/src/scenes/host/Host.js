@@ -1,4 +1,3 @@
-import * as Phaser from "phaser";
 import {Scene} from "phaser";
 import {HOST_CENTER_X, HOST_HEIGHT, HOST_WIDTH, PLACEHOLDER_KEYS} from "../../constants.js";
 import {assetPath} from "../../core/season.js";
@@ -7,20 +6,18 @@ import {enterFixedSize, fitImageToScreen} from "../../core/scaling.js";
 import {applyVolume} from "../../core/hostSettings.js";
 import {createTextButton} from "../../core/ui/Button.js";
 import {hubErrorMessage} from "../../core/gameHub.js";
-import {createPlaceholderAvatar} from "../../core/characters.js";
 import {COLORS, HEX, prefersReducedMotion, textStyle} from "../../core/theme.js";
-import {drawPlate} from "../../core/ui/Plate.js";
 import {GameSession, getSession, leaveToMenu, loadHostSeat, saveHostSeat, setSession} from "../../core/session.js";
 import {openOverlay, setInputEnabled} from "../../core/stage/overlay.js";
 import {getMusic, LOBBY_TRACK, loadStageMusic, playTrack} from "../../core/music.js";
-import {lineupLine} from "../../core/lineup.js";
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
-import {popIn, pulse} from "../../core/ui/motion.js";
 import {getNarration} from "../../core/narration/index.js";
 import {LobbyBanter} from "../../core/narration/banter.js";
 import {keysIn, narrationEntry} from "../../narration/registry.js";
 import {showCaption} from "../../core/ui/Caption.js";
+import {GamePicker} from "./GamePicker.js";
+import {LobbyLineup} from "./LobbyLineup.js";
 
 // The gag caption: between the games panel and the heads of the lineup.
 const GAG_Y = 400;
@@ -38,28 +35,10 @@ const START_W = 250;
 const SETTINGS_X = MARQUEE_RIGHT - 28 - SETTINGS_W / 2;
 const START_X = SETTINGS_X - SETTINGS_W / 2 - 16 - START_W / 2;
 
-// The games panel under the marquee: a row of chips (AI picks, then one per game), then the toggles row (the Saboteur
-// and, for a single game, the final reveal).
-const PANEL_TOP = 120;
-const LINEUP_Y = 150;
-const GAMES_LABEL_Y = 190;
-const GAMES_ROW_Y = 238;
-const REVEAL_ROW_Y = 298;
-const CHIP_W = 230;
-const CHIP_GAP = 16;
-const TOGGLE_W = 340;
-
-// The Saboteur setting (RoomSettings.Saboteur on the server): its chip's words, and what a tap moves it to.
-const SABOTEUR_MODES = {
-    Off: {label: 'OFF', next: 'On'},
-    On: {label: 'ON ✓', next: 'AiDecides'},
-    AiDecides: {label: 'AI DECIDES ✓', next: 'Off'},
-};
-
 // The host's lobby. It creates the room once, then keeps the GameSession for the whole visit: when a game ends the
 // director brings the host back here and the same room is reused (see core/director.js).
 // The TV's own art, which no phone draws: its background, the lobby's mystery silhouettes and Turing Town's table
-// (about 13 MB). Loaded here rather than in the Preloader, so a phone never downloads it. A key already loaded (a
+// (about 1 MB). Loaded here rather than in the Preloader, so a phone never downloads it. A key already loaded (a
 // second visit) is not fetched again.
 function loadTvArt(scene) {
     const load = (key, file) => {
@@ -70,9 +49,11 @@ function loadTvArt(scene) {
     load('table', 'table.png');
     scene.load.setPath('assets/characters');
     PLACEHOLDER_KEYS.forEach(key => load(key, `${key}.png`));
-    // A sound only the TV plays: an answer that wins every vote crashing into the others (see core/ui/motion.js knockOut).
+    // Sounds only the TV plays: an answer that wins every vote crashing into the others (see core/ui/motion.js
+    // knockOut), and the chat sound shared by every game (a message arrives on the TV).
     scene.load.setPath('audio');
     if (!scene.cache.audio.exists('crash_sfx')) scene.load.audio('crash_sfx', 'shared/sfx/crash_sfx.mp3');
+    if (!scene.cache.audio.exists('message_sfx2')) scene.load.audio('message_sfx2', 'shared/sfx/message_sfx2.mp3');
 }
 
 export class Host extends Scene {
@@ -98,15 +79,11 @@ export class Host extends Scene {
         this.visit = beginVisit(this);
         // Who was ready when this visit last looked (a reused scene must not compare against an old visit's list).
         this.readyIds = null;
-        // The seats, and the ready seats, the lineup last drew this visit: only a change animates (null: draw still).
-        this.shownIds = null;
-        this.shownReady = null;
         const visit = this.visit;
         this.savingGames = false;
         this.startPulse = null;
         this.starting = false;
-        this.rosterItems = [];
-        this.placeholderOf = new Map();
+        this.lineup = new LobbyLineup(this);
         this.banter = null;
         this.gag = null;
         this.knownIds = null;
@@ -129,18 +106,12 @@ export class Host extends Scene {
         this.startBtn = createTextButton(this, START_X, MARQUEE_Y + MARQUEE_H / 2, 'Start Game', () => this.startGame(),
             {width: START_W, height: 60, fontSize: '26px', variant: 'primary'});
         this.startBtn.setEnabled(false);
-        // The games panel: one plate behind the lineup line, the hint and the chips (sized in drawGames).
-        this.gamesPanel = this.add.graphics();
+        // The games panel (see GamePicker.js): a tap sends the change, and the server's answer redraws it.
+        this.games = new GamePicker(this, {onChange: change => this.saveGames(change)});
         // Errors (room could not be created, game could not start) show just under the games panel.
         this.statusText = this.add.text(HOST_CENTER_X, 0, '',
             textStyle('bodyOnArt', {fontSize: '22px', color: COLORS.pink})).setOrigin(0.5);
         createTextButton(this, SETTINGS_X, MARQUEE_Y + MARQUEE_H / 2, 'Settings', () => this.openOverlay('HostSettings'), {width: SETTINGS_W, height: 60, fontSize: '24px'});
-        // What tonight is: the games (the AI's pick or the host's), and the side with more points at the end wins.
-        this.lineupText = this.add.text(HOST_CENTER_X, LINEUP_Y, '',
-            textStyle('instruction', {fontSize: '24px', color: COLORS.cyan, align: 'center', wordWrap: {width: 1000, useAdvancedWrap: true}})).setOrigin(0.5);
-        this.add.text(HOST_CENTER_X, GAMES_LABEL_Y, 'Tap the games in the order to play them, or let the AI pick',
-            textStyle('name', {fontSize: '20px', color: COLORS.textMuted})).setOrigin(0.5);
-        this.gameChips = [];
         this.drawGames();
 
         // Initialize the network manager
@@ -334,108 +305,10 @@ export class Host extends Scene {
         this.pulseStart(startable);
     }
 
-    /** Each player keeps the same silhouette for as long as they are in the lobby (the roster is sorted by name). */
-    placeholderIndex(player) {
-        if (!this.placeholderOf.has(player.id)) {
-            const used = new Set(this.placeholderOf.values());
-            let index = 0;
-            while (used.has(index)) index++;
-            this.placeholderOf.set(player.id, index);
-        }
-        return this.placeholderOf.get(player.id);
-    }
-
-    /**
-     * Draws the lineup on the floor: one slot for each seat the room allows, filled by the players who have joined.
-     * Seats still open show a dashed circle, so everyone can see how many are expected.
-     */
+    /** The lineup on the floor (see LobbyLineup.js), and the marquee's count and Start button. */
     drawRoster(roster) {
-        this.rosterItems.forEach(item => item.destroy());
-        this.rosterItems = [];
-        // Forget silhouettes of players who are gone, so their pick can be reused.
-        const ids = new Set(roster.map(p => p.id));
-        for (const id of this.placeholderOf.keys()) if (!ids.has(id)) this.placeholderOf.delete(id);
-
-        const slots = Math.max(this.state?.settings?.maxPlayers ?? 0, roster.length, 1);
-        const gap = Math.min(250, (HOST_WIDTH - 180) / slots);
-        const size = Math.min(180, gap * 0.82);
-        const startX = HOST_CENTER_X - ((slots - 1) * gap) / 2;
-        const feet = 640;
-        const y = feet - size / 2;
-
-        // The first drawing of a visit stays still; after that a new seat pops in and a newly ready badge pulses.
-        const shown = this.shownIds;
-        const shownReady = this.shownReady;
-        this.shownIds = ids;
-        this.shownReady = new Set(roster.filter(p => p.ready).map(p => p.id));
-
-        for (let i = 0; i < slots; i++) {
-            const x = startX + i * gap;
-            const player = roster[i];
-            if (player) {
-                const avatar = createPlaceholderAvatar(this, x, y, size, this.placeholderIndex(player), {dim: !player.connected});
-                this.rosterItems.push(avatar);
-                // Ready players are covered in green and cut to the ring drawn around them.
-                if (player.ready) this.rosterItems.push(...this.drawReadyOverlay(avatar, x, y, size));
-                const badge = this.drawReadyBadge(x, feet + 28, player.ready);
-                this.rosterItems.push(badge);
-                if (shown && !shown.has(player.id)) popIn(this, avatar);
-                else if (shownReady && player.ready && !shownReady.has(player.id)) pulse(this, badge, {scale: 1.15, duration: 180});
-                if (!player.connected) {
-                    this.rosterItems.push(this.add.text(x, feet + 56, 'Reconnecting…',
-                        textStyle('bodyOnArt', {fontSize: '16px', color: COLORS.pink})).setOrigin(0.5));
-                }
-            } else {
-                this.rosterItems.push(this.drawEmptySeat(x, y, size));
-            }
-        }
+        this.lineup.draw(roster, this.state?.settings?.maxPlayers);
         this.updateLobbyStatus();
-    }
-
-    /**
-     * A green wash over the character's shape (same art, tinted and added on top), a glowing ring around it, and the
-     * character clipped to that ring so nothing pokes out past it. Returns the ring and the mask shape, which the
-     * caller destroys along with the avatar.
-     */
-    drawReadyOverlay(avatar, x, y, size) {
-        const wash = this.add.image(0, 0, avatar.list[0].texture.key).setDisplaySize(size, size)
-            .setTintFill(HEX.green).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.4);
-        avatar.add(wash);
-        const radius = size * 0.44;
-        const clip = this.make.graphics({x, y}, false).fillStyle(0xffffff).fillCircle(0, 0, radius);
-        avatar.setMask(clip.createGeometryMask());
-        const ring = this.add.graphics().setPosition(x, y).setAlpha(avatar.alpha)
-            .lineStyle(12, HEX.green, 0.18).strokeCircle(0, 0, radius)
-            .lineStyle(4, HEX.green, 0.95).strokeCircle(0, 0, radius);
-        return [ring, clip];
-    }
-
-    /** "READY" in a solid green pill, or "NOT READY" in a dark pill with a gold edge: distinct by color and shape. */
-    drawReadyBadge(x, y, ready) {
-        const label = this.add.text(0, 0, ready ? 'READY ✓' : 'NOT READY', textStyle('meta', {fontSize: '18px', color: ready ? COLORS.bgDeep : COLORS.gold})).setOrigin(0.5);
-        const w = label.width + 28, h = 30;
-        const bg = this.add.graphics();
-        if (ready) bg.fillStyle(HEX.green, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-        else bg.fillStyle(HEX.bgDeep, 0.9).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2).lineStyle(2, HEX.gold, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-        return this.add.container(x, y, [bg, label]);
-    }
-
-    /** A dashed circle with "Waiting..." for a seat nobody has taken. */
-    drawEmptySeat(x, y, size) {
-        const radius = size * 0.36;
-        const ring = this.add.graphics();
-        ring.fillStyle(HEX.bgDeep, 0.35).fillCircle(0, 0, radius);
-        ring.lineStyle(3, HEX.cyan, 0.7);
-        const segments = 20;
-        for (let k = 0; k < segments; k += 2) {
-            ring.beginPath();
-            ring.arc(0, 0, radius, (k / segments) * Math.PI * 2, ((k + 1) / segments) * Math.PI * 2);
-            ring.strokePath();
-        }
-        const label = this.add.text(0, 0, 'Waiting…', textStyle('bodyOnArt', {fontSize: '18px'})).setOrigin(0.5);
-        if (label.width > radius * 1.8) label.setScale(radius * 1.8 / label.width);
-        // The ring and its label are drawn around (0, 0) and the container puts them on the seat.
-        return this.add.container(x, y, [ring, label]);
     }
 
     /** Runs an overlay scene on top of the lobby and blocks lobby input (pointer and keyboard) until it closes. */
@@ -452,64 +325,9 @@ export class Host extends Scene {
         leaveToMenu(this);
     }
 
-    /**
-     * The games panel: "AI picks" and one chip per game the room offers. Tapping a game adds it to the order (its
-     * number shows on the chip) or takes it out; "AI picks" clears the order. Under them, the Saboteur setting (off, on,
-     * or the AI decides) and, with exactly one game picked, a toggle choosing whether the final reveal (every role,
-     * Humans vs AI) follows it. The server decides; this only redraws.
-     */
+    /** Redraws the games panel; errors go just under it. */
     drawGames() {
-        this.gameChips.forEach(chip => chip.destroy());
-        this.gameChips = [];
-        const {availableGames = [], settings = {}, phase} = this.state;
-        const picked = settings.games ?? [];
-        // One line: a long lineup shrinks to fit the panel instead of wrapping into the hint under it.
-        this.lineupText.setText(`GAME NIGHT: HUMANS VS AI. ${lineupLine(this.state)}`).setFontSize(24);
-        for (let size = 24; this.lineupText.height > size * 1.6 && size > 16; ) this.lineupText.setFontSize(size -= 1);
-
-        const chips = [{id: null, title: 'AI picks'}, ...availableGames];
-        const rowW = chips.length * CHIP_W + (chips.length - 1) * CHIP_GAP;
-        chips.forEach((game, i) => {
-            const order = game.id === null ? -1 : picked.indexOf(game.id);
-            const on = game.id === null ? picked.length === 0 : order >= 0;
-            const label = order >= 0 ? `${order + 1}. ${game.title}` : game.title;
-            const x = HOST_CENTER_X - rowW / 2 + CHIP_W / 2 + i * (CHIP_W + CHIP_GAP);
-            // Picked chips are solid green with their number; the rest are dark with a cyan edge.
-            const chip = createTextButton(this, x, GAMES_ROW_Y, on ? `✓ ${label}` : label, () => this.pickGame(game.id),
-                {width: CHIP_W, height: 56, fontSize: '22px', variant: on ? 'on' : 'chip'});
-            chip.setEnabled(phase === 'Lobby');
-            this.gameChips.push(chip);
-        });
-
-        // The toggles row: the Saboteur always, the final reveal beside it for a single game.
-        const single = picked.length === 1;
-        const saboteur = SABOTEUR_MODES[settings.saboteur] ? settings.saboteur : 'Off';
-        const toggle = createTextButton(this, single ? HOST_CENTER_X - TOGGLE_W / 2 - CHIP_GAP / 2 : HOST_CENTER_X, REVEAL_ROW_Y,
-            `Saboteur: ${SABOTEUR_MODES[saboteur].label}`, () => this.saveGames({saboteur: SABOTEUR_MODES[saboteur].next}),
-            {width: TOGGLE_W, height: 50, fontSize: '20px', variant: saboteur === 'Off' ? 'chip' : 'on'});
-        toggle.setEnabled(phase === 'Lobby');
-        this.gameChips.push(toggle);
-
-        if (single) {
-            const reveal = createTextButton(this, HOST_CENTER_X + TOGGLE_W / 2 + CHIP_GAP / 2, REVEAL_ROW_Y,
-                `Final reveal: ${settings.finalReveal ? 'ON ✓' : 'OFF'}`, () => this.saveGames({finalReveal: !settings.finalReveal}),
-                {width: TOGGLE_W, height: 50, fontSize: '20px', variant: settings.finalReveal ? 'on' : 'chip'});
-            reveal.setEnabled(phase === 'Lobby');
-            this.gameChips.push(reveal);
-        }
-
-        // The plate holds the toggles row; errors go just under it.
-        const panelW = Math.max(rowW, 1000) + 48;
-        const panelBottom = REVEAL_ROW_Y + 25 + 16;
-        drawPlate(this.gamesPanel, HOST_CENTER_X - panelW / 2, PANEL_TOP, panelW, panelBottom - PANEL_TOP);
-        this.statusText.setY(panelBottom + 22);
-    }
-
-    /** "AI picks" (id null) clears the order; a game is added to the end of the order, or taken out if it is in it. */
-    pickGame(id) {
-        const picked = this.state.settings?.games ?? [];
-        const games = id === null ? [] : picked.includes(id) ? picked.filter(g => g !== id) : [...picked, id];
-        this.saveGames({games});
+        this.statusText.setY(this.games.draw(this.state) + 22);
     }
 
     async saveGames(change) {
@@ -542,7 +360,7 @@ export class Host extends Scene {
         const seatsChanged = this.state?.settings?.maxPlayers !== state.settings?.maxPlayers;
         this.state = state;
         this.updateLobbyStatus();
-        if (this.gameChips) this.drawGames();
+        if (this.games) this.drawGames();
         // The lineup shows one seat per allowed player, so it is redrawn when the host changes the limit.
         if (seatsChanged && this.session) this.drawRoster(this.session.roster);
         this.events.emit('state', state);

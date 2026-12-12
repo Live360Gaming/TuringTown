@@ -1,13 +1,11 @@
-import * as Phaser from "phaser";
 import {Scene} from "phaser";
 import {enterFullWindow, safeInsets} from "../../core/scaling.js";
-import {createTextButton} from "../../core/ui/Button.js";
+import {CharacterPicker} from "../../core/ui/CharacterPicker.js";
 import {drawPanel} from "../../core/ui/Panel.js";
-import {COLORS, HEX, readableOn, textStyle} from "../../core/theme.js";
+import {COLORS, readableOn, textStyle, textResolution} from "../../core/theme.js";
 import {measure, MIN_TOUCH} from "../../core/stage/playerMetrics.js";
 import {hubErrorMessage} from "../../core/gameHub.js";
 import {createAvatar} from "../../core/characters.js";
-import {CHARACTER_KEYS} from "../../constants.js";
 import {lineupLine, saboteurLine} from "../../core/lineup.js";
 import {GameSession, getSession, leaveToMenu, setSession} from "../../core/session.js";
 import {listen} from "../../core/stage/listen.js";
@@ -18,10 +16,6 @@ import {buzz as vibrate} from "../../core/haptics.js";
 // Waiting screen: the player has joined and sees the alias and character the server gave them until the host
 // starts the game. It also keeps the GameSession for the whole visit; after a game ends the director brings the
 // player back here and the same session is reused (see core/director.js).
-const PICK_SIZE = 76;
-// A tap that moves less than this is a pick; more is a drag of the picker strip.
-const DRAG_SLOP = 8;
-
 export class PlayerLobby extends Scene {
     constructor() {
         super("PlayerLobby");
@@ -45,24 +39,10 @@ export class PlayerLobby extends Scene {
         // roster push redraws the avatar, so the change is found here); the first drawing does neither.
         this.shownCharacter = null;
         this.shownReady = null;
-        this.pickerTiles = [];
-        this.picker = {mode: 'grid', scroll: 0, maxScroll: 0, cell: 0, view: null, drag: null, centred: false};
-        // The tiles live in one container so the strip can scroll and be clipped; a single zone over the picker
-        // takes the taps and drags, so a tile hidden behind the clip can never be picked.
-        this.pickerStrip = this.add.container(0, 0);
-        this.pickerClip = this.make.graphics({}, false);
-        this.pickerZone = this.add.zone(0, 0, 1, 1).setOrigin(0, 0).setInteractive({useHandCursor: true});
-        this.pickerZone.on('pointerdown', this.pickerDown, this);
-        this.input.on('pointermove', this.pickerMove, this);
-        this.input.on('pointerup', this.pickerUp, this);
-        this.input.on('wheel', this.pickerWheel, this);
-        this.pickerPrev = createTextButton(this, 0, 0, '‹', () => this.scrollPicker(-1), {width: MIN_TOUCH, height: 70, fontSize: '40px', variant: 'ghost'});
-        this.pickerNext = createTextButton(this, 0, 0, '›', () => this.scrollPicker(1), {width: MIN_TOUCH, height: 70, fontSize: '40px', variant: 'ghost'});
-        this.pickerPrev.setVisible(false);
-        this.pickerNext.setVisible(false);
-        this.nameText = this.add.text(0, 0, '', textStyle('title', {color: COLORS.text, strokeThickness: 0})).setOrigin(0.5).setResolution(window.devicePixelRatio);
-        this.titleText = this.add.text(0, 0, '', textStyle('meta', {color: COLORS.cyan})).setOrigin(0.5).setResolution(window.devicePixelRatio);
-        this.statusText = this.add.text(0, 0, 'Connecting...', textStyle('body', {color: COLORS.text, align: 'center'})).setOrigin(0.5).setResolution(window.devicePixelRatio);
+        this.picker = new CharacterPicker(this, {onPick: key => this.pick(key)});
+        this.nameText = this.add.text(0, 0, '', textStyle('title', {color: COLORS.text, strokeThickness: 0})).setOrigin(0.5).setResolution(textResolution());
+        this.titleText = this.add.text(0, 0, '', textStyle('meta', {color: COLORS.cyan})).setOrigin(0.5).setResolution(textResolution());
+        this.statusText = this.add.text(0, 0, 'Connecting...', textStyle('body', {color: COLORS.text, align: 'center'})).setOrigin(0.5).setResolution(textResolution());
         this.readyBtn = createTextButton(this, 0, 0, "I'm ready", () => this.toggleReady(), {variant: 'primary'});
         // Only the first player to join (the leader) sees this one.
         this.startBtn = createTextButton(this, 0, 0, 'Start Game', () => this.startGame());
@@ -128,11 +108,16 @@ export class PlayerLobby extends Scene {
         // The director may already have moved us on to a game screen.
         if (!you || !this.visit.live || !this.scene.isActive()) return;
 
-        this.avatar?.destroy();
-        this.avatar = createAvatar(this, 0, 0, 200, you);
+        // A new avatar only when the character changed (show runs on every roster update).
+        const look = this.session.spriteKey(you);
+        if (!this.avatar?.active || this.avatarLook !== look) {
+            this.avatar?.destroy();
+            this.avatar = createAvatar(this, 0, 0, 200, you);
+            this.avatarLook = look;
+        }
         this.nameText.setText(you.alias).setColor(readableOn(you.color));
         this.titleText.setText(`You're in ${this.session.roomCode}`);
-        this.refreshPicker();
+        this.picker.refresh(you.characterId);
         this.updateReady();
         this.layout();
         if (this.shownCharacter && this.shownCharacter !== you.characterId) motion.popIn(this, this.avatar);
@@ -218,95 +203,6 @@ export class PlayerLobby extends Scene {
         }
     }
 
-    /** One tile per character, made once; refreshPicker() keeps them up to date with the roster. */
-    buildPicker() {
-        for (const key of CHARACTER_KEYS) {
-            const img = this.add.image(0, 0, key).setDisplaySize(PICK_SIZE, PICK_SIZE);
-            const ring = this.add.graphics();
-            const tile = this.add.container(0, 0, [img, ring]).setSize(PICK_SIZE, PICK_SIZE);
-            tile.key = key;
-            tile.ring = ring;
-            this.pickerStrip.add(tile);
-            this.pickerTiles.push(tile);
-        }
-    }
-
-    /**
-     * Yours is outlined; any other can be tapped. Two players may wear the same face: the lobby does not say who
-     * has which, because the bots pick theirs from the same faces when the game starts.
-     */
-    refreshPicker() {
-        if (this.pickerTiles.length === 0) this.buildPicker();
-        const you = this.session.you;
-        for (const tile of this.pickerTiles) {
-            const mine = tile.key === you.characterId;
-            tile.mine = mine;
-            tile.ring.clear()
-                .lineStyle(mine ? 5 : 2, mine ? HEX.cyan : HEX.border, 1)
-                .strokeRoundedRect(-PICK_SIZE / 2, -PICK_SIZE / 2, PICK_SIZE, PICK_SIZE, 10);
-        }
-    }
-
-    /** The tile under a screen point, or null (also null for a point the strip's clip hides). */
-    tileAt(x, y) {
-        const {cell, view} = this.picker;
-        if (view && (x < view.x || x > view.x + view.w)) return null;
-        return this.pickerTiles.find(t =>
-            Math.abs(x - (this.pickerStrip.x + t.x)) <= cell / 2 && Math.abs(y - t.y) <= cell / 2) ?? null;
-    }
-
-    pickerDown(pointer) {
-        this.picker.drag = {startX: pointer.x, startScroll: this.picker.scroll, moved: false};
-    }
-
-    pickerMove(pointer) {
-        const drag = this.picker.drag;
-        if (!drag || !pointer.isDown) return;
-        const dx = pointer.x - drag.startX;
-        if (Math.abs(dx) > DRAG_SLOP) drag.moved = true;
-        if (drag.moved && this.picker.mode === 'strip') this.setPickerScroll(drag.startScroll - dx);
-    }
-
-    pickerUp(pointer) {
-        const drag = this.picker.drag;
-        this.picker.drag = null;
-        if (!drag || drag.moved) return;
-        const tile = this.tileAt(pointer.x, pointer.y);
-        if (tile && !tile.mine) this.pick(tile.key);
-    }
-
-    pickerWheel(pointer, objects, dx, dy) {
-        if (this.picker.mode !== 'strip') return;
-        this.setPickerScroll(this.picker.scroll + (Math.abs(dx) > Math.abs(dy) ? dx : dy));
-    }
-
-    /** The arrows move the strip by a view's width less one tile, so one tile stays in sight. */
-    scrollPicker(direction) {
-        const {view, cell} = this.picker;
-        if (!view) return;
-        const step = Math.max(cell, view.w - cell);
-        this.setPickerScroll(this.picker.scroll + direction * step, true);
-    }
-
-    setPickerScroll(value, animate = false) {
-        const scroll = Phaser.Math.Clamp(value, 0, this.picker.maxScroll);
-        this.picker.scroll = scroll;
-        const x = this.picker.view ? -scroll : 0;
-        this.tweens.killTweensOf(this.pickerStrip);
-        const place = () => { this.pickerStrip.x = x; };
-        if (animate) motion.animate(this, {targets: this.pickerStrip, x, duration: 220, ease: 'Cubic.easeOut'}, {final: place});
-        else place();
-        this.updatePickerArrows();
-    }
-
-    updatePickerArrows() {
-        const strip = this.picker.mode === 'strip';
-        this.pickerPrev.setVisible(strip);
-        this.pickerNext.setVisible(strip);
-        this.pickerPrev.setEnabled(this.picker.scroll > 0);
-        this.pickerNext.setEnabled(this.picker.scroll < this.picker.maxScroll);
-    }
-
     async pick(characterId) {
         const visit = this.visit;
         const session = this.session;
@@ -322,10 +218,6 @@ export class PlayerLobby extends Scene {
 
     cleanup() {
         this.scale.off('resize', this.layout, this);
-        this.input.off('pointermove', this.pickerMove, this);
-        this.input.off('pointerup', this.pickerUp, this);
-        this.input.off('wheel', this.pickerWheel, this);
-        this.pickerClip.destroy();
         // The session stays open: it carries the player through the game. Quit closes it (see quit()).
     }
 
@@ -346,7 +238,9 @@ export class PlayerLobby extends Scene {
         this.titleText.setFontSize(m.type.body);
         this.nameText.setFontSize(m.type.title + 4);
         this.fitName(colW);
-        this.statusText.setFontSize(m.type.body).setWordWrapWidth(colW, true);
+        // layout runs on every roster update; Phaser redraws a text on each size or wrap call, so set only changes.
+        if (this.statusText.style.fontSize !== `${m.type.body}px`) this.statusText.setFontSize(m.type.body);
+        if (this.statusText.style.wordWrapWidth !== colW) this.statusText.setWordWrapWidth(colW, true);
 
         // The buttons at the bottom: Ready (and Start for the leader) side by side when there is room.
         const buttons = [this.readyBtn, this.startBtn].filter(b => b.visible);
@@ -356,7 +250,7 @@ export class PlayerLobby extends Scene {
 
         // What is left for the hero (avatar) once the picker, the status and the footer have their room.
         const pickerCell = Math.min(m.compact ? 64 : 92, Math.max(52, colW / 4.2));
-        const pickerRows = this.pickerRows(colW, pickerCell);
+        const pickerRows = this.picker.rows(colW, pickerCell);
         const pickerH = pickerRows * pickerCell;
         const fixed = topRowH + gap + this.nameText.height + gap + pickerH + gap + this.statusText.height + m.space.lg + footerH;
         const maxCardH = m.panelH;
@@ -391,7 +285,7 @@ export class PlayerLobby extends Scene {
             this.nameText.setPosition(leftCx, midY - blockH / 2 + hero + gap + this.nameText.height / 2);
             const rightH = pickerH + gap + this.statusText.height;
             let ry = midY - rightH / 2;
-            const pickerBottom = this.layoutPicker(rightCx, ry, colW, pickerCell);
+            const pickerBottom = this.picker.layout(rightCx, ry, colW, pickerCell);
             this.statusText.setPosition(rightCx, pickerBottom + gap + this.statusText.height / 2);
         } else {
             // Centred in the room above the buttons, so a tall phone has no empty band in the middle.
@@ -401,7 +295,7 @@ export class PlayerLobby extends Scene {
             y += hero + gap;
             this.nameText.setPosition(m.cx, y + this.nameText.height / 2);
             y += this.nameText.height + gap;
-            const pickerBottom = this.layoutPicker(m.cx, y, colW, pickerCell);
+            const pickerBottom = this.picker.layout(m.cx, y, colW, pickerCell);
             this.statusText.setPosition(m.cx, pickerBottom + gap + this.statusText.height / 2);
         }
 
@@ -427,84 +321,6 @@ export class PlayerLobby extends Scene {
         for (let size = parseInt(this.titleText.style.fontSize, 10); size > 13 && this.titleText.width > width; size--) {
             this.titleText.setFontSize(size);
         }
-    }
-
-    /** How many rows the picker takes in a column `width` wide with tiles `cell` px. */
-    pickerRows(width, cell) {
-        const count = this.pickerTiles.length || CHARACTER_KEYS.length;
-        const maxCols = Math.max(3, Math.floor(width / cell));
-        if (count > maxCols * 2) return 1;
-        return count <= maxCols ? 1 : 2;
-    }
-
-    /**
-     * The character picker, its first row's top at `top`. Up to two rows it is a grid; with more characters than two
-     * rows hold it becomes one row that scrolls (drag, wheel or the arrows), so it never pushes the buttons off the
-     * card however many characters there are. Returns the picker's bottom edge.
-     */
-    layoutPicker(cx, top, innerW, cell) {
-        const count = this.pickerTiles.length;
-        const picker = this.picker;
-        if (count === 0) return top;
-        const maxCols = Math.max(3, Math.floor(innerW / cell));
-        const grid = count <= maxCols * 2;
-        picker.mode = grid ? 'grid' : 'strip';
-        const y = top + cell / 2;
-        const scale = (cell - 8) / PICK_SIZE;
-
-        if (grid) {
-            // One row if they fit, else two balanced rows (7 is 4 + 3); a short last row is centred.
-            const cols = count <= maxCols ? count : Math.ceil(count / 2);
-            const rows = Math.ceil(count / cols);
-            this.pickerTiles.forEach((tile, i) => {
-                const row = Math.floor(i / cols);
-                const inRow = Math.min(cols, count - row * cols);
-                tile.setPosition(cx + ((i % cols) - (inRow - 1) / 2) * cell, y + row * cell).setScale(scale);
-            });
-            picker.cell = cell;
-            picker.view = null;
-            picker.maxScroll = 0;
-            this.pickerStrip.clearMask();
-            this.placePickerZone(cx - (cols * cell) / 2, top, cols * cell, rows * cell);
-            this.setPickerScroll(0);
-            return top + rows * cell;
-        }
-
-        // The arrows are touch targets: never under MIN_TOUCH either way.
-        const arrowW = MIN_TOUCH;
-        const arrowH = Math.max(MIN_TOUCH, Math.min(70, cell));
-        const view = {x: cx - innerW / 2 + arrowW, w: innerW - 2 * arrowW};
-        // Show whole tiles: the view is a whole number of cells wide, centred between the arrows.
-        const visible = Math.max(1, Math.floor(view.w / cell));
-        view.x += (view.w - visible * cell) / 2;
-        view.w = visible * cell;
-        this.pickerTiles.forEach((tile, i) => tile.setPosition(view.x + cell / 2 + i * cell, y).setScale(scale));
-
-        picker.cell = cell;
-        picker.view = view;
-        picker.maxScroll = Math.max(0, count * cell - view.w);
-        this.pickerClip.clear().fillStyle(0xffffff).fillRect(view.x, top, view.w, cell);
-        this.pickerStrip.setMask(this.pickerClip.createGeometryMask());
-        this.placePickerZone(view.x, top, view.w, cell);
-        this.pickerPrev.resize(arrowW, arrowH, 32).setPosition(view.x - arrowW / 2 - 4, y);
-        this.pickerNext.resize(arrowW, arrowH, 32).setPosition(view.x + view.w + arrowW / 2 + 4, y);
-
-        // The first time, bring your own character into view.
-        let scroll = picker.scroll;
-        if (!picker.centred && this.session?.you) {
-            const mine = this.pickerTiles.findIndex(t => t.key === this.session.you.characterId);
-            if (mine >= 0) {
-                scroll = mine * cell - (view.w - cell) / 2;
-                picker.centred = true;
-            }
-        }
-        this.setPickerScroll(scroll);
-        return top + cell;
-    }
-
-    placePickerZone(x, y, w, h) {
-        this.pickerZone.setPosition(x, y).setSize(w, h);
-        this.pickerZone.input.hitArea.setTo(0, 0, w, h);
     }
 
     /** Leave the room for good and go back to the main menu. */

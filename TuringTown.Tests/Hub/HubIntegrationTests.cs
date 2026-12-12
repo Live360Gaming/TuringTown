@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TuringTown.Hubs;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
 using TuringTown.Services.Games;
@@ -70,6 +71,9 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
                 ["GameNight:PlanRevealSeconds"] = "1",
                 ["GameNight:ScoreboardSeconds"] = "30",
                 ["GameNight:FinaleSeconds"] = "30",
+                // Nothing presses Continue on the Highlights, so its real 15 s would be waited out (and sat at the edge of
+                // the stage timeout below).
+                ["GameNight:HighlightsSeconds"] = "1",
                 ["WittyBits:TutorialMaxSeconds"] = "30",
                 ["WittyBits:WritingSeconds"] = "30",
                 ["WittyBits:LastBitWritingSeconds"] = "30",
@@ -168,6 +172,34 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         }
 
         public ValueTask DisposeAsync() => Connection.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_connection_that_keeps_trying_room_codes_is_closed()
+    {
+        HubConnection connection = new HubConnectionBuilder()
+            .WithUrl(new Uri(_factory.Server.BaseAddress, "/hubs/game"), options =>
+            {
+                options.HttpMessageHandlerFactory = _ => _factory.Server.CreateHandler();
+                options.Transports = HttpTransportType.LongPolling;
+            })
+            .Build();
+        TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.Closed += _ =>
+        {
+            closed.TrySetResult();
+            return Task.CompletedTask;
+        };
+        await connection.StartAsync();
+
+        for (int i = 0; i < HubThrottleFilter.FailedJoinLimit; i++)
+        {
+            string code = RoomCode.CreateRandomRoomCode().ToString();
+            await Assert.ThrowsAnyAsync<Exception>(() => connection.InvokeAsync<JsonElement>("JoinAsPlayer", code, Guid.NewGuid(), "no-token"));
+        }
+
+        Assert.Same(closed.Task, await Task.WhenAny(closed.Task, Task.Delay(TimeSpan.FromSeconds(10))));
+        await connection.DisposeAsync();
     }
 
     private async Task<Client> ConnectAsync(Func<HubConnection, Task<JsonElement>> join, WebApplicationFactory<Program>? factory = null)

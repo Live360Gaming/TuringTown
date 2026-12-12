@@ -2,7 +2,7 @@ import {playTrack} from '../core/music.js';
 import {gameFor, NIGHT_ID} from './games.js';
 
 // Music that follows the stage, for whichever game the state belongs to. Each game says which track goes with each of
-// its stages (its game.js trackFor); the tracks themselves are loaded by the Preloader and Host (core/music.js).
+// its stages (its game.js trackFor); the tracks themselves are loaded by Host (core/music.js).
 
 /** The track for a server state, or null for silence. */
 function trackForState(state) {

@@ -22,7 +22,9 @@ The server serves `wwwroot/` through `UseDefaultFiles`/`UseStaticFiles`.
 
 Backend (repo root): `dotnet test TuringTown.slnx --configuration Release` is what CI runs. Tests live in
 `TuringTown.Tests/` (xUnit). Game rules run on a fake clock (`Harness.cs`), and `HubIntegrationTests` plays a whole
-game over real SignalR connections. Single test: `dotnet test TuringTown.Tests --filter "FullyQualifiedName~<TestName>"`.
+game over real SignalR connections. Single test: `dotnet test TuringTown.Tests -c Release --filter "FullyQualifiedName~<TestName>"` (Release, like
+CI and the full run, so the two do not build twice). Test namespaces do not follow the folders (most are just
+`TuringTown.Tests`), so filter by class or test name.
 The root project's globbing excludes `TuringTown.Tests/**` (see `TuringTown.csproj`); keep that when adding files there.
 `TestEnvironment.cs` forces `Ai:Provider=Scripted`, archiving off, content safety off and speech off through environment variables, so
 a developer's user secrets never make a test call Azure. A test that needs another setting overrides it in code.
@@ -88,7 +90,7 @@ served under a sub-path).
   [docs/game-flow.md](docs/game-flow.md)) walks Tutorial → Onboarding → RapidFire → Voting → Reveal → HotTopic →
   Discussion (hot seat) → Discussion → Voting → Reveal → Results. Witty Bits ([docs/witty-bits.md](docs/witty-bits.md))
   and Shout Out ([docs/shout-out.md](docs/shout-out.md)) live beside it; Close Call (estimation, no AI) ships disabled
-  and is the smallest example of a game. All share `GameClock` and `GameStages`. Timings are each game's config section
+  and is the smallest example of a game. All share `GameClock` (and its `RunStageAsync`), `GameStages`, `StageSignal` and `SeatPoints`. Timings are each game's config section
   and `GameNight` (all optional).
 - **The secret.** **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`,
   and `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster
@@ -139,8 +141,11 @@ served under a sub-path).
   `core/stage/ScrollArea.js` when it does not fit; use `scroller.tap` for taps inside it, since a mask does not clip
   input). `m.columns === 2` on a wide short screen. `core/viewport.js` follows `visualViewport` for the iOS keyboard.
   Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback), `core/ui/PhoneChat.js` (a phone's chat: log, box and Send),
-  `core/stage/PlayerTutorial.js` (the "watch the TV" screen) and `createTextButton` variants and `resize` in
-  `core/ui/Button.js`. Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
+  `core/stage/PlayerTutorial.js` (the "watch the TV" screen), `core/stage/NightScreen.js` (a title, a few lines and the
+  leader's Continue), and `createTextButton` variants and `resize` in `core/ui/Button.js`. A phone screen reports on its
+  status line with `setStatus`, and sends with `send(call, {sending, sent})`, which shows the server's refusal and ignores a
+  reply that comes after the screen moved on. The TV's shared pieces: `followProgress()` on `HostStage` (the "3 / 5" in
+  the header), `core/ui/standings.js` (a game's final scores) and `core/ui/continue.js` (the Continue button). Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
   (`this.add.dom`) are placed by their top-left corner (`setOrigin(0, 0)`): Phaser's cached size, used to centre them,
   lags behind CSS size changes.
 - **Animation** goes through `core/ui/motion.js` (`animate`, `popIn`, `fadeIn`, `pulse`, `countUp`, `burst`, `knockOut`; staggered groups use `staggerDelays` from `motionMath.js`):
@@ -178,9 +183,9 @@ served under a sub-path).
   `main.js`) makes every `add.text` use the UI font. Player names on the TV use `core/ui/Nameplate.js`.
 - `core/hostSettings.js` stores the host volume in `localStorage` and applies it as Phaser's global sound volume.
 - Music is **TV only**: `core/music.js` (`getMusic(game)`, one crossfading player per game, not tied to a scene) plays
-  the track each game's `music.js` picks for its stages (`trackFor`, from its `game.js`, found by `gameId` in `minigames/stageMusic.js`). The host session follows the stage
-  (`GameSession.attachDirector`); phones never play music. The Preloader loads only the lobby track, and `Host` loads
-  the rest in the background. Files are in `game/public/audio/turing-town/music/`. The TV tutorial's announcer lines
+  the track each game's `music.js` picks for its stages (`trackFor`, a `stageTracks` table of `TRACK` names, from its `game.js`, found by `gameId` in `minigames/stageMusic.js`). The host session follows the stage
+  (`GameSession.attachDirector`); phones never play music. The Preloader loads no music; `Host` loads every track
+  in the background (the lobby track first, and it starts as soon as it arrives). Files are in `game/public/audio/turing-town/music/`. The TV tutorial's announcer lines
   (`game/public/audio/turing-town/narration/`) load with them; the music ducks under the voice (`MusicPlayer.duck`), and
   the mix is `AUDIO_MIX` in `core/music.js`. All recorded narration (the night's lines in `game/src/narration/manifest.json`,
   each game's in `minigames/<id>/data/narration.json`, all shared with the server) plays through `core/narration/`,

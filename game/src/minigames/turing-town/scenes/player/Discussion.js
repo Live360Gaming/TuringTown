@@ -3,7 +3,7 @@ import {createTextButton} from '../../../../core/ui/Button.js';
 import {MIN_TOUCH} from '../../../../core/stage/playerMetrics.js';
 import {PhoneChat} from '../../../../core/ui/PhoneChat.js';
 import {createPlatedText} from '../../../../core/ui/Plate.js';
-import {COLORS, HEX} from '../../../../core/theme.js';
+import {HEX} from '../../../../core/theme.js';
 import {chatHint, hotSeatCard, roundTitle} from '../../rounds.js';
 import {buzz, hapticsEnabled, hapticsSupported, setHapticsEnabled} from '../../../../core/haptics.js';
 import {sendChat} from '../../api.js';
@@ -208,11 +208,6 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
     }
 
     /** A new status line can be taller or shorter, so the screen is laid out again. */
-    setStatus(text, color = COLORS.text) {
-        this.statusText.setText(text).setColor(color);
-        this.relayout();
-    }
-
     layout(m) {
         const rowH = this.chat.rowHeight(m);
         const {content, footer} = this.frame(m, {extra: rowH});

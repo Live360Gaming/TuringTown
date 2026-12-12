@@ -17,8 +17,22 @@ export function fitImageToScreen(scene, key) {
     return image;
 }
 
-// The notch / home-indicator margins in px ({top, right, bottom, left}, all 0 on screens without them).
+// The notch / home-indicator margins in px ({top, right, bottom, left}, all 0 on screens without them). Measuring them
+// forces a style pass, and a phone lays out on every viewport step while its keyboard slides, so the result is kept
+// until the window is resized or turned (the only times the margins can change; the keyboard does not change them).
+let insetsCache = null;
+if (typeof window !== 'undefined') {
+    const forget = () => { insetsCache = null; };
+    window.addEventListener('resize', forget);
+    window.addEventListener('orientationchange', forget);
+}
+
 export function safeInsets() {
+    insetsCache ??= measureSafeInsets();
+    return insetsCache;
+}
+
+function measureSafeInsets() {
     const none = {top: 0, right: 0, bottom: 0, left: 0};
     try {
         const probe = document.createElement('div');

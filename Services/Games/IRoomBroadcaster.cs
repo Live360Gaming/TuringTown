@@ -42,12 +42,9 @@ public sealed class SignalRRoomBroadcaster(IHubContext<GameHub> hub) : IRoomBroa
 {
     private IClientProxy Group(Room room) => hub.Clients.Group(room.Code.ToString());
 
-    public async Task StateChanged(Room room, GameState state)
-    {
-        await Group(room).SendAsync("StateChanged", state);
-        // Back in the lobby the phase and player count (the bots have left) changed too.
-        if (state.Stage == NightStages.Lobby) await RoomChanged(room);
-    }
+    // Back in the lobby the phase and player count (the bots have left) change too, but the night's end always sends the
+    // roster next (GameNight.EndAsync), and RoomChanged goes with it: sending it here as well sent it twice.
+    public Task StateChanged(Room room, GameState state) => Group(room).SendAsync("StateChanged", state);
 
     // The snapshot's player count follows the roster, so it goes along with every roster change.
     public async Task RosterChanged(Room room)

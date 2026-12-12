@@ -96,16 +96,24 @@ export class HostStage extends Scene {
         const left = this.headerProgress ? 300 : HEADER_LEFT + 30;
         const right = this.timerText.visible ? HEADER_RIGHT - 26 - TIMER_ROOM : HEADER_RIGHT - 30;
         const maxWidth = 2 * Math.min(HOST_CENTER_X - left, right - HOST_CENTER_X);
+        // Runs on every progress push; each size tried redraws the title, so the same text in the same room is left alone.
+        const key = `${maxWidth}|${full}`;
+        if (this.title.getData('fitKey') === key) return;
+        this.title.setData('fitKey', key);
         this.title.setText(full);
         for (let size = 44; size >= 26; size -= 2) {
             this.title.setFontSize(size);
             if (this.title.width <= maxWidth) return;
         }
-        let cut = full;
-        while (this.title.width > maxWidth && cut.length > 1) {
-            cut = cut.slice(0, -1);
-            this.title.setText(`${cut.trimEnd()}…`);
+        // Still too wide at the smallest size: the longest start that fits with an ellipsis (found by halving).
+        const cutAt = n => this.title.setText(`${full.slice(0, n).trimEnd()}…`);
+        let lo = 1, hi = full.length - 1, best = 1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            cutAt(mid);
+            if (this.title.width <= maxWidth) { best = mid; lo = mid + 1; } else hi = mid - 1;
         }
+        cutAt(best);
     }
 
     /** The bottom of the header plate: content goes below this. */
@@ -117,6 +125,19 @@ export class HostStage extends Scene {
     setInstruction(text) {
         this.instructionText.setText(text);
         this.drawHeader();
+    }
+
+    /**
+     * Shows the session's progress (how many have answered or voted) now and on every update while this screen runs.
+     * By default it is the header's count and bar (`setProgress`); `show(done, total)` draws it some other way.
+     */
+    followProgress(show = (done, total) => this.setProgress(done, total)) {
+        const update = () => {
+            const {done, total} = this.session.progress;
+            show(done, total);
+        };
+        this.listen(this.session, 'progress', update);
+        update();
     }
 
     /** "3 of 5 done" with a bar, in the header. Pass total 0 to hide it. The bar slides to its new length. */
@@ -274,11 +295,16 @@ export class HostStage extends Scene {
      */
     createRosterRow(y, {size = null, filter = () => true} = {}) {
         let items = [];
+        let drawn = null;
         const draw = () => {
+            const players = this.session.roster.filter(filter);
+            // Roster events come often (presence, ready); redraw only when what the row shows has changed.
+            const key = players.map(p => `${p.id}:${this.session.spriteKey(p)}:${p.alive}:${p.alias}`).join(',');
+            if (key === drawn) return;
+            drawn = key;
             items.forEach(item => item.destroy());
             items = [];
 
-            const players = this.session.roster.filter(filter);
             const gap = Math.min(170, (HOST_WIDTH - 120) / Math.max(players.length, 1));
             const startX = HOST_CENTER_X - ((players.length - 1) * gap) / 2;
 

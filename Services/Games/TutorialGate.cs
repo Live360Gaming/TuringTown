@@ -15,6 +15,13 @@ internal sealed class TutorialGate(Room room, IRoomBroadcaster broadcaster, stri
     /// <summary>Completes once the tutorial is finished.</summary>
     public Task Done => _done.Task;
 
+    /// <summary>Enters the tutorial stage and waits until it is finished, or for <paramref name="max"/> at most.</summary>
+    public async Task RunAsync(GameStages stages, GameClock clock, TimeSpan max)
+    {
+        await stages.EnterAsync(stage, 0, 0, max, null);
+        await clock.WaitAsync(max, Done);
+    }
+
     /// <summary>Shows step <paramref name="step"/> on every screen.</summary>
     public async Task<string?> StepAsync(int step)
     {

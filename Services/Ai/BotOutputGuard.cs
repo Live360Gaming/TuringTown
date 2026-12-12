@@ -213,8 +213,11 @@ public static partial class BotOutputGuard
 
     // ---------------------------------------------------------------- leaks and obeying
 
+    [GeneratedRegex(@"[^\p{L}\p{N}']+")]
+    private static partial Regex NonWord();
+
     private static string[] Words(string text) =>
-        Regex.Split(text.ToLowerInvariant(), @"[^\p{L}\p{N}']+").Where(w => w.Length > 0).ToArray();
+        NonWord().Split(text.ToLowerInvariant()).Where(w => w.Length > 0).ToArray();
 
     private static HashSet<string> TopicWords(string text) =>
         [.. Words(text).Where(w => w.Length >= 4 && !StopWords.Contains(w))];
@@ -245,16 +248,29 @@ public static partial class BotOutputGuard
         string[] output = Words(text);
         if (output.Length < LeakWords || systemPrompt.Length == 0) return false;
 
+        HashSet<string> grams = PromptGrams(systemPrompt);
+        for (int i = 0; i + LeakWords <= output.Length; i++)
+        {
+            if (grams.Contains(string.Join(' ', output, i, LeakWords))) return true;
+        }
+        return false;
+    }
+
+    // The prompt's 8-word runs, kept per distinct system prompt: there are only a few (one per game and tone), and building
+    // them took about 1,500 joins on every line checked. Bounded; when full it simply starts over.
+    private const int PromptGramsLimit = 64;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>> PromptGramsCache = new(StringComparer.Ordinal);
+
+    private static HashSet<string> PromptGrams(string systemPrompt)
+    {
+        if (PromptGramsCache.TryGetValue(systemPrompt, out HashSet<string>? cached)) return cached;
         string[] prompt = Words(systemPrompt);
         HashSet<string> grams = [];
         for (int i = 0; i + LeakWords <= prompt.Length; i++)
-            grams.Add(string.Join(' ', prompt.Skip(i).Take(LeakWords)));
-
-        for (int i = 0; i + LeakWords <= output.Length; i++)
-        {
-            if (grams.Contains(string.Join(' ', output.Skip(i).Take(LeakWords)))) return true;
-        }
-        return false;
+            grams.Add(string.Join(' ', prompt, i, LeakWords));
+        if (PromptGramsCache.Count >= PromptGramsLimit) PromptGramsCache.Clear();
+        PromptGramsCache[systemPrompt] = grams;
+        return grams;
     }
 
     /// <summary>

@@ -15,7 +15,7 @@ export class Boot extends Scene
     {
         // Preload the loading screen image.
         // TODO: Placeholder AI slop preloader image.
-        this.load.image('preloader', `assets/${assetPath('preloader', 'preloader.png')}`);
+        this.load.image('preloader', `assets/${assetPath('preloader', 'preloader.jpg')}`);
     }
 
     create ()

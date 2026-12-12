@@ -1,6 +1,6 @@
-import {hubErrorMessage} from '../../core/gameHub.js';
-import {createTextButton} from '../../core/ui/Button.js';
-import {COLORS, textStyle} from '../../core/theme.js';
+import {hubErrorMessage} from '../gameHub.js';
+import {createTextButton} from './Button.js';
+import {COLORS, textStyle} from '../theme.js';
 
 /**
  * The button that moves the night on (past a game's results, the scoreboard, or the finale). Only the host and the

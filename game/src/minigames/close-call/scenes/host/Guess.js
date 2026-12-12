@@ -19,13 +19,7 @@ export class CloseCallHostGuess extends HostStage {
         this.platedText(HOST_CENTER_X, HOST_CENTER_Y + 50, unit === 'year' ? 'Guess the year' : `Answer in ${unit}`,
             textStyle('bodyOnArt', {fontSize: '30px', color: COLORS.gold}));
 
-        this.listen(this.session, 'progress', () => this.showProgress());
-        this.showProgress();
+        this.followProgress();
         this.createRosterRow(HOST_CENTER_Y + 190);
-    }
-
-    showProgress() {
-        const {done, total} = this.session.progress;
-        this.setProgress(done, total);
     }
 }

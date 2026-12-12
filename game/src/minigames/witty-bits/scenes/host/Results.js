@@ -1,5 +1,5 @@
 import {HostStage} from '../../../../core/stage/HostStage.js';
-import {drawFinalScores} from '../../../game-night/standings.js';
+import {drawFinalScores} from '../../../../core/ui/standings.js';
 
 // The end of Witty Bits: everyone's points this game, then Continue.
 export class WittyBitsHostResults extends HostStage {

@@ -12,8 +12,7 @@ public sealed partial class ShoutOutEngine
     {
         try
         {
-            int maxMs = (int)Math.Max(0, Math.Min(_opt.BotCategoryMaxDelayMs, stageLength.TotalMilliseconds - 2000));
-            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotCategoryMinDelayMs, maxMs), maxMs, _random), ct);
+            await _clock.Delay(GameClock.BotDelay(_opt.BotCategoryMinDelayMs, _opt.BotCategoryMaxDelayMs, stageLength, _random), ct);
             int picks = 1 + _random.Next(Math.Max(1, _opt.MaxCategoryPicks));
             string[] ids = _random.Shuffled(offered).Take(picks).Select(c => c.Id).ToArray();
             lock (_gate)

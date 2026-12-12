@@ -67,8 +67,12 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     // Bots that were mentioned and should answer soon (a mention the bot "ignores" stays in _pendingMentions only).
     private readonly HashSet<Guid> _wake = [];
+
+    // Every chat line posted this game (guarded by _gate). The log itself is capped, so its length cannot tell a bot
+    // whether anything new was said; this count can.
+    private long _chatLines;
     private IReadOnlyList<OnboardingQuestion> _questions = [];
-    private TaskCompletionSource _stageDone = GameClock.NewSignal();
+    private readonly StageSignal _stageDone = new();
 
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
@@ -266,12 +270,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         }
     }
 
-    private async Task RunTutorialAsync()
-    {
-        TimeSpan max = TimeSpan.FromSeconds(_opt.TutorialMaxSeconds);
-        await EnterStageAsync(TuringTownStages.Tutorial, 0, 0, max, null);
-        await _clock.WaitAsync(max, _tutorial.Done);
-    }
+    private Task RunTutorialAsync() => _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
 
     private async Task RunOnboardingAsync(IReadOnlyList<OnboardingQuestion> questions)
     {
@@ -280,12 +279,12 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         {
             _questions = questions;
             _answers.Clear();
-            _stageDone = GameClock.NewSignal();
+            _stageDone.Reset();
         }
 
         await EnterStageAsync(TuringTownStages.Onboarding, 0, 0, duration, new OnboardingData(questions));
         await UpdateProgressAsync();
-        await _clock.WaitAsync(duration, CurrentSignal());
+        await _clock.WaitAsync(duration, _stageDone.Task);
 
         // The bots answer last, so they can match how the humans actually wrote.
         // Answers stay private for the whole game: they only feed the bots' personas and style, and are never
@@ -308,13 +307,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
         await EnterStageAsync(TuringTownStages.Discussion, round, 0, duration, CurrentRoundData(_roundKind == RoundKind.Final ? ShowBeats.Discussion : null));
 
-        using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-        Task[] bots = BotSeats().Select(b => BotChatLoopAsync(b, round, stage.Token)).ToArray();
-
-        await _clock.WaitAsync(duration);
-
-        stage.Cancel();
-        await Task.WhenAll(bots);
+        await _clock.RunStageAsync(duration, null, ct => BotSeats().Select(b => BotChatLoopAsync(b, round, ct)));
     }
 
     /// <summary>Stops the round notes still running (the game is over, nobody will read them) and waits for them.</summary>
@@ -394,12 +387,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private Task EnterStageAsync(string stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null) =>
         _stages.EnterAsync(stage, round, step, duration, data, unmask);
 
-    private Task CurrentSignal()
-    {
-        lock (_gate)
-            return _stageDone.Task;
-    }
-
     // ---------------------------------------------------------------- progress
 
     private (string Stage, int Done, int Total) ComputeProgress()
@@ -452,7 +439,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         {
             stageSeq = _room.StageSeq;
             progress = ComputeProgress();
-            signal = _stageDone;
+            signal = _stageDone.Current;
         }
 
         if (progress.Stage is not (TuringTownStages.Onboarding or TuringTownStages.RapidFire or TuringTownStages.HotTopic or TuringTownStages.Voting)) return;
@@ -532,12 +519,11 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         string? error = OnboardingAnswerValidator.Validate(questions, answers, _opt.AnswerMaxLength, out OnboardingAnswer[] cleaned);
         if (error is not null) return error;
 
-        // Only free text can carry anything unwanted; a choice is just option ids from the server's own list.
-        foreach (OnboardingAnswer answer in cleaned)
-        {
-            if (answer.Text is { Length: > 0 } text && !await _contentFilter.IsAllowedAsync(text, _room.ContentPolicy, _cts.Token))
-                return "That answer is not allowed.";
-        }
+        // Only free text can carry anything unwanted; a choice is just option ids from the server's own list. The texts are
+        // checked together, so the phone waits for one round trip rather than one per answer.
+        string[] texts = [.. cleaned.Select(a => a.Text).OfType<string>().Where(t => t.Length > 0)];
+        if ((await _contentFilter.CheckAllAsync(texts, _room.ContentPolicy, _cts.Token)).Contains(false))
+            return "That answer is not allowed.";
 
         lock (_gate)
         {

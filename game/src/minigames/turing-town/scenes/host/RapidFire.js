@@ -22,12 +22,6 @@ export class TuringTownHostRapidFire extends HostStage {
 
         createTable(this);
 
-        this.listen(this.session, 'progress', () => this.showProgress());
-        this.showProgress();
-    }
-
-    showProgress() {
-        const {done, total} = this.session.progress;
-        this.setProgress(done, total);
+        this.followProgress();
     }
 }

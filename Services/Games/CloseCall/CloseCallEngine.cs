@@ -31,13 +31,13 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
-    private readonly Dictionary<Guid, int> _points = [];
+    private readonly SeatPoints _points = new();
 
     // For the Finale: how often each seat was closest, and the closest guess of the game for its question's size.
-    private readonly Dictionary<Guid, int> _closest = [];
+    private readonly SeatPoints _closest = new();
     private (CloseCallQuestion Question, CloseCallGuess Guess, double Error)? _bullseye;
     private readonly Dictionary<Guid, double> _guesses = [];
-    private TaskCompletionSource _signal = GameClock.NewSignal();
+    private readonly StageSignal _signal = new();
 
     public CloseCallEngine(Room room, IRoomBroadcaster broadcaster, TimeProvider time, CloseCallOptions options, ILogger logger,
         IRandomSource? random = null)
@@ -103,20 +103,15 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         lock (_gate)
         {
             _guesses.Clear();
-            _signal = GameClock.NewSignal();
+            _signal.Reset();
         }
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.GuessSeconds);
         await _stages.EnterAsync(CloseCallStages.Guess, index + 1, 0, duration, new CloseCallGuessData(index, count, question.Text, question.Unit));
         await UpdateProgressAsync();
 
-        using (CancellationTokenSource guessing = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
-        {
-            Task[] bots = _room.GetSeats().Where(s => s.IsBot).Select(s => BotGuessAsync(s.Id, question, duration, guessing.Token)).ToArray();
-            await _clock.WaitAsync(duration, CurrentSignal());
-            guessing.Cancel();
-            await Task.WhenAll(bots);
-        }
+        await _clock.RunStageAsync(duration, _signal.Task,
+            ct => _room.GetSeats().Where(s => s.IsBot).Select(s => BotGuessAsync(s.Id, question, duration, ct)));
 
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         CloseCallGuess[] scored;
@@ -124,11 +119,11 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         {
             scored = Score(question.Answer, seats.Select(s => (s.Id, s.Alias ?? "", _guesses.TryGetValue(s.Id, out double v) ? v : (double?)null)), _opt);
             foreach (CloseCallGuess guess in scored)
-                _points[guess.PlayerId] = _points.GetValueOrDefault(guess.PlayerId) + guess.Points;
+                _points.Add(guess.PlayerId, guess.Points);
             // Scored closest first: every guess as close as the first was closest.
             foreach (CloseCallGuess guess in scored.Where(g => g.Off is not null && g.Off == scored[0].Off))
             {
-                _closest[guess.PlayerId] = _closest.GetValueOrDefault(guess.PlayerId) + 1;
+                _closest.Add(guess.PlayerId);
                 double error = guess.Off!.Value / Math.Max(Math.Abs(question.Answer), 1e-9);
                 if (_bullseye is null || error < _bullseye.Value.Error) _bullseye = (question, guess, error);
             }
@@ -175,7 +170,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         lock (_gate)
-            return EngineKit.Standings(seats, _points);
+            return _points.Standings(seats);
     }
 
     // ---------------------------------------------------------------- the bots
@@ -185,8 +180,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         try
         {
             if (_random.NextDouble() < _opt.BotSkipChance) return;
-            int maxMs = (int)Math.Max(0, Math.Min(_opt.BotMaxDelayMs, stageLength.TotalMilliseconds - 2000));
-            await _clock.Delay(GameClock.RandomDelay(Math.Min(_opt.BotMinDelayMs, maxMs), maxMs, _random), ct);
+            await _clock.Delay(GameClock.BotDelay(_opt.BotMinDelayMs, _opt.BotMaxDelayMs, stageLength, _random), ct);
             TryGuess(bot, BotGuess(question.Answer, _opt.BotSpread, _random));
             await UpdateProgressAsync();
         }
@@ -221,12 +215,6 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
         }
     }
 
-    private Task CurrentSignal()
-    {
-        lock (_gate)
-            return _signal.Task;
-    }
-
     /// <summary>The guessing progress (humans who are here, and every bot), ending the stage once everyone has guessed.</summary>
     private async Task UpdateProgressAsync()
     {
@@ -240,7 +228,7 @@ public sealed class CloseCallEngine : IGameEngine, IHasPause, IHasActions, IKnow
             PlayerSeat[] required = _kit.RequiredSeats();
             total = required.Length;
             done = required.Count(s => _guesses.ContainsKey(s.Id));
-            signal = _signal;
+            signal = _signal.Current;
         }
 
         await _kit.ReportProgressAsync(stageSeq, done, total, signal);

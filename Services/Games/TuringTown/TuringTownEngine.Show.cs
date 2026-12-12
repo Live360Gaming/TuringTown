@@ -17,7 +17,7 @@ public sealed partial class TuringTownEngine
     private string? _shownAnswer;
     private bool? _shownWasTheirs;
     private string? _transitionBeat;
-    private TaskCompletionSource _transitionDone = GameClock.NewSignal();
+    private readonly StageSignal _transitionDone = new();
 
     // ---------------------------------------------------------------- the host's content
 
@@ -89,7 +89,7 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             _transitionBeat = beat;
-            _transitionDone = GameClock.NewSignal();
+            _transitionDone.Reset();
             done = _transitionDone.Task;
 
             // The drawn player and the shown answer appear only from their own beats on.
@@ -117,7 +117,7 @@ public sealed partial class TuringTownEngine
         {
             // Naming the beat means a late call for the last transition cannot skip the next one.
             if (_room.State.Stage != TuringTownStages.Transition || beat != _transitionBeat) return "That part is already over.";
-            _transitionDone.TrySetResult();
+            _transitionDone.Current.TrySetResult();
             return null;
         }
     }
@@ -133,7 +133,7 @@ public sealed partial class TuringTownEngine
         {
             _roundKind = RoundKind.RapidFire;
             _rapid.Clear();
-            _stageDone = GameClock.NewSignal();
+            _stageDone.Reset();
             _roundStartedMs = _clock.ToUnixMs(_clock.UtcNow);
         }
 
@@ -269,7 +269,7 @@ public sealed partial class TuringTownEngine
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.HotTopicSeconds);
         lock (_gate)
-            _stageDone = GameClock.NewSignal();
+            _stageDone.Reset();
 
         await EnterStageAsync(TuringTownStages.HotTopic, round, 0, duration, CurrentRoundData());
         await RunBotsAsync(BotHotTopicAsync, duration);
@@ -334,12 +334,11 @@ public sealed partial class TuringTownEngine
     /// <summary>Runs every bot's part of a stage and waits for the stage to be done or time up.</summary>
     private async Task RunBotsAsync(Func<PlayerSeat, CancellationToken, Task> act, TimeSpan duration)
     {
-        using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-        Task[] bots = BotSeats().Select(async bot =>
+        await _clock.RunStageAsync(duration, _stageDone.Task, ct => BotSeats().Select(async bot =>
         {
             try
             {
-                await act(bot, stage.Token);
+                await act(bot, ct);
             }
             catch (OperationCanceledException)
             {
@@ -349,13 +348,7 @@ public sealed partial class TuringTownEngine
             {
                 _logger.LogWarning(ex, "Room {Room}: a bot could not take part", _room.Code);
             }
-        }).ToArray();
-
-        await UpdateProgressAsync();
-        await _clock.WaitAsync(duration, CurrentSignal());
-
-        stage.Cancel();
-        await Task.WhenAll(bots);
+        }), UpdateProgressAsync);
     }
 
     // ---------------------------------------------------------------- what a bot knows about the round

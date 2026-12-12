@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Azure;
 using Azure.AI.ContentSafety;
 using Azure.Identity;
@@ -85,6 +86,13 @@ public sealed class SeverityContentFilter(IContentSafetyClient client, IOptions<
 {
     private const string Violence = "Violence";
 
+    // The built-in banks (trivia, Witty Bits prompts) are checked again in every game, so the service's answer for a text
+    // is kept. It does not depend on the room's policy (the thresholds are applied after). Bounded, short texts only, and
+    // when it fills up it simply starts over. A failed check is never kept.
+    private const int CacheLimit = 4096;
+    private const int CacheTextLimit = 400;
+    private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, int>> _cache = new(StringComparer.Ordinal);
+
     public async Task<bool> IsAllowedAsync(string text, ContentPolicy policy, CancellationToken ct)
     {
         ContentSafetyOptions o = options.Value;
@@ -93,7 +101,15 @@ public sealed class SeverityContentFilter(IContentSafetyClient client, IOptions<
 
         try
         {
-            IReadOnlyDictionary<string, int> severities = await client.AnalyzeAsync(text, limit.Token);
+            if (!_cache.TryGetValue(text, out IReadOnlyDictionary<string, int>? severities))
+            {
+                severities = await client.AnalyzeAsync(text, limit.Token);
+                if (text.Length <= CacheTextLimit)
+                {
+                    if (_cache.Count >= CacheLimit) _cache.Clear();
+                    _cache[text] = severities;
+                }
+            }
             foreach ((string category, int severity) in severities)
             {
                 int threshold = policy.FamilyFriendly || category != Violence ? o.FamilyThreshold : o.MatureThreshold;

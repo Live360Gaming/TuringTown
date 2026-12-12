@@ -4,6 +4,9 @@
         <TargetFramework>net11.0</TargetFramework>
         <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
       <UserSecretsId>4295d1b4-28d5-4e6e-baaf-79201d9c609a</UserSecretsId>
+        <!-- No culture-specific formatting or comparison anywhere (only InvariantCulture and ordinal), so the runtime
+             needs no ICU: less memory, and the container could use a base image without it. -->
+        <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
     <ItemGroup>

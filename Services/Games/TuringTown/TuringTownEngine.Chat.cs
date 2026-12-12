@@ -26,6 +26,7 @@ public sealed partial class TuringTownEngine
             message = new ChatMessage(Guid.NewGuid(), sender.Id, sender.Alias, sender.Color, sender.CharacterId, cleaned,
                 _clock.ToUnixMs(_clock.UtcNow), mentioned.Select(s => s.Id).ToArray());
             _chat.Add(message);
+            _chatLines++;
             if (_archive is not NullGameArchive)
                 _archiveChat.Add(new ArchivedLine(sender.Alias, cleaned,
                     DateTimeOffset.FromUnixTimeMilliseconds(message.SentAtUtcMs), sender.IsBot, _room.State.Round));

@@ -1,9 +1,10 @@
 import {createTextButton} from '../../../../core/ui/Button.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
+import {CAN_CHANGE, PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {COLORS} from '../../../../core/theme.js';
 import {submitHotTopic} from '../../api.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
+
+const LOCKED_IN = `Locked in. ${CAN_CHANGE}`;
 
 // One short answer to the hot topic. It stays hidden unless it is the one shown on the hot seat.
 export class TuringTownPlayerHotTopic extends PlayerStage {
@@ -24,38 +25,28 @@ export class TuringTownPlayerHotTopic extends PlayerStage {
         input.maxLength = 200;
         input.autocomplete = 'off';
         input.addEventListener('keydown', e => {
-            if (e.key === 'Enter') this.send();
+            if (e.key === 'Enter') this.submit();
         });
         this.inputEl = input;
         this.answerInput = this.add.dom(0, 0, input);
-        this.sendBtn = createTextButton(this, 0, 0, 'Send', () => this.send(), {variant: 'primary'});
+        this.sendBtn = createTextButton(this, 0, 0, 'Send', () => this.submit(), {variant: 'primary'});
         // Back after a reconnect or a refresh: the answer already sent, which can still be changed.
         const sent = this.session.yours()?.answers?.[0];
         if (sent) {
             input.value = sent;
-            this.statusText.setText('Locked in. You can change it until time is up.').setColor(COLORS.green);
+            this.statusText.setText(LOCKED_IN).setColor(COLORS.green);
         }
     }
 
-    async send() {
+    async submit() {
         const text = this.inputEl.value.trim();
         if (!text || this.sending) return;
         this.sending = true;
         const visit = this.visit;
-        try {
-            await submitHotTopic(this.session, text);
-            if (this.isCurrent(visit)) {
-                vibrate(30);
-                this.statusText.setText('Locked in. You can change it until time is up.').setColor(COLORS.green);
-            }
-        } catch (err) {
-            if (this.isCurrent(visit)) this.statusText.setText(hubErrorMessage(err)).setColor(COLORS.danger);
-        } finally {
-            if (this.isCurrent(visit)) {
-                this.relayout();
-                this.sending = false;
-            }
-        }
+        const taken = await this.send(() => submitHotTopic(this.session, text), {sent: LOCKED_IN});
+        if (!this.isCurrent(visit)) return;
+        this.sending = false;
+        if (taken) vibrate(30);
     }
 
     layout(m) {

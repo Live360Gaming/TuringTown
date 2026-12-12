@@ -4,7 +4,7 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
-import {addContinueButton} from '../../continue.js';
+import {addContinueButton} from '../../../../core/ui/continue.js';
 import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 

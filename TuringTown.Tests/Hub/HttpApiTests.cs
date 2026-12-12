@@ -87,4 +87,28 @@ public class HttpApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.True(post.Headers.CacheControl?.NoStore, "a POST must be sent with no-store");
         Assert.Contains("no-cache", post.Headers.Pragma.ToString());
     }
+
+    [Theory]
+    [InlineData("/index.html", "no-cache")]
+    [InlineData("/", "no-cache")]
+    [InlineData("/version.json", "no-cache")]
+    [InlineData("/assets/index-S1kYv9i6.js", "public, max-age=31536000, immutable")]
+    [InlineData("/assets/index-Ab_c-123.css", "public, max-age=31536000, immutable")]
+    [InlineData("/assets/background.jpg", "public, max-age=3600")]
+    [InlineData("/assets/characters/character_07.png", "public, max-age=3600")]
+    [InlineData("/audio/turing-town/music/turingtown_lobby.mp3", "public, max-age=3600")]
+    [InlineData("/fonts/bungee-400.woff2", "public, max-age=3600")]
+    public void Only_the_hashed_bundle_is_cached_for_good_and_the_page_is_always_checked(string path, string expected) =>
+        Assert.Equal(expected, Program.StaticCacheControl(path));
+
+    [Fact]
+    public async Task Api_replies_are_never_compressed()
+    {
+        HttpClient http = _factory.CreateClient();
+        using HttpRequestMessage request = new(HttpMethod.Post, "/api/room/create");
+        request.Headers.AcceptEncoding.ParseAdd("br, gzip");
+        using HttpResponseMessage response = await http.SendAsync(request);
+
+        Assert.Empty(response.Content.Headers.ContentEncoding);
+    }
 }

@@ -1,5 +1,9 @@
+using System.IO.Compression;
+using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services;
@@ -14,7 +18,18 @@ builder.Services.AddOpenApi();
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddHealthChecks();
-builder.Services.AddSignalR()
+// Compression for the static client (the JS bundle is about 1.8 MB, a quarter of that compressed). Only static files use
+// it (see below): API and hub replies carry tokens, and compressing secrets next to text a client chose invites BREACH.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<BrotliCompressionProvider>();
+    o.Providers.Add<GzipCompressionProvider>();
+    o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["text/javascript", "image/svg+xml"]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
+builder.Services.AddSignalR(o => o.AddFilter<TuringTown.Hubs.HubThrottleFilter>())
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
 builder.Services.AddOptions<GameOptions>()
@@ -172,16 +187,12 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api") && !context.Request.Path.StartsWithSegments("/hubs"),
+    branch => branch.UseResponseCompression());
 app.UseDefaultFiles();
-// The page names the current build's hashed files, so a browser must check it every time; otherwise a rebuilt server
-// can be driving yesterday's client.
 app.UseStaticFiles(new StaticFileOptions
 {
-    OnPrepareResponse = context =>
-    {
-        if (context.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
-            context.Context.Response.Headers.CacheControl = "no-cache";
-    }
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = Program.StaticCacheControl(context.Context.Request.Path)
 });
 
 app.UseRouting();
@@ -200,4 +211,17 @@ public partial class Program
 {
     /// <summary>The rate limit policy for creating and joining rooms.</summary>
     public const string RoomRateLimit = "rooms";
+
+    // Vite's bundle: assets/<name>-<8-character hash>.js or .css. The public art also lives in assets/, but never with a hash.
+    private static readonly Regex HashedBundle = new(@"^/assets/[^/]+-[A-Za-z0-9_-]{8}\.(js|css)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The Cache-Control of a static file. The page names the current build's hashed files, so a browser must check it every
+    /// time (otherwise a rebuilt server can be driving yesterday's client); the hashed bundle never changes under its name,
+    /// so it is kept for a year; the art, audio and fonts keep their names when they change, so they are kept for an hour.
+    /// </summary>
+    public static string StaticCacheControl(string? path) =>
+        path is null || path == "/" || path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || path == "/version.json" ? "no-cache"
+        : HashedBundle.IsMatch(path) ? "public, max-age=31536000, immutable"
+        : "public, max-age=3600";
 }

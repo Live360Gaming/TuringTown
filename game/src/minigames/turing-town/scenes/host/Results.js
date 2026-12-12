@@ -1,7 +1,7 @@
 import {HOST_CENTER_X, HOST_WIDTH} from '../../../../constants.js';
 import {createAvatar} from '../../../../core/characters.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
-import {addContinueButton} from '../../../game-night/continue.js';
+import {addContinueButton} from '../../../../core/ui/continue.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {truthKey} from '../../narration.js';
