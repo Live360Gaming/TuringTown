@@ -40,5 +40,7 @@ export class ShoutOutHostAnswerReveal extends HostStage {
         const lineText = this.add.text(HOST_CENTER_X, missText.y - (misses.length ? missText.height + 8 : 0), line,
             textStyle('title', {fontSize: '34px', color: winner ? COLORS.green : COLORS.gold, align: 'center', wordWrap: wrap})).setOrigin(0.5, 1);
         fadeIn(this, [plateAround(this, [lineText, missText, leadersText]), lineText, missText, leadersText], {delay: 500});
+        // A gag's caption ends above the result plate (plateAround pads it by 10), clear of the leaders line.
+        this.gagBottom = lineText.getBounds().y - 10 - 12;
     }
 }

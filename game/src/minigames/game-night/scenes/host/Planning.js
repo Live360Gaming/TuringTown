@@ -6,9 +6,11 @@ import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {staggerDelays} from '../../../../core/ui/motionMath.js';
 import {saboteurLine} from '../../../../core/lineup.js';
 
-// The roster stands along the bottom; everything else stays above it.
-const ROSTER_Y = HOST_HEIGHT - 130;
-const ROSTER_TOP = ROSTER_Y - 55 - 16;
+// The roster stands near the bottom, high enough that a gag's caption fits under its name tags; everything else stays
+// above it.
+const ROSTER_SIZE = 96;
+const ROSTER_Y = HOST_HEIGHT - 188;
+const ROSTER_TOP = ROSTER_Y - ROSTER_SIZE / 2 - 16;
 
 // The night begins: the AI team picks which games are played and in what order, then shows its choice.
 export class GameNightHostPlanning extends HostStage {
@@ -25,7 +27,7 @@ export class GameNightHostPlanning extends HostStage {
         this.dots = 0;
         this.time.addEvent({delay: 400, loop: true, callback: () => this.tick()});
 
-        this.createRosterRow(ROSTER_Y, {size: 110});
+        this.createRosterRow(ROSTER_Y, {size: ROSTER_SIZE});
         // One of the town cast opens the night.
         this.sayGag('night_start', undefined, 300);
         this.listen(this.session, 'state', () => this.show());
