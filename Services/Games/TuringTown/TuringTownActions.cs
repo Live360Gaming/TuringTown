@@ -9,9 +9,10 @@ public static class TuringTownActions
     public const string RapidAnswer = "rapid-answer";
     public const string HotTopic = "hot-topic";
     public const string TransitionDone = "transition-done";
-    public const string ChatSend = "chat.send";
-    public const string ChatTyping = "chat.typing";
     public const string Vote = "vote";
+
+    /// <summary>The stage the chat (<see cref="ChatActions"/>) is open in.</summary>
+    public static readonly string[] ChatStages = [TuringTownStages.Discussion];
 
     /// <summary>One answer per question: the written text, or the ids of the chosen options.</summary>
     public sealed record OnboardingPayload(OnboardingAnswer?[]? Answers);
@@ -19,14 +20,11 @@ public static class TuringTownActions
     /// <summary>One of the five public answers (<c>q1</c> to <c>q5</c>), written or rewritten.</summary>
     public sealed record RapidAnswerPayload(string? QuestionId, string? Text);
 
-    /// <summary>The hot topic answer, or a chat line.</summary>
+    /// <summary>The hot topic answer.</summary>
     public sealed record TextPayload(string? Text);
 
     /// <summary>The part the TV finished explaining (or the leader skipped).</summary>
     public sealed record TransitionPayload(string? Beat);
-
-    /// <summary>Started (true) or stopped (false) typing in the chat box.</summary>
-    public sealed record TypingPayload(bool Typing);
 
     public sealed record VotePayload(Guid Target);
 
@@ -40,11 +38,8 @@ public static class TuringTownActions
             { NotNow = "That question is closed." },
         new(TransitionDone, ActionAccess.HostOrLeader, [TuringTownStages.Transition], DuplicatePolicy.Handler, typeof(TransitionPayload))
             { NotNow = "That part is already over." },
-        new(ChatSend, ActionAccess.Seat, [TuringTownStages.Discussion], DuplicatePolicy.Handler, typeof(TextPayload))
-            { NotNow = "Chat is closed right now." },
-        new(ChatTyping, ActionAccess.Seat, [TuringTownStages.Discussion], DuplicatePolicy.Replace, typeof(TypingPayload))
-            { NotNow = "Chat is closed right now." },
         new(Vote, ActionAccess.Seat, [TuringTownStages.Voting], DuplicatePolicy.Replace, typeof(VotePayload))
-            { NotNow = "Voting is closed." }
+            { NotNow = "Voting is closed." },
+        .. ChatActions.Specs(ChatStages)
     ];
 }

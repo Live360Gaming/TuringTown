@@ -1,10 +1,9 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {MIN_TOUCH} from '../../../../core/stage/playerMetrics.js';
-import {ChatFeed} from '../../../../core/ui/ChatFeed.js';
-import {createPlatedText, drawPlate} from '../../../../core/ui/Plate.js';
+import {PhoneChat} from '../../../../core/ui/PhoneChat.js';
+import {createPlatedText} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX} from '../../../../core/theme.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {chatHint, hotSeatCard, roundTitle} from '../../rounds.js';
 import {buzz, hapticsEnabled, hapticsSupported, setHapticsEnabled} from '../../../../core/haptics.js';
 import {sendChat} from '../../api.js';
@@ -16,7 +15,6 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
     }
 
     build() {
-        this.sending = false;
         // The hot seat chat and the final chat follow each other on this same screen, so a new round redraws it.
         const round = this.session.state.round;
         this.listen(this.session, 'state', state => {
@@ -45,93 +43,72 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         const card = hotSeatCard(data);
         this.card = createPlatedText(this, card, {style: {fontStyle: '700'}, look: {edge: HEX.gold, edgeAlpha: 0.7, alpha: 0.6}});
         this.card.setVisible(!!card);
-        // A faint plate behind the chat, so the log reads as one box.
-        this.feedPlate = this.add.graphics();
 
-        // Lines that @mention you are shown in gold.
-        this.feed = new ChatFeed(this, {highlightPlayerId: this.session.you?.id ?? null});
-        this.feed.setMessages(this.session.transcript);
-        // After a reconnect the whole chat comes again, including anything said while this phone was away.
-        this.listen(this.session, 'transcript', transcript => this.feed.setMessages(transcript));
-        this.listen(this.session, 'chat', message => {
-            this.feed.add(message);
-            // Everyone's buzz is identical for every message, so it never hints at who is a bot.
-            if (message.playerId !== this.session.you?.id) buzz(60);
-            this.notifyIfMentioned(message);
+        // The chat itself (core/ui/PhoneChat.js); this screen adds the @mention picker and the "mentioned you" note.
+        this.mention = null;
+        this.mentionList = null;
+        this.chat = new PhoneChat(this, {
+            send: text => sendChat(this.session, text),
+            canWrite: this.canWrite,
+            buzzMs: 60,
+            avatarPx: 34,
+            onStatus: (text, color) => this.setStatus(text, color),
+            onMessage: message => this.notifyIfMentioned(message),
+            onKeyDown: e => this.onMentionKey(e),
+            beforeSend: () => this.closeMentions(),
+            onSent: () => this.setStatus(this.hint),
+            // A narrow box keeps the short hint, so it is never cut off mid-word.
+            placeholder: width => width < 280 ? 'Say something…' : 'Say something... (@ to mention)',
         });
-        // "Purple Mango is typing..." for everyone else, bots included.
-        const showTyping = typing => this.feed.setTyping(
-            this.session.roster.filter(p => typing.has(p.id) && p.id !== this.session.you?.id).map(p => p.alias));
-        this.listen(this.session, 'typing', showTyping);
-        showTyping(new Set(this.session.typing.keys()));
-        this.events.once('shutdown', () => {
-            this.feed.destroy();
-            if (this.typingReported) this.session.reportTyping(false);
-        });
-
-        if (this.canWrite) {
-            // A real HTML input so phones bring up their keyboard. It sits in a wrapper that also holds the
-            // @mention popup, so the popup moves with the box.
-            this.chatInput = this.add.dom(0, 0, 'div');
-            const box = this.chatInput.node;
-            box.className = 'tt-chatbox';
-
-            const input = document.createElement('input');
-            input.placeholder = 'Say something... (@ to mention)';
-            input.className = 'tt-input';
-            input.maxLength = 200;
-            input.autocomplete = 'off';
-            input.setAttribute('role', 'combobox');
-            input.setAttribute('aria-autocomplete', 'list');
-            input.setAttribute('aria-expanded', 'false');
-            this.inputEl = input;
-
-            this.mentionList = document.createElement('ul');
-            this.mentionList.className = 'tt-mention-list';
-            this.mentionList.id = 'tt-mention-list';
-            this.mentionList.setAttribute('role', 'listbox');
-            this.mentionList.hidden = true;
-            input.setAttribute('aria-controls', this.mentionList.id);
-            box.append(this.mentionList, input);
-
-            this.mention = null;
-            input.addEventListener('keydown', e => this.onKeyDown(e));
-            input.addEventListener('input', () => {
-                this.reportTyping();
-                this.updateMentions();
-            });
-            // Moving the cursor into or out of an "@name" opens or closes the popup.
-            input.addEventListener('click', () => this.updateMentions());
-            input.addEventListener('keyup', e => {
-                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') this.updateMentions();
-            });
-            input.addEventListener('blur', () => this.closeMentions());
-
-            this.sendBtn = createTextButton(this, 0, 0, 'Send', () => this.send(), {width: 110, height: 56, fontSize: '26px'});
-        }
+        if (this.canWrite) this.attachMentions(this.chat.input);
     }
 
-    onKeyDown(e) {
+    /** The @mention popup, in the chat box's wrapper so it moves with the box. */
+    attachMentions(input) {
+        this.inputEl = input;
+        input.removeAttribute('aria-label');
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
+
+        this.mentionList = document.createElement('ul');
+        this.mentionList.className = 'tt-mention-list';
+        this.mentionList.id = 'tt-mention-list';
+        this.mentionList.setAttribute('role', 'listbox');
+        this.mentionList.hidden = true;
+        input.setAttribute('aria-controls', this.mentionList.id);
+        input.before(this.mentionList);
+
+        input.addEventListener('input', () => this.updateMentions());
+        // Moving the cursor into or out of an "@name" opens or closes the popup.
+        input.addEventListener('click', () => this.updateMentions());
+        input.addEventListener('keyup', e => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') this.updateMentions();
+        });
+        input.addEventListener('blur', () => this.closeMentions());
+    }
+
+    /** Keys for the open popup; true when one was used here (so Enter picks a name rather than sending). */
+    onMentionKey(e) {
         const m = this.mention;
-        if (m) {
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                const step = e.key === 'ArrowDown' ? 1 : -1;
-                this.highlightMention((m.index + step + m.matches.length) % m.matches.length);
-                return;
-            }
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                e.preventDefault();
-                this.pickMention(m.matches[m.index]);
-                return;
-            }
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                this.closeMentions();
-                return;
-            }
+        if (!m) return false;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            this.highlightMention((m.index + step + m.matches.length) % m.matches.length);
+            return true;
         }
-        if (e.key === 'Enter') this.send();
+        if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault();
+            this.pickMention(m.matches[m.index]);
+            return true;
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            this.closeMentions();
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -217,7 +194,7 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         input.setRangeText(`@${player.alias} `, start, end, 'end');
         input.focus();
         this.closeMentions();
-        this.reportTyping();
+        this.chat.reportTyping();
     }
 
     /** Someone @mentioned you: say so, and buzz the phone if it can. */
@@ -230,39 +207,6 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
         this.time.delayedCall(4000, () => this.setStatus(this.hint));
     }
 
-    /** Tells the room while there is text in the box. Repeats every few seconds, so a stuck flag is refreshed or expires. */
-    reportTyping(forceStop = false) {
-        const typing = !forceStop && this.inputEl.value.trim().length > 0;
-        const now = Date.now();
-        if (typing && this.typingReported && now - this.typingSentAt < 4000) return;
-        if (!typing && !this.typingReported) return;
-        this.typingReported = typing;
-        this.typingSentAt = now;
-        this.session.reportTyping(typing);
-    }
-
-    async send() {
-        const input = this.inputEl;
-        const text = input.value.trim();
-        if (!text || this.sending) return;
-        this.closeMentions();
-
-        this.sending = true;
-        const visit = this.visit;
-        try {
-            await sendChat(this.session, text);
-            if (!this.isCurrent(visit)) return;
-            input.value = '';
-            this.reportTyping(true);
-            this.setStatus(this.hint);
-        } catch (err) {
-            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err), COLORS.danger);
-        } finally {
-            // A new visit starts with its own flag (reset in build), so only this visit's is cleared.
-            if (this.visit === visit) this.sending = false;
-        }
-    }
-
     /** A new status line can be taller or shorter, so the screen is laid out again. */
     setStatus(text, color = COLORS.text) {
         this.statusText.setText(text).setColor(color);
@@ -270,7 +214,7 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
     }
 
     layout(m) {
-        const rowH = this.canWrite ? m.button.height : 0;
+        const rowH = this.chat.rowHeight(m);
         const {content, footer} = this.frame(m, {extra: rowH});
         const gap = m.space.md;
         // On a short, wide screen the round's info sits on the left and the chat on the right.
@@ -298,26 +242,8 @@ export class TuringTownPlayerDiscussion extends PlayerStage {
             ? {x: content.x + infoW + gap * 1.5, y: content.y, w: content.w - infoW - gap * 1.5, h: content.h}
             : {x: content.x, y: infoTop + infoH + (infoH > 0 ? gap : 0), w: content.w, h: 0};
         if (!twoCol) feed.h = content.y + content.h - feed.y;
-        drawPlate(this.feedPlate, feed.x - 6, feed.y - 6, feed.w + 12, feed.h + 12, {alpha: 0.35, edgeAlpha: 0.25, radius: 12});
-        this.feed.resize({
-            x: feed.x + 4, y: feed.y + 2, width: feed.w - 14, height: feed.h - 4,
-            fontSize: Math.max(15, m.type.body - 1), avatarSize: Math.round(34 * m.u),
-        });
-
-        if (this.canWrite && this.chatInput.active) {
-            const sendW = Math.max(96, Math.round(104 * m.u));
-            const inputW = footer.w - sendW - gap;
-            const rowCenter = footer.y + rowH / 2;
-            this.chatInput.node.style.width = `${inputW}px`;
-            this.inputEl.style.height = `${rowH}px`;
-            this.inputEl.style.fontSize = `${Math.max(16, m.type.body)}px`;
-            // A narrow box keeps the short hint, so it is never cut off mid-word.
-            this.inputEl.placeholder = inputW < 280 ? 'Say something…' : 'Say something... (@ to mention)';
-            // The popup can grow up to the top of the chat, then scrolls.
-            this.mentionList.style.maxHeight = `${Math.max(120, rowCenter - content.y - rowH)}px`;
-            this.chatInput.updateSize();
-            this.chatInput.setOrigin(0, 0).setPosition(footer.x, rowCenter - rowH / 2);
-            this.sendBtn.resize(sendW, rowH, m.type.button).setPosition(footer.x + footer.w - sendW / 2, rowCenter);
-        }
+        // The popup can grow up to the top of the chat, then scrolls. Set before the box is measured.
+        if (this.mentionList) this.mentionList.style.maxHeight = `${Math.max(120, footer.y - rowH / 2 - content.y)}px`;
+        this.chat.layout(m, feed, footer);
     }
 }

@@ -1,8 +1,8 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {submitAnswer} from '../../api.js';
+import {sendChat, submitAnswer} from '../../api.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
-import {PhoneChat, splitForChat} from './chat.js';
+import {PhoneChat, splitForChat} from '../../../../core/ui/PhoneChat.js';
 
 const MAX_LENGTH = 80;
 
@@ -152,7 +152,7 @@ export class WittyBitsPlayerWriting extends PlayerStage {
     openChat() {
         if (this.chat) return;
         // A refusal ("Slow down a little.") shows in the message line until the next count update.
-        this.chat = new PhoneChat(this, {onStatus: text => this.setStatus(text)});
+        this.chat = new PhoneChat(this, {send: text => sendChat(this.session, text), onStatus: text => this.setStatus(text)});
     }
 
     /** A message under the form, or in the middle once it is done. Its height can change, so lay out again. */

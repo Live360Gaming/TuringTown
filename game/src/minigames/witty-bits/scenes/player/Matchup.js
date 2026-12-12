@@ -3,8 +3,8 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {COLORS} from '../../../../core/theme.js';
 import {myAnswers} from './Writing.js';
-import {PhoneChat, splitForChat} from './chat.js';
-import {castVote} from '../../api.js';
+import {PhoneChat, splitForChat} from '../../../../core/ui/PhoneChat.js';
+import {castVote, sendChat} from '../../api.js';
 
 
 // Vote for the funnier answer. You can change your vote until time is up. Authors sit their own matchup out.
@@ -20,7 +20,7 @@ export class WittyBitsPlayerMatchup extends PlayerStage {
         this.promptText = this.addText(prompt ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
         this.cards = [];
-        this.chat = new PhoneChat(this, {onStatus: (text, color) => {
+        this.chat = new PhoneChat(this, {send: text => sendChat(this.session, text), onStatus: (text, color) => {
             this.statusText.setText(text).setColor(color);
             this.relayout();
         }});

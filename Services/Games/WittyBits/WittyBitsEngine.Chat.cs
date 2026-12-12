@@ -46,11 +46,8 @@ public sealed partial class WittyBitsEngine
     private async Task<string?> PostChatAsync(PlayerSeat sender, string? text, CancellationToken ct)
     {
         // A bot's line that arrives during a pause waits for the game to resume.
-        if (sender.IsBot) await _clock.WhenRunning(ct);
-        if (sender.IsBot && text is not null) text = PromptText.NormalizeDashes(text);
-        ChatCheck check = ChatFilter.Check(text, _opt.ChatMaxLength, out string cleaned);
-        if (check != ChatCheck.Ok) return ChatFilter.Describe(check);
-        if (!await _contentFilter.IsAllowedAsync(cleaned, _room.ContentPolicy, ct)) return "That message is not allowed.";
+        (string? refused, string cleaned) = await ChatLog.CleanAsync(sender, text, _opt.ChatMaxLength, _clock, _contentFilter, _room.ContentPolicy, ct);
+        if (refused is not null) return refused;
 
         ChatMessage message;
         lock (_gate)
@@ -163,6 +160,5 @@ public sealed partial class WittyBitsEngine
         string.Join(' ', new string(text.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray())
             .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-    private IReadOnlyList<ChatLine> RecentLines() =>
-        _chat.Recent(_opt.BotChatContextLines).Select(m => new ChatLine(m.Alias, m.Text)).ToArray();
+    private IReadOnlyList<ChatLine> RecentLines() => _chat.RecentLines(_opt.BotChatContextLines);
 }

@@ -138,7 +138,7 @@ served under a sub-path).
   the footer, always reachable), `frame(m)` for the regions, and `stack(items, box)` for the rest (it scrolls through
   `core/stage/ScrollArea.js` when it does not fit; use `scroller.tap` for taps inside it, since a mask does not clip
   input). `m.columns === 2` on a wide short screen. `core/viewport.js` follows `visualViewport` for the iOS keyboard.
-  Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback),
+  Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback), `core/ui/PhoneChat.js` (a phone's chat: log, box and Send),
   `core/stage/PlayerTutorial.js` (the "watch the TV" screen) and `createTextButton` variants and `resize` in
   `core/ui/Button.js`. Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
   (`this.add.dom`) are placed by their top-left corner (`setOrigin(0, 0)`): Phaser's cached size, used to centre them,

@@ -12,11 +12,8 @@ public sealed partial class TuringTownEngine
     private async Task<string?> PostChatAsync(PlayerSeat sender, string? text, CancellationToken ct)
     {
         // A bot whose answer arrives during a pause holds it until the game resumes.
-        if (sender.IsBot) await _clock.WhenRunning(ct);
-        if (sender.IsBot && text is not null) text = PromptText.NormalizeDashes(text);
-        ChatCheck check = ChatFilter.Check(text, _opt.ChatMaxLength, out string cleaned);
-        if (check != ChatCheck.Ok) return ChatFilter.Describe(check);
-        if (!await _contentFilter.IsAllowedAsync(cleaned, _room.ContentPolicy, ct)) return "That message is not allowed.";
+        (string? refused, string cleaned) = await ChatLog.CleanAsync(sender, text, _opt.ChatMaxLength, _clock, _contentFilter, _room.ContentPolicy, ct);
+        if (refused is not null) return refused;
 
         IReadOnlyList<PlayerSeat> mentioned =
             MentionParser.Find(cleaned, _room.GetSeats().Where(s => s.Id != sender.Id), _opt.MaxMentionsPerMessage);
@@ -53,8 +50,7 @@ public sealed partial class TuringTownEngine
         return null;
     }
 
-    private IReadOnlyList<ChatLine> RecentLines() =>
-        _chat.Recent(_opt.BotContextLines).Select(m => new ChatLine(m.Alias, m.Text)).ToArray();
+    private IReadOnlyList<ChatLine> RecentLines() => _chat.RecentLines(_opt.BotContextLines);
 
     public IReadOnlyList<ChatMessage> GetTranscript()
     {

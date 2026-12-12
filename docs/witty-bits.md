@@ -111,6 +111,6 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 - Phones: the Writing form is a real HTML form (like Turing Town's onboarding); each answer is sent on its own. The phone
   remembers what it wrote so it can mark "(yours)" in the Last Bit; the server enforces it anyway.
 - TV: the prompt on a plate, answer cards (two side by side, or a grid for the Last Bit), then authors, votes and points.
-  The chat runs in a box under the cards and on the Writing screen (`scenes/host/chat.js`); the phones share
-  `scenes/player/chat.js`.
+  The chat runs in a box under the cards and on the Writing screen (`scenes/host/chat.js`); the phones use the
+  shared phone chat, `core/ui/PhoneChat.js`, like Turing Town's Discussion.
 - Music uses the shared tracks (`core/music.js`) for now (`minigames/witty-bits/music.js`).

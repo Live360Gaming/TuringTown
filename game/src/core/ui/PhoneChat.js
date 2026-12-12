@@ -1,10 +1,9 @@
-import {ChatFeed} from '../../../../core/ui/ChatFeed.js';
-import {createTextButton} from '../../../../core/ui/Button.js';
-import {drawPlate} from '../../../../core/ui/Plate.js';
-import {COLORS} from '../../../../core/theme.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
-import {buzz} from '../../../../core/haptics.js';
-import {sendChat} from '../../api.js';
+import {ChatFeed} from './ChatFeed.js';
+import {createTextButton} from './Button.js';
+import {drawPlate} from './Plate.js';
+import {COLORS} from '../theme.js';
+import {hubErrorMessage} from '../gameHub.js';
+import {buzz} from '../haptics.js';
 
 /**
  * The screen's own content (`main`, which scrolls when it does not fit) and the chat log (`feed`): side by side on a
@@ -28,65 +27,79 @@ export function splitForChat(m, content, roomy) {
 }
 
 /**
- * The room's chat on a Witty Bits phone screen: the log, a text box and Send. Everyone shows by alias only, bots
- * included, exactly like the Turing Town chat. Make it in `build()` and place it from `layout(m)` with
- * `layout(m, feedBox, footer)`, where `footer` comes from `frame(m, {extra: chat.rowHeight(m)})`.
- * `onStatus(text, color)` shows a refusal ("Slow down a little.") where the screen shows its messages.
+ * The room's chat on a phone, in any game: the log, a text box and Send. Everyone shows by alias only, bots included,
+ * and every line from someone else buzzes the same, so nothing hints at who is a bot. Make it in `build()` and place it
+ * from `layout(m)` with `layout(m, feedBox, footer)`, where `footer` comes from `frame(m, {extra: chat.rowHeight(m)})`.
+ *
+ * Options: `send(text)` posts a line (the game's api); `onStatus(text, color)` shows a refusal ("Slow down a little.")
+ * where the screen shows its messages; `canWrite` false shows the log only; `onMessage(message)` sees each new line;
+ * `onKeyDown(e)` sees a key first and returns true when it handled it; `beforeSend()` and `onSent()` run around a send;
+ * `placeholder(inputWidth)` picks the box's hint; `buzzMs` and `avatarPx` tune the feel.
  */
 export class PhoneChat {
-    constructor(stage, {onStatus = () => {}} = {}) {
+    constructor(stage, {
+        send, onStatus = () => {}, canWrite = true, onMessage = () => {}, onKeyDown = () => false, beforeSend = () => {},
+        onSent = () => {}, placeholder = () => 'Say something...', buzzMs = 40, avatarPx = 30,
+    }) {
         this.stage = stage;
         this.session = stage.session;
-        this.onStatus = onStatus;
+        this.options = {send, onStatus, onSent, beforeSend, placeholder, avatarPx};
+        this.canWrite = canWrite;
         this.sending = false;
         this.typingReported = false;
         this.typingSentAt = 0;
 
         // A faint plate behind the log, so it reads as one box.
         this.plate = stage.add.graphics();
+        // Lines that @mention you are shown in gold.
         this.feed = new ChatFeed(stage, {highlightPlayerId: this.session.you?.id ?? null});
         this.feed.setMessages(this.session.transcript);
+        // After a reconnect the whole chat comes again, including anything said while this phone was away.
         stage.listen(this.session, 'transcript', transcript => this.feed.setMessages(transcript));
         stage.listen(this.session, 'chat', message => {
             this.feed.add(message);
-            // The same short buzz for everyone's lines, so it never hints at who is a bot.
-            if (message.playerId !== this.session.you?.id) buzz(40);
+            if (message.playerId !== this.session.you?.id) buzz(buzzMs);
+            onMessage(message);
         });
+        // "Purple Mango is typing..." for everyone else, bots included.
         const showTyping = typing => this.feed.setTyping(
             this.session.roster.filter(p => typing.has(p.id) && p.id !== this.session.you?.id).map(p => p.alias));
         stage.listen(this.session, 'typing', showTyping);
         showTyping(new Set(this.session.typing.keys()));
+        stage.events.once('shutdown', () => {
+            this.feed.destroy();
+            if (this.typingReported) this.session.reportTyping(false);
+        });
 
-        // A real HTML input, so phones bring up their keyboard.
+        if (!canWrite) return;
+        // A real HTML input, so phones bring up their keyboard. Its wrapper can hold more (a game's @mention popup), so
+        // that moves with the box.
         this.box = stage.add.dom(0, 0, 'div');
         this.box.node.className = 'tt-chatbox';
         const input = document.createElement('input');
-        input.placeholder = 'Say something...';
+        input.placeholder = placeholder(Infinity);
         input.className = 'tt-input';
         input.maxLength = 200;
         input.autocomplete = 'off';
         input.setAttribute('aria-label', 'Chat message');
         input.addEventListener('keydown', e => {
+            if (onKeyDown(e)) return;
             if (e.key === 'Enter') this.send();
         });
         input.addEventListener('input', () => this.reportTyping());
         this.box.node.append(input);
         this.input = input;
         this.sendBtn = createTextButton(stage, 0, 0, 'Send', () => this.send(), {width: 110, height: 56, fontSize: '26px'});
-
-        stage.events.once('shutdown', () => {
-            this.feed.destroy();
-            if (this.typingReported) this.session.reportTyping(false);
-        });
     }
 
-    /** The height of the text box row, for `frame(m, {extra})`. */
+    /** The height of the text box row, for `frame(m, {extra})` (none when this phone can only read). */
     rowHeight(m) {
-        return m.button.height;
+        return this.canWrite ? m.button.height : 0;
     }
 
     /** Tells the room while there is text in the box; repeated every few seconds so a stuck flag expires. */
     reportTyping(forceStop = false) {
+        if (!this.input) return;
         const typing = !forceStop && this.input.value.trim().length > 0;
         const now = Date.now();
         if (typing && this.typingReported && now - this.typingSentAt < 4000) return;
@@ -97,18 +110,20 @@ export class PhoneChat {
     }
 
     async send() {
-        const text = this.input.value.trim();
+        const text = this.input?.value.trim();
         if (!text || this.sending) return;
+        this.options.beforeSend();
         this.sending = true;
         const stage = this.stage;
         const visit = stage.visit;
         try {
-            await sendChat(this.session, text);
+            await this.options.send(text);
             if (!stage.isCurrent(visit)) return;
             this.input.value = '';
             this.reportTyping(true);
+            this.options.onSent();
         } catch (err) {
-            if (stage.isCurrent(visit)) this.onStatus(hubErrorMessage(err), COLORS.danger);
+            if (stage.isCurrent(visit)) this.options.onStatus(hubErrorMessage(err), COLORS.danger);
         } finally {
             // A new visit builds a new chat, so only this visit's flag is cleared.
             if (stage.visit === visit) this.sending = false;
@@ -120,10 +135,10 @@ export class PhoneChat {
         drawPlate(this.plate.clear(), feed.x - 6, feed.y - 6, feed.w + 12, feed.h + 12, {alpha: 0.35, edgeAlpha: 0.25, radius: 12});
         this.feed.resize({
             x: feed.x + 4, y: feed.y + 2, width: feed.w - 14, height: Math.max(40, feed.h - 4),
-            fontSize: Math.max(15, m.type.body - 1), avatarSize: Math.round(30 * m.u),
+            fontSize: Math.max(15, m.type.body - 1), avatarSize: Math.round(this.options.avatarPx * m.u),
         });
 
-        if (!this.box.active) return;
+        if (!this.box?.active) return;
         const rowH = this.rowHeight(m);
         const gap = m.space.md;
         const sendW = Math.max(96, Math.round(104 * m.u));
@@ -132,6 +147,7 @@ export class PhoneChat {
         this.box.node.style.width = `${inputW}px`;
         this.input.style.height = `${rowH}px`;
         this.input.style.fontSize = `${Math.max(16, m.type.body)}px`;
+        this.input.placeholder = this.options.placeholder(inputW);
         this.box.updateSize();
         // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.
         this.box.setOrigin(0, 0).setPosition(footer.x, rowCenter - rowH / 2);

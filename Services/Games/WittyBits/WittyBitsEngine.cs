@@ -538,8 +538,8 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         {
             (WittyBitsActions.Answer, WittyBitsActions.AnswerPayload p) => await SubmitAnswerAsync(seat, p.PromptId, p.Text),
             (WittyBitsActions.Vote, WittyBitsActions.VotePayload p) => await CastVoteAsync(seat, p.AnswerId),
-            (WittyBitsActions.ChatSend, WittyBitsActions.ChatPayload p) => await SendChatAsync(seat, p.Text),
-            (WittyBitsActions.ChatTyping, WittyBitsActions.TypingPayload p) => await SetTypingAsync(seat, p.Typing),
+            (ChatActions.Send, ChatActions.SendPayload p) => await SendChatAsync(seat, p.Text),
+            (ChatActions.Typing, ChatActions.TypingPayload p) => await SetTypingAsync(seat, p.Typing),
             _ => GameActionRouter.NotPartOfThisGame
         };
     }

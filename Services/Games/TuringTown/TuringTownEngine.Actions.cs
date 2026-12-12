@@ -23,9 +23,9 @@ public sealed partial class TuringTownEngine : IHasActions
                 return await SubmitHotTopicAsync(seat, p.Text);
             case (TuringTownActions.TransitionDone, TuringTownActions.TransitionPayload p):
                 return TransitionDone(p.Beat);
-            case (TuringTownActions.ChatSend, TuringTownActions.TextPayload p):
+            case (ChatActions.Send, ChatActions.SendPayload p):
                 return await SendChatAsync(seat, p.Text);
-            case (TuringTownActions.ChatTyping, TuringTownActions.TypingPayload p):
+            case (ChatActions.Typing, ChatActions.TypingPayload p):
                 await SetTypingAsync(seat, p.Typing);
                 return null;
             case (TuringTownActions.Vote, TuringTownActions.VotePayload p):
