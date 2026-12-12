@@ -20,6 +20,8 @@ public class GameNightTests
 
         public bool EveryoneAliveAtStart { get; private set; }
 
+        public bool Cancelled => _cts.IsCancellationRequested;
+
         public string GameKey => key;
 
         public async Task<GameResult> PlayAsync()
@@ -85,6 +87,8 @@ public class GameNightTests
             {
                 FakeEngine engine = new(Room, this, id, outcome);
                 lock (Engines) Engines[id] = engine;
+                // The room closes while this game is being made, before the night holds it as the current game.
+                if (CloseRoomWhileCreating == id) Night!.Cancel();
                 return engine;
             });
 
@@ -96,6 +100,9 @@ public class GameNightTests
         }
 
         public IReadOnlyList<PlayerSeat> Seats => Room.GetSeats();
+
+        /// <summary>A game id: the night is cancelled while that game is created, between two stages.</summary>
+        public string? CloseRoomWhileCreating { get; set; }
 
         public async Task UntilAsync(Func<bool> condition, string what)
         {
@@ -528,6 +535,20 @@ public class GameNightTests
 
         h.Night.Cancel();
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
+        Assert.False(h.Engines.ContainsKey("b"));
+    }
+
+    [Fact]
+    public async Task Closing_the_room_between_games_cancels_the_game_about_to_start()
+    {
+        // Cancel lands after the Planning reveal and before the next game is the night's current game: the game must still be
+        // cancelled, or it plays on in a closed room and the night never lets go of it.
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints) { CloseRoomWhileCreating = "a" };
+        await h.UntilAsync(() => h.Engines.ContainsKey("a"), "game a created");
+
+        await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(h.Engines["a"].Cancelled);
         Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.False(h.Engines.ContainsKey("b"));
     }

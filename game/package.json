@@ -6,13 +6,16 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "eslint ."
   },
   "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "vite": "^5.2.0"
   },
   "dependencies": {
-    "phaser": "^3.80.1",
-    "@microsoft/signalr": "^8.0.7"
+    "@microsoft/signalr": "^8.0.7",
+    "phaser": "^3.80.1"
   }
 }

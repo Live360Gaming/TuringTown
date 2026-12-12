@@ -219,10 +219,13 @@ public partial class Program
     /// <summary>
     /// The Cache-Control of a static file. The page names the current build's hashed files, so a browser must check it every
     /// time (otherwise a rebuilt server can be driving yesterday's client); the hashed bundle never changes under its name,
-    /// so it is kept for a year; the art, audio and fonts keep their names when they change, so they are kept for an hour.
+    /// so it is kept for a year. Unhashed stylesheets and data (style.css, version.json, a season's manifest.json) must match
+    /// the build too, so they are checked every time like the page. The art, audio and fonts keep their names when they
+    /// change, so they are kept for an hour.
     /// </summary>
     public static string StaticCacheControl(string? path) =>
-        path is null || path == "/" || path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || path == "/version.json" ? "no-cache"
+        path is null || path == "/" || path.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? "no-cache"
         : HashedBundle.IsMatch(path) ? "public, max-age=31536000, immutable"
+        : path.EndsWith(".css", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "no-cache"
         : "public, max-age=3600";
 }

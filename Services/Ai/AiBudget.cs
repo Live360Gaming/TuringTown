@@ -56,6 +56,8 @@ public sealed class AiBudget
     private long _tokensToday;
     private int _games;
     private int _failures;
+    // Places held by calls the caller already gave up on at their timeout (the service never answered them).
+    private int _abandoned;
     private DateTimeOffset _openUntil;
 
     public AiBudget(IOptions<AiOptions> options, TimeProvider time)
@@ -117,8 +119,9 @@ public sealed class AiBudget
     /// <summary>
     /// Takes a place for one call, or throws <see cref="AiUnavailableException"/> when a limit is reached. Dispose the result
     /// when the call is over. A call that waits longer than <paramref name="queueLimit"/> for a place (every place is held,
-    /// for example by calls the service never answered) throws <see cref="TimeoutException"/> and counts as a failure, so
-    /// the caller falls back at once and a hung service opens the breaker instead of queuing every bot behind it.
+    /// for example by calls the service never answered) throws <see cref="TimeoutException"/>, so the caller falls back at
+    /// once. It counts as a failure only while abandoned calls hold places (a hung service), so a hung service keeps the
+    /// breaker open instead of queuing every bot behind it, while a service that is merely busy never trips it.
     /// </summary>
     public async Task<IDisposable> BeginCallAsync(string? scope, CancellationToken ct, TimeSpan? queueLimit = null)
     {
@@ -154,7 +157,10 @@ public sealed class AiBudget
         if (!placed)
         {
             Refund(charged);
-            RecordFailure();
+            // Places held by abandoned calls mean a hung service; otherwise it is only busy, which is not a failure.
+            bool hung;
+            lock (_lock) hung = _abandoned > 0;
+            if (hung) RecordFailure();
             throw new TimeoutException($"No place for an AI call within {queueLimit?.TotalMilliseconds:0} ms.");
         }
         return new Release(_concurrency);
@@ -185,6 +191,18 @@ public sealed class AiBudget
             RollDay();
             _tokensToday += Math.Max(0, tokens);
         }
+    }
+
+    /// <summary>A call the caller gave up on at its timeout still holds its place, until <see cref="ReleaseAbandoned"/>.</summary>
+    public void MarkAbandoned()
+    {
+        lock (_lock) _abandoned++;
+    }
+
+    /// <summary>An abandoned call ended (or was let go), so its place is free again.</summary>
+    public void ReleaseAbandoned()
+    {
+        lock (_lock) _abandoned = Math.Max(0, _abandoned - 1);
     }
 
     public void RecordSuccess()
@@ -236,6 +254,8 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
         // The wait for a place is limited by the call's own timeout (then the call itself gets its full timeout).
         IDisposable permit = await Counted(call, () => budget.BeginCallAsync(call.Scope, ct, call.Timeout));
         StrongBox<int> usageRecorded = new();
+        // 0 running, 1 abandoned by the caller while still holding its place, 2 place given back.
+        StrongBox<int> held = new();
 
         long started = Stopwatch.GetTimestamp();
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -254,6 +274,7 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
             catch
             {
                 permit.Dispose();
+                held.Value = 2;
                 throw;
             }
             _ = pending.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
@@ -263,6 +284,7 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
             {
                 if (pending.IsCompletedSuccessfully) RecordUsageOnce(usageRecorded, pending.Result);
                 permit.Dispose();
+                if (Interlocked.Exchange(ref held.Value, 2) == 1) budget.ReleaseAbandoned();
                 _ = t.Exception;
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             LlmResult result = await pending.WaitAsync(limit.Token);
@@ -287,6 +309,8 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
         }
         catch (OperationCanceledException)
         {
+            // Unless the call already ended, it keeps its place: a queue that times out behind it then counts as a failure.
+            if (Interlocked.CompareExchange(ref held.Value, 1, 0) == 0) budget.MarkAbandoned();
             budget.RecordFailure();
             Outcome(call, "timeout");
             throw new TimeoutException($"The AI {call.Kind} call took longer than {call.Timeout.TotalMilliseconds:0} ms.");
@@ -328,7 +352,7 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
         }
         catch (TimeoutException)
         {
-            // Every place stayed taken for the whole timeout (the budget has counted it as a failure).
+            // Every place stayed taken for the whole timeout (a failure only when abandoned calls held them).
             Outcome(call, "timeout");
             throw;
         }

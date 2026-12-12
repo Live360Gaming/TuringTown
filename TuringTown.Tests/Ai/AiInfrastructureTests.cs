@@ -223,13 +223,12 @@ public class AiInfrastructureTests
     }
 
     [Fact]
-    public async Task A_call_queued_behind_abandoned_calls_times_out_counts_as_a_failure_and_is_not_charged()
+    public async Task A_call_queued_behind_an_abandoned_call_falls_back_at_once_and_counts_towards_the_breaker()
     {
         (AiBudget budget, _) = Budget(l =>
         {
             l.MaxConcurrentCalls = 1;
             l.CircuitFailures = 2;
-            l.MaxCallsPerGame = 3;
         });
         // A hung service: the first call is abandoned at its timeout but keeps the only place.
         TaskCompletionSource<LlmResult> service = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -243,10 +242,28 @@ public class AiInfrastructureTests
         await Assert.ThrowsAsync<TimeoutException>(() => queued.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(1, inner.Calls);
 
-        // Two failures (the abandoned call and the queued one) open the breaker: the next call is refused at once.
+        // The place is held by a call the service never answered, so the wait counts too: two failures (the abandoned call
+        // and the queued one) open the breaker, and the next call is refused at once.
         await Assert.ThrowsAsync<AiUnavailableException>(() => client.CompleteAsync(Call(), default));
 
         service.SetResult(new LlmResult("late", 1, 0, 1, 0));
+    }
+
+    [Fact]
+    public async Task A_call_that_waits_for_a_place_on_a_busy_service_does_not_trip_the_breaker()
+    {
+        (AiBudget budget, _) = Budget(l =>
+        {
+            l.MaxConcurrentCalls = 1;
+            l.CircuitFailures = 1;
+        });
+        // A busy service: the only place is held by a call still running in time, not by one the caller gave up on.
+        IDisposable running = await budget.BeginCallAsync("game-1", default);
+        await Assert.ThrowsAsync<TimeoutException>(() => budget.BeginCallAsync("game-1", default, TimeSpan.FromMilliseconds(30)));
+
+        // Waiting for a place says the service is busy, not broken, so it never turns the AI off for every room.
+        Assert.False(budget.CircuitOpen);
+        running.Dispose();
     }
 
     [Fact]

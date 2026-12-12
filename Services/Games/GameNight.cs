@@ -297,6 +297,9 @@ public sealed partial class GameNight : IDisposable
         IGameEngine engine = entry.Create();
         lock (_gate)
             _current = engine;
+        // Cancel() sets the night's token before it reads Current: a cancel that landed between games, before this engine
+        // was current, is seen here, so the next game never plays on in a closed room.
+        if (_cts.IsCancellationRequested) engine.Cancel();
 
         GameResult outcome;
         try

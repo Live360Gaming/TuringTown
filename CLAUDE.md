@@ -15,7 +15,9 @@ Frontend (run from `game/`):
 - `npm run build` : outputs straight into the repo-root `wwwroot/` (`outDir: '../wwwroot'`, `emptyOutDir`). `wwwroot/`
   is git-ignored. Each build gets an id (`version.json`); a page that loads with an older one reloads once
   (`core/version.js`). Open pages do not reload, but the build empties the `wwwroot/` a running server serves.
-- `npm test` : the frontend tests (`node --test`, `game/test/`). There is no lint script. CI runs these before the build.
+- `npm test` : the frontend tests (`node --test`, `game/test/`). `npm run lint` : ESLint with only `no-undef` (`eslint.config.js`):
+  a name used with no import builds fine but throws in the browser. Bare browser globals that read like variables
+  (`name`, `status`, `location`, ...) are refused too: write `window.location`. CI runs both before the build.
 
 Full stack: `cd game && npm run build`, then from the repo root `dotnet run` (http://localhost:5278, profile `http`).
 The server serves `wwwroot/` through `UseDefaultFiles`/`UseStaticFiles`.
@@ -102,8 +104,8 @@ served under a sub-path).
   carries the night's public `TeamContext`, which never names a bot.
 - Non-GET requests get `no-store` cache headers via middleware in `Program.cs`. Static files are Brotli/gzip compressed
   (never `/api` or `/hubs`), and `Program.StaticCacheControl` sets their caching: `immutable` for the hashed bundle,
-  an hour for art, audio and fonts, `no-cache` for `index.html` and `version.json`. The app runs with
-  `InvariantGlobalization`.
+  an hour for art, audio and fonts, `no-cache` for `index.html` and every unhashed `.css` or `.json` (`style.css`,
+  `version.json`, the season manifests). The app runs with `InvariantGlobalization`.
 - Room create/join are rate limited per client address (`RateLimits:RoomRequestsPerMinute`, the `rooms` policy), and the
   hub has its own limits (`Hubs/HubThrottleFilter.cs`, `FailedJoinLog`: calls per connection, refused joins per
   connection and per address).

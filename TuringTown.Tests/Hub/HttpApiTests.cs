@@ -92,6 +92,8 @@ public class HttpApiTests : IClassFixture<WebApplicationFactory<Program>>
     [InlineData("/index.html", "no-cache")]
     [InlineData("/", "no-cache")]
     [InlineData("/version.json", "no-cache")]
+    [InlineData("/style.css", "no-cache")]
+    [InlineData("/assets/seasons/christmas/manifest.json", "no-cache")]
     [InlineData("/assets/index-S1kYv9i6.js", "public, max-age=31536000, immutable")]
     [InlineData("/assets/index-Ab_c-123.css", "public, max-age=31536000, immutable")]
     [InlineData("/assets/background.jpg", "public, max-age=3600")]

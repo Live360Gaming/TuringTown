@@ -28,7 +28,7 @@ export async function ensureLatestBuild() {
         } catch {
             return; // Without storage a reload could loop, so carry on with what we have.
         }
-        location.reload();
+        window.location.reload();
         await new Promise(() => {}); // The page is going away.
     } catch {
         // Carry on with what we have.
