@@ -310,6 +310,58 @@ public sealed class Audit(IPlaywright playwright, Options options, string outDir
         }
         """);
 
+    /// <summary>
+    /// On a TV screen that says town-cast gags, a gag's caption must cover no button: the caption of the longest gag
+    /// (<paramref name="gagKey"/>) is drawn where the screen puts gags (its <c>gagBottom</c>), measured and taken away
+    /// again, and every enabled interactive object under it is a problem. Returns the problems found.
+    /// </summary>
+    public static Task<string> GagRoomAsync(IPage page, string gagKey) => page.EvaluateAsync<string>("""
+        (key) => {
+            const game = window.__ttAudit?.game;
+            if (!game) return '';
+            const out = [];
+            const shown = o => { for (let p = o; p; p = p.parentContainer) if (!p.visible || !p.active) return false; return true; };
+            const labelOf = o => o.text ?? o.list?.find(c => c.type === 'Text')?.text
+                ?? o.parentContainer?.list?.find(c => c.type === 'Text')?.text ?? o.type;
+            for (const s of game.scene.getScenes(true)) {
+                if (!s.saysGags || typeof s.showLine !== 'function') continue;
+                // Leave the caption on screen now alone: showLine would replace it.
+                const kept = {caption: s.caption, top: s.narrationTop};
+                s.caption = null;
+                s.showLine(key, new Promise(() => {}), {bottom: s.gagBottom});
+                const top = s.caption.top;
+                s.caption.destroy();
+                s.caption = kept.caption;
+                s.narrationTop = kept.top;
+                // A gag's plate spans the TV less 70 px each side (core/ui/Caption.js, FULL_WIDTH).
+                const zone = {left: 70, right: game.scale.width - 70, top, bottom: s.gagBottom};
+                for (const o of s.input?._list ?? []) {
+                    if (!o.input?.enabled || !shown(o)) continue;
+                    const b = o.getBounds();
+                    if (b.right > zone.left + 1 && b.left < zone.right - 1 && b.bottom > zone.top + 1 && b.top < zone.bottom - 1)
+                        out.push(`${s.scene.key}: a gag's caption (y ${Math.round(zone.top)}-${Math.round(zone.bottom)}) covers "${labelOf(o)}" (y ${Math.round(b.top)}-${Math.round(b.bottom)})`);
+                }
+            }
+            return out.join('; ');
+        }
+        """, gagKey);
+
+    /// <summary>
+    /// The town-cast gag with the longest words (so the tallest caption) that a game screen can say: the lobby's gags
+    /// are drawn by the lobby itself, apart from the game screens.
+    /// </summary>
+    public static string LongestGagKey(string repo)
+    {
+        string src = Path.Combine(repo, "game", "src");
+        var lists = Directory.GetFiles(Path.Combine(src, "minigames"), "narration.json", SearchOption.AllDirectories)
+            .Append(Path.Combine(src, "narration", "manifest.json"));
+        return lists
+            .SelectMany(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.EnumerateArray().Select(e => e.Clone()).ToArray())
+            .Where(e => e.TryGetProperty("speaker", out _) && !e.GetProperty("category").GetString()!.StartsWith("lobby_", StringComparison.Ordinal))
+            .MaxBy(e => e.GetProperty("transcript").GetString()!.Length)
+            .GetProperty("key").GetString()!;
+    }
+
     public void WriteReport(string name, IEnumerable<string> lines) => File.WriteAllLines(Path.Combine(Out, name), lines);
 
     /// <summary>

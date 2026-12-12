@@ -33,6 +33,8 @@ public sealed class Night(Audit audit, bool capture)
         "Pneumonoultramicroscopicsilicovolcanoconiosisxyz"
     ];
 
+    // The gag whose caption is the tallest, for the TV check that a gag's caption covers no button.
+    private readonly string _gagKey = Audit.LongestGagKey(Options.FindRepoRoot());
     private readonly ConcurrentBag<Capture> _captures = [];
     private readonly ConcurrentBag<string> _misses = [];
     // Animations (core/ui/motion.js) that broke the rules: any at all under reduced motion, or one still running past
@@ -372,7 +374,7 @@ public sealed class Night(Audit audit, bool capture)
                 await Task.Delay(450);
                 string file = Path.Combine(dir, $"{t.Client}__{name}.png");
                 await t.Page.ScreenshotAsync(new() { Path = file });
-                string problems = t.Client == "tv" ? "" : await Audit.ReachabilityAsync(t.Page);
+                string problems = t.Client == "tv" ? await Audit.GagRoomAsync(t.Page, _gagKey) : await Audit.ReachabilityAsync(t.Page);
                 if (problems.Length > 0) Audit.Log($"REACH {Path.GetFileName(dir)} {t.Client} {name}: {problems}");
                 all.Add(new Capture("", "", null, 0, 0, 0, t.Client.Replace("-leader", ""), name, Path.GetRelativePath(audit.Out, file), problems));
             }
@@ -597,7 +599,7 @@ public sealed class Night(Audit audit, bool capture)
         audit.WriteReport("misses.txt", _misses.Order());
         audit.WriteReport("reachability.txt", problems);
         audit.Check(missing.Count == 0, $"every expected capture is in the manifest ({captures.Count} captures, {missing.Count} missing; see missing.txt, misses.txt)");
-        audit.Check(problems.Count == 0, $"every control is reachable at every viewport ({problems.Count} captures with problems; see reachability.txt)");
+        audit.Check(problems.Count == 0, $"every control is reachable at every viewport, and no gag's caption covers a TV button ({problems.Count} captures with problems; see reachability.txt)");
     }
 
     /// <summary>One contact sheet per captured moment and, with --before, side-by-side sheets against an earlier run.</summary>

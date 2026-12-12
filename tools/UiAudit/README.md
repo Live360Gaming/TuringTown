@@ -83,6 +83,9 @@ before it could be held, shows up as missing, so a run cannot pass by skipping s
   does not sit on the pinned action buttons;
 - every canvas action button is visible, inside the visible area, and not under a DOM element.
 
+**Gag room**, on every TV capture of a screen that says town-cast gags: the longest gag's caption, drawn where that
+screen puts gags (`gagBottom`, see `reserveFooter` in `HostStage`), covers no button. Problems go to `reachability.txt`.
+
 The page hook (`?audit` in the URL sets `window.__ttAudit = {game}`) is how the tool reads scenes, sessions and
 button positions.
 

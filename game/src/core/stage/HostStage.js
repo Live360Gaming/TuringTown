@@ -62,6 +62,8 @@ export class HostStage extends Scene {
         this.narrationTop = HOST_HEIGHT;
         // Where the bottom of a town-cast gag's caption goes; a screen with a button along the bottom raises it.
         this.gagBottom = HOST_HEIGHT - 14;
+        // Whether this screen says gags (UiAudit checks that their caption covers no button).
+        this.saysGags = false;
         // The caption on screen now (see showLine).
         this.caption = null;
         this.drawHeader();
@@ -185,6 +187,7 @@ export class HostStage extends Scene {
     sayGag(category, folder, delayMs = 0) {
         const key = gags.pick(keysIn(category, folder));
         if (!key) return;
+        this.saysGags = true;
         const visit = this.visit;
         this.time.delayedCall(delayMs, () => {
             if (!this.isCurrent(visit)) return;

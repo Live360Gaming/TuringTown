@@ -5,9 +5,13 @@ import {AUDIO_MIX, getMusic} from '../music.js';
 import {scopeFor} from './scopes.js';
 import {gameFor} from '../../minigames/games.js';
 import {NarrationService} from './service.js';
+import {LiveSpeech} from './live.js';
+import {serverBase} from '../network.js';
 
 const REGISTRY_KEY = 'narration';
 const DUCK_OWNER = 'narration';
+const SPEECH_KEY = 'liveSpeech';
+const SPEECH_DUCK_OWNER = 'speech';
 
 export function getNarration(game) {
     let narration = game.registry.get(REGISTRY_KEY);
@@ -42,6 +46,36 @@ export function getNarration(game) {
         game.registry.set(REGISTRY_KEY, narration);
     }
     return narration;
+}
+
+/** Plays the server's speech clip `id` once (see live.js). Returns a function that stops it. */
+export function playSpeech(game, id) {
+    let speech = game.registry.get(SPEECH_KEY);
+    if (!speech) {
+        speech = new LiveSpeech({
+            create: (clipId, volume) => {
+                const audio = new Audio(`${serverBase()}/api/speech/${encodeURIComponent(clipId)}`);
+                audio.volume = volume;
+                return {
+                    play: () => audio.play(),
+                    onEnd: callback => {
+                        audio.addEventListener('ended', callback);
+                        audio.addEventListener('error', callback);
+                    },
+                    stop: () => {
+                        audio.pause();
+                        audio.removeAttribute('src');
+                    },
+                };
+            },
+            volume: () => Math.min(1, Math.max(0, (game.sound.mute ? 0 : game.sound.volume) * AUDIO_MIX.narrationVolume)),
+            duck: on => getMusic(game).duck(on, SPEECH_DUCK_OWNER),
+            duckLead: () => getMusic(game).msUntilDucked(),
+            setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+        });
+        game.registry.set(SPEECH_KEY, speech);
+    }
+    return speech.play(id);
 }
 
 /** Stops stale lines as the server moves the game on. Returns a function that stops following and goes quiet. */

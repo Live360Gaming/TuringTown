@@ -5,7 +5,7 @@ import {addNameplate} from '../../../../core/ui/Nameplate.js';
 import {COLORS, textStyle} from '../../../../core/theme.js';
 import {drawOptions, drawQuestion, showQuestionHeader} from './board.js';
 import {fadeIn, popIn} from '../../../../core/ui/motion.js';
-import {playSpeech} from '../../../../core/narration/live.js';
+import {playSpeech} from '../../../../core/narration/index.js';
 
 // A question on the TV: the question, then the four answers. "Get ready..." until buzzing opens, then "BUZZ IN!".
 export class ShoutOutHostQuestion extends HostStage {

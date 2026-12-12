@@ -133,7 +133,9 @@ Shout Out's questions are read aloud as they go up, when the server has `Speech:
 `None` by default, so tests and CI never load a voice model). The speech service is `npm run serve` in `tools/Narration`:
 the same model, voice (the `shout-out` list's) and loudness as the recorded lines. The server asks for each question one
 ahead (`ISpeechSynthesizer`, `Services/Speech/`), keeps the clip in memory (`SpeechClips`) and sends its id with the
-question (`TriviaQuestionData.speech`, never earlier); the TV plays `/api/speech/<id>` (`core/narration/live.js`).
+question (`TriviaQuestionData.speech`, never earlier); the TV plays `/api/speech/<id>` (`playSpeech` in
+`core/narration/index.js`; the rules, said once and stopped on leaving, are `LiveSpeech` in `live.js`, tested in
+`game/test/live.test.js`).
 Buzzing opens `ShoutOut:AfterReadingMs` (400 ms) after the reading ends, within `ReadSeconds` and `MaxReadSeconds`. A clip
 not ready `ReadWaitMs` (1.5 s) after its question is due is skipped and the question goes up unread with `ReadSeconds`.
 
