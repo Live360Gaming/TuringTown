@@ -161,7 +161,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
             Task<RunSheet> sheet = PlanShowAsync();
 
-            await RunTutorialAsync();
+            await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
             _sheet = await sheet;
             await TransitionAsync(ShowBeats.Survey, 0);
             await RunOnboardingAsync(await questions);
@@ -269,8 +269,6 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             _logger.LogWarning(ex, "Could not clear the bot memory of room {Room}", _room.Code);
         }
     }
-
-    private Task RunTutorialAsync() => _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
 
     private async Task RunOnboardingAsync(IReadOnlyList<OnboardingQuestion> questions)
     {

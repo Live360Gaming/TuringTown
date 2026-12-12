@@ -12,6 +12,7 @@ import {createAvatar} from '../characters.js';
 import {COLORS, HEX, textStyle, textResolution} from '../theme.js';
 import {measure, regions} from './playerMetrics.js';
 import {ScrollArea} from './ScrollArea.js';
+import {fitOneLine, setTextBox} from '../ui/textFit.js';
 import {visibleArea, watchViewport} from '../viewport.js';
 import {gameFor, NIGHT_ID} from '../../minigames/games.js';
 import {hubErrorMessage} from '../gameHub.js';
@@ -198,10 +199,7 @@ export class PlayerStage extends Scene {
 
     /** Sets a text's size and wrap width (long words break instead of running off the card). */
     fitBlock(text, fontSize, width) {
-        text.setFontSize(fontSize);
-        // Phaser redraws the text on every wrap call, even an unchanged one, and layout runs on every viewport step.
-        if (text.style.wordWrapWidth !== width || !text.style.wordWrapUseAdvanced) text.setWordWrapWidth(width, true);
-        return text;
+        return setTextBox(text, fontSize, width);
     }
 
     /**
@@ -272,24 +270,8 @@ export class PlayerStage extends Scene {
     /** Shrinks a single-line text to fit `maxWidth`, down to `min` px, then cuts it with an ellipsis. */
     fitText(text, fontSize, maxWidth, min = 13) {
         const full = text.getData('full') ?? text.text;
-        text.setData('full', full).setText(full);
-        // Every size tried redraws the text, so guess from one measurement (width grows with the font size) and only
-        // step down from there, rather than trying each size from the top.
-        text.setFontSize(fontSize);
-        if (text.width <= maxWidth) return;
-        let size = Math.max(min, Math.min(fontSize - 1, Math.floor(fontSize * maxWidth / text.width)));
-        text.setFontSize(size);
-        while (text.width > maxWidth && size > min) text.setFontSize(--size);
-        if (text.width <= maxWidth) return;
-        // Still too wide at the smallest size: the longest start of the text that fits with an ellipsis (binary search).
-        const cutAt = n => text.setText(`${full.slice(0, n).trimEnd()}…`);
-        let lo = 1, hi = full.length - 1, best = 1;
-        while (lo <= hi) {
-            const mid = (lo + hi) >> 1;
-            cutAt(mid);
-            if (text.width <= maxWidth) { best = mid; lo = mid + 1; } else hi = mid - 1;
-        }
-        cutAt(best);
+        text.setData('full', full);
+        fitOneLine(text, full, maxWidth, fontSize, min);
     }
 
     /** Subscribe to an emitter for as long as this scene is running. */
@@ -315,19 +297,24 @@ export class PlayerStage extends Scene {
     /**
      * Sends something to the server and reports on the status line: `sending` while it goes, `sent` (in green) once
      * the server took it, and the server's own words (in red) if it refused. `call` returns the hub call's promise. A
-     * reply that comes after the screen has moved on touches nothing. Resolves true only when the server took it and
-     * this screen is still showing.
+     * reply that comes after the screen has moved on touches nothing. With `latest` (a name), only the newest send of that
+     * name reports, so an older reply never says "Got it" over a newer error. Resolves true only when the server took it
+     * and this screen is still showing (and, with `latest`, no newer send of that name was made).
      */
-    async send(call, {sending = '', sent = ''} = {}) {
+    async send(call, {sending = '', sent = '', latest = null} = {}) {
         const visit = this.visit;
+        const tickets = this.sendTickets ??= new Map();
+        const ticket = (tickets.get(latest) ?? 0) + 1;
+        tickets.set(latest, ticket);
+        const current = () => this.isCurrent(visit) && (latest === null || tickets.get(latest) === ticket);
         if (sending) this.setStatus(sending);
         try {
             await call();
         } catch (err) {
-            if (this.isCurrent(visit)) this.setStatus(hubErrorMessage(err), COLORS.danger);
+            if (current()) this.setStatus(hubErrorMessage(err), COLORS.danger);
             return false;
         }
-        if (!this.isCurrent(visit)) return false;
+        if (!current()) return false;
         if (sent) this.setStatus(sent, COLORS.green);
         return true;
     }

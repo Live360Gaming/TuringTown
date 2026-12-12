@@ -82,6 +82,6 @@ export class CloseCallPlayerGuess extends PlayerStage {
         this.fitBlock(this.title, m.type.title, content.w);
         this.fitBlock(this.statusText, m.type.small + 1, content.w);
 
-        layoutFormScreen(this, content, gap);
+        layoutFormScreen(this.form, {title: this.title, status: this.statusText}, content, gap);
     }
 }

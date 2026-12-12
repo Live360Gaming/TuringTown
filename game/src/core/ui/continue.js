@@ -9,16 +9,26 @@ import {COLORS, textStyle} from '../theme.js';
  */
 export function addContinueButton(scene, x, y, label, {width = 300, height = 64, fontSize = '28px', variant = 'primary'} = {}) {
     const status = scene.add.text(x, y + height / 2 + 16, '', textStyle('bodyOnArt', {fontSize: '20px', color: COLORS.danger})).setOrigin(0.5);
-    const visit = scene.visit;
     const stageSeq = scene.session.state.stageSeq;
     const button = createTextButton(scene, x, y, label, () => {
         button.setEnabled(false);
         status.setText('');
-        scene.session.invoke('ContinueNight', stageSeq).catch(err => {
-            if (!scene.isCurrent(visit)) return;
+        pressContinue(scene, stageSeq, message => {
             button.setEnabled(true);
-            status.setText(hubErrorMessage(err));
+            status.setText(message);
         });
     }, {width, height, fontSize, variant});
     return {button, status};
+}
+
+/**
+ * Asks the server to move the night on from the screen `stageSeq` names (it ignores a press once the night has moved
+ * past it). On a refusal, while that screen still shows, `onRefused(message)` gets the server's words. A TV screen or a
+ * phone screen (anything with `session`, `visit` and `isCurrent`).
+ */
+export function pressContinue(scene, stageSeq, onRefused) {
+    const visit = scene.visit;
+    scene.session.invoke('ContinueNight', stageSeq).catch(err => {
+        if (scene.isCurrent(visit)) onRefused(hubErrorMessage(err));
+    });
 }

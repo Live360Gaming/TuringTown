@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import {COLORS, HEX, textStyle} from '../theme.js';
+import {cutToFit} from './textFit.js';
 
 /**
  * A readable name tag: near-white text on a dark pill, with the player's own color as a stripe on the left, so any
@@ -15,18 +16,7 @@ export function addNameplate(scene, x, y, player, {maxWidth = 180, fontSize = 20
 
     const label = scene.add.text(0, 0, player.alias, textStyle('name', {fontSize: `${fontSize}px`})).setOrigin(0.5);
     const room = maxWidth - 2 * padX - stripe;
-    if (label.width > room) {
-        // The longest cut that fits, found in a few measurements rather than one per letter.
-        const name = player.alias;
-        let lo = 1, hi = name.length - 1;
-        while (lo < hi) {
-            const mid = Math.ceil((lo + hi) / 2);
-            label.setText(`${name.slice(0, mid).trimEnd()}…`);
-            if (label.width <= room) lo = mid;
-            else hi = mid - 1;
-        }
-        label.setText(`${name.slice(0, lo).trimEnd()}…`);
-    }
+    if (label.width > room) cutToFit(label, player.alias, room);
 
     const width = Math.ceil(label.width + 2 * padX + stripe);
     const bg = scene.add.graphics();

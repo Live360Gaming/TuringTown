@@ -146,7 +146,7 @@ public static partial class BotOutputGuard
         if (IsSkip(text)) return new GuardResult(null, null);
 
         if (g.Canary.Length > 0 && text.Contains(g.Canary, StringComparison.OrdinalIgnoreCase)) return Reject("canary");
-        if (RepeatsPrompt(text, g.SystemPrompt)) return Reject("prompt-leak");
+        if (RepeatsPrompt(text, g.SystemPrompt, g.Canary)) return Reject("prompt-leak");
         if (Admission.IsMatch(text)) return Reject("admission");
         if (AsksPersonal.IsMatch(text)) return Reject("personal-detail");
         if (ObeysInstruction(text, g)) return Reject("injection-echo");
@@ -170,7 +170,7 @@ public static partial class BotOutputGuard
         !string.IsNullOrEmpty(text)
         && ((canary.Length > 0 && text.Contains(canary, StringComparison.OrdinalIgnoreCase))
             || Admission.IsMatch(text)
-            || RepeatsPrompt(text, systemPrompt));
+            || RepeatsPrompt(text, systemPrompt, canary));
 
     private static GuardResult Reject(string reason)
     {
@@ -243,12 +243,13 @@ public static partial class BotOutputGuard
         return !answersQuestion && shared >= 2 && shared / (double)mine.Count >= EchoShare;
     }
 
-    private static bool RepeatsPrompt(string text, string systemPrompt)
+    private static bool RepeatsPrompt(string text, string systemPrompt, string canary)
     {
         string[] output = Words(text);
         if (output.Length < LeakWords || systemPrompt.Length == 0) return false;
 
-        HashSet<string> grams = PromptGrams(systemPrompt);
+        // The canary is checked on its own (above), and taking it out leaves one prompt per tone for every game.
+        HashSet<string> grams = PromptGrams(canary.Length > 0 ? systemPrompt.Replace(canary, "", StringComparison.Ordinal) : systemPrompt);
         for (int i = 0; i + LeakWords <= output.Length; i++)
         {
             if (grams.Contains(string.Join(' ', output, i, LeakWords))) return true;
@@ -256,8 +257,9 @@ public static partial class BotOutputGuard
         return false;
     }
 
-    // The prompt's 8-word runs, kept per distinct system prompt: there are only a few (one per game and tone), and building
-    // them took about 1,500 joins on every line checked. Bounded; when full it simply starts over.
+    // The prompt's 8-word runs, kept per distinct system prompt with its canary taken out: that leaves only a few (one per
+    // game type and tone, whatever the number of games running), and building them took about 1,500 joins on every line
+    // checked. Bounded; when full it simply starts over.
     private const int PromptGramsLimit = 64;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>> PromptGramsCache = new(StringComparer.Ordinal);
 

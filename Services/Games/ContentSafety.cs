@@ -86,14 +86,22 @@ public sealed class SeverityContentFilter(IContentSafetyClient client, IOptions<
 {
     private const string Violence = "Violence";
 
-    // The built-in banks (trivia, Witty Bits prompts) are checked again in every game, so the service's answer for a text
-    // is kept. It does not depend on the room's policy (the thresholds are applied after). Bounded, short texts only, and
-    // when it fills up it simply starts over. A failed check is never kept.
+    // The game's own content (trivia, Witty Bits prompts, categories) is checked again in every game, so the service's
+    // answer for such a text is kept. Only for that content (IsGameContentAllowedAsync): a player's or a bot's words are
+    // never kept. The answer does not depend on the room's policy (the thresholds are applied after). Bounded, short texts
+    // only, and when it fills up it simply starts over. A failed check is never kept.
     private const int CacheLimit = 4096;
     private const int CacheTextLimit = 400;
     private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, int>> _cache = new(StringComparer.Ordinal);
 
-    public async Task<bool> IsAllowedAsync(string text, ContentPolicy policy, CancellationToken ct)
+    public Task<bool> IsAllowedAsync(string text, ContentPolicy policy, CancellationToken ct) => CheckAsync(text, policy, remember: false, ct);
+
+    public Task<bool> IsGameContentAllowedAsync(string text, ContentPolicy policy, CancellationToken ct) => CheckAsync(text, policy, remember: true, ct);
+
+    /// <summary>How many verdicts are kept (for the tests).</summary>
+    internal int Remembered => _cache.Count;
+
+    private async Task<bool> CheckAsync(string text, ContentPolicy policy, bool remember, CancellationToken ct)
     {
         ContentSafetyOptions o = options.Value;
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -101,10 +109,10 @@ public sealed class SeverityContentFilter(IContentSafetyClient client, IOptions<
 
         try
         {
-            if (!_cache.TryGetValue(text, out IReadOnlyDictionary<string, int>? severities))
+            if (!remember || !_cache.TryGetValue(text, out IReadOnlyDictionary<string, int>? severities))
             {
                 severities = await client.AnalyzeAsync(text, limit.Token);
-                if (text.Length <= CacheTextLimit)
+                if (remember && text.Length <= CacheTextLimit)
                 {
                     if (_cache.Count >= CacheLimit) _cache.Clear();
                     _cache[text] = severities;

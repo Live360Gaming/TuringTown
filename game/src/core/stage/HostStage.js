@@ -9,6 +9,7 @@ import {openOverlay} from './overlay.js';
 import {beginVisit} from './visit.js';
 import {COLORS, HEX, textStyle} from '../theme.js';
 import {addNameplate} from '../ui/Nameplate.js';
+import {fitOneLine} from '../ui/textFit.js';
 import {plateBehind} from '../ui/Plate.js';
 import {animateValue, pulse} from '../ui/motion.js';
 import {getNarration} from '../narration/index.js';
@@ -100,20 +101,8 @@ export class HostStage extends Scene {
         const key = `${maxWidth}|${full}`;
         if (this.title.getData('fitKey') === key) return;
         this.title.setData('fitKey', key);
-        this.title.setText(full);
-        for (let size = 44; size >= 26; size -= 2) {
-            this.title.setFontSize(size);
-            if (this.title.width <= maxWidth) return;
-        }
-        // Still too wide at the smallest size: the longest start that fits with an ellipsis (found by halving).
-        const cutAt = n => this.title.setText(`${full.slice(0, n).trimEnd()}…`);
-        let lo = 1, hi = full.length - 1, best = 1;
-        while (lo <= hi) {
-            const mid = (lo + hi) >> 1;
-            cutAt(mid);
-            if (this.title.width <= maxWidth) { best = mid; lo = mid + 1; } else hi = mid - 1;
-        }
-        cutAt(best);
+        // Sizes 44 down to 26 in even steps, then cut with an ellipsis.
+        fitOneLine(this.title, full, maxWidth, 44, 26, 2);
     }
 
     /** The bottom of the header plate: content goes below this. */
@@ -282,6 +271,14 @@ export class HostStage extends Scene {
         label.plate = plate;
         refresh();
         return label;
+    }
+
+    /**
+     * Plays one of the TV's sound effects. They load with the TV's art (Host.preload), which offers no retry, so one
+     * that failed to load is skipped rather than thrown on every use.
+     */
+    playSound(key) {
+        if (this.cache.audio.exists(key)) this.sound.play(key);
     }
 
     /** Subscribe to an emitter for as long as this scene is running. */

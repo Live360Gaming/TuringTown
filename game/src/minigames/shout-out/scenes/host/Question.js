@@ -71,6 +71,6 @@ export class ShoutOutHostBuzzed extends HostStage {
             textStyle('title', {fontSize: '36px', color: COLORS.pink}), {padX: 24, padY: 10});
         // A long name shrinks to fit beside the avatar.
         if (buzzed.width > 640) buzzed.setFontSize(Math.max(22, Math.floor(36 * 640 / buzzed.width)));
-        this.sound.play('message_sfx2');
+        this.playSound('message_sfx2');
     }
 }

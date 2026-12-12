@@ -1,5 +1,5 @@
 import {PlayerStage} from './PlayerStage.js';
-import {hubErrorMessage} from '../gameHub.js';
+import {pressContinue} from '../ui/continue.js';
 import {createTextButton} from '../ui/Button.js';
 import {COLORS} from '../theme.js';
 
@@ -41,12 +41,9 @@ export class NightScreen extends PlayerStage {
     continue() {
         this.continueBtn.setEnabled(false);
         this.errorText.setText('');
-        // The screen this press was made on: the server ignores it once the night has moved past it.
-        const visit = this.visit;
-        this.session.invoke('ContinueNight', this.stageSeq).catch(err => {
-            if (!this.isCurrent(visit)) return;
+        pressContinue(this, this.stageSeq, message => {
             this.continueBtn.setEnabled(true);
-            this.errorText.setText(hubErrorMessage(err));
+            this.errorText.setText(message);
             this.relayout();
         });
     }

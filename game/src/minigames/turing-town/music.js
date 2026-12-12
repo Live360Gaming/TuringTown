@@ -1,4 +1,4 @@
-import {stageTracks, TRACK} from '../../core/music.js';
+import {stageTracks, TRACK} from '../../core/musicTracks.js';
 
 // Which track goes with each Turing Town stage. The tracks are the shared ones in core/music.js. Played on the TV only.
 

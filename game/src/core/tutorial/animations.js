@@ -40,7 +40,7 @@ function runner(scene) {
 const TWEEN_KEYS = new Set(['targets', 'duration', 'delay', 'ease', 'yoyo', 'repeat', 'hold', 'repeatDelay', 'onComplete', 'onStart', 'onUpdate']);
 
 /** Puts a tween's targets where it would have left them. */
-function jumpToEnd(config) {
+export function jumpToEnd(config) {
     const targets = [config.targets].flat();
     for (const [key, value] of Object.entries(config)) {
         if (TWEEN_KEYS.has(key)) continue;

@@ -11,7 +11,8 @@ Server to client:
 | Event | Payload |
 |---|---|
 | `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq, unmasked?}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
-| `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out). Anonymous seats in the lobby |
+| `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out). Anonymous seats in the lobby. Not sent for a call that changes nothing: a join retry from the connection that already holds the seat, or `SetReady` / `ChangeCharacter` with what the seat already has |
+| `RoomChanged` | The room snapshot (settings, limits, phase, player count) when settings or limits change, and right after every `RosterChanged` (the count follows the roster). `StateChanged` never carries its own: back in the lobby after a night, the roster that follows brings it |
 | `ChatMessage` | `{id, playerId, alias, color, characterId, text, sentAtUtcMs, mentions}` (`mentions` = ids of the players it @mentions) |
 | `Secret` | `{kind, title, text, gameId}` (the card shows only while that game runs; `gameId` `game-night` is the whole night), sent to **one** player's connection only (the night's Saboteur). Never to the group |
 | `Typing` | `{playerId, typing}`: a player started or stopped typing in the Discussion. Humans and bots look identical, and the client drops the flag when that player's message arrives, the stage changes, or 30 s pass |
@@ -31,6 +32,13 @@ the action was handled. A resend with the same `clientActionId` in the same stag
 
 Each game declares its actions (`IHasActions`); the game's own page lists them (Turing Town's are in
 [game-flow.md](game-flow.md#actions)).
+
+**Limits** (`Hubs/HubThrottleFilter.cs`, far above what a phone or the TV does). A connection may make 120 calls per 10 s;
+more are refused with "Slow down a little.". After 10 joins refused as gone for good ("Room not found.", "Invalid
+player.", "Invalid host token.") the connection is closed. A client address with 60 such refusals within 10 minutes
+(`FailedJoinLog`; every phone on one Wi-Fi shares an address) has every join refused with "Slow down a little." and its
+connection closed until the oldest refusals are 10 minutes old. That refusal is not final, so the client keeps the seat
+and tries again later. Game actions have their own per-seat limit in `GameActionRouter`.
 
 Before `Act` (up to v0.0.15) each action was its own hub method (`SubmitOnboarding`, `CastVote`, `Buzz`, ...). Those
 are gone; a client built before them is reloaded by `ensureLatestBuild` after a deploy.

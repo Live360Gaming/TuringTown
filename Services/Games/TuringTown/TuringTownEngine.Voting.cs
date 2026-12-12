@@ -63,8 +63,9 @@ public sealed partial class TuringTownEngine
         }
 
         await EnterStageAsync(TuringTownStages.Voting, round, 0, duration, VotingData());
+        await UpdateProgressAsync();
 
-        await _clock.RunStageAsync(duration, _stageDone.Task, ct => BotSeats().Select(b => BotVoteAsync(b, round, ct)), UpdateProgressAsync);
+        await _clock.RunStageAsync(duration, _stageDone.Task, ct => BotSeats().Select(b => BotVoteAsync(b, round, ct)));
 
         // Before the tally, so nobody's screen shows who is out while the announcer is still talking.
         if (final) await TransitionAsync(ShowBeats.Verdict, round);

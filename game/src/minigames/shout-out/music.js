@@ -1,4 +1,4 @@
-import {stageTracks, TRACK} from '../../core/music.js';
+import {stageTracks, TRACK} from '../../core/musicTracks.js';
 
 // Which track goes with each Shout Out stage. Shout Out has no music of its own yet, so it uses the shared
 // tracks (see core/music.js). Played on the TV only.

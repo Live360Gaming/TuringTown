@@ -51,6 +51,6 @@ export class TuringTownHostDiscussion extends HostStage {
         this.listen(this.session, 'transcript', transcript => table.showRecent(transcript));
 
         // A soft pop on the TV for every new line.
-        this.listen(this.session, 'chat', () => this.sound.play('message_sfx2'));
+        this.listen(this.session, 'chat', () => this.playSound('message_sfx2'));
     }
 }

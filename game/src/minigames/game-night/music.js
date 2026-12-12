@@ -1,4 +1,4 @@
-import {stageTracks, TRACK} from '../../core/music.js';
+import {stageTracks, TRACK} from '../../core/musicTracks.js';
 
 // Which track goes with each of the game night's own stages (the shared tracks in core/music.js). Played on the TV only.
 

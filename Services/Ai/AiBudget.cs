@@ -116,9 +116,11 @@ public sealed class AiBudget
 
     /// <summary>
     /// Takes a place for one call, or throws <see cref="AiUnavailableException"/> when a limit is reached. Dispose the result
-    /// when the call is over.
+    /// when the call is over. A call that waits longer than <paramref name="queueLimit"/> for a place (every place is held,
+    /// for example by calls the service never answered) throws <see cref="TimeoutException"/> and counts as a failure, so
+    /// the caller falls back at once and a hung service opens the breaker instead of queuing every bot behind it.
     /// </summary>
-    public async Task<IDisposable> BeginCallAsync(string? scope, CancellationToken ct)
+    public async Task<IDisposable> BeginCallAsync(string? scope, CancellationToken ct, TimeSpan? queueLimit = null)
     {
         Scope? charged = null;
         lock (_lock)
@@ -139,19 +141,31 @@ public sealed class AiBudget
             }
         }
 
+        bool placed;
         try
         {
-            await _concurrency.WaitAsync(ct);
+            placed = await _concurrency.WaitAsync(queueLimit ?? Timeout.InfiniteTimeSpan, ct);
         }
         catch (OperationCanceledException)
         {
-            // Given up while still queued for a place: it never reached the model, so it does not count against the game.
-            if (charged is not null)
-                lock (_lock)
-                    charged.Calls = Math.Max(0, charged.Calls - 1);
+            Refund(charged);
             throw;
         }
+        if (!placed)
+        {
+            Refund(charged);
+            RecordFailure();
+            throw new TimeoutException($"No place for an AI call within {queueLimit?.TotalMilliseconds:0} ms.");
+        }
         return new Release(_concurrency);
+    }
+
+    // Given up while still queued for a place: it never reached the model, so it does not count against the game.
+    private void Refund(Scope? charged)
+    {
+        if (charged is null) return;
+        lock (_lock)
+            charged.Calls = Math.Max(0, charged.Calls - 1);
     }
 
     private sealed class Release(SemaphoreSlim semaphore) : IDisposable
@@ -219,7 +233,8 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
     {
         // The permit is given back when the model call itself ends, not when the caller stops waiting: an abandoned call
         // (below) is still running at the service, so it still counts towards MaxConcurrentCalls and its tokens still count.
-        IDisposable permit = await Counted(call, () => budget.BeginCallAsync(call.Scope, ct));
+        // The wait for a place is limited by the call's own timeout (then the call itself gets its full timeout).
+        IDisposable permit = await Counted(call, () => budget.BeginCallAsync(call.Scope, ct, call.Timeout));
         StrongBox<int> usageRecorded = new();
 
         long started = Stopwatch.GetTimestamp();
@@ -309,6 +324,12 @@ public sealed class GuardedLlmClient(ILlmClient inner, AiBudget budget, ILogger<
         catch (AiUnavailableException)
         {
             Outcome(call, "refused");
+            throw;
+        }
+        catch (TimeoutException)
+        {
+            // Every place stayed taken for the whole timeout (the budget has counted it as a failure).
+            Outcome(call, "timeout");
             throw;
         }
     }

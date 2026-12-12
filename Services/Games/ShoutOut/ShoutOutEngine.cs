@@ -107,7 +107,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
             Task<IReadOnlyList<TriviaCategory>> offering = OfferCategoriesAsync();
             Task<IReadOnlyList<TriviaQuestion>> generating = GenerateAsync(offering, Math.Max(1, _opt.Questions) * 2);
 
-            await RunTutorialAsync();
+            await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
             IReadOnlyList<TriviaCategory> offered = await offering;
             lock (_gate) _offered = offered;
             IReadOnlyList<string> chosen = await RunCategoriesAsync(offered);
@@ -150,8 +150,6 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         return GameResult.Failed;
     }
 
-    private Task RunTutorialAsync() => _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
-
     /// <summary>
     /// The categories to vote on: the ones the AI made up for this room (passing the content filter, never last game's),
     /// topped up with built-in ones, so there are always <see cref="ShoutOutOptions.CategoryChoices"/>.
@@ -167,7 +165,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         {
             CategoryRequest request = new(count, _night?.GetOrDefault(NightFacts.RoomEras, []) ?? [], recent, policy);
             foreach (TriviaCategory c in await _trivia.CategoriesAsync(request, _cts.Token))
-                if (!recent.Contains(c.Name, StringComparer.OrdinalIgnoreCase) && await _contentFilter.IsAllowedAsync(c.Name, policy, _cts.Token))
+                if (!recent.Contains(c.Name, StringComparer.OrdinalIgnoreCase) && await _contentFilter.IsGameContentAllowedAsync(c.Name, policy, _cts.Token))
                     made.Add(c);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
@@ -206,7 +204,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         if (generated.Count > 0 && kept < count) AiFallback.Count("trivia_topup");
 
         // Each question and its options, a few checks at a time (about a hundred texts when the service is on).
-        return await _contentFilter.WhereAllowedAsync(questions, q => q.Options.Prepend(q.Text), policy, _cts.Token);
+        return await _contentFilter.WhereAllowedAsync(questions, q => q.Options.Prepend(q.Text), policy, _cts.Token, gameContent: true);
     }
 
     /// <summary>The chosen categories' questions first, then the rest, spread so one category does not come in a run.</summary>

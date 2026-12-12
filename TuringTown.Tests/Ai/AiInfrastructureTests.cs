@@ -223,6 +223,49 @@ public class AiInfrastructureTests
     }
 
     [Fact]
+    public async Task A_call_queued_behind_abandoned_calls_times_out_counts_as_a_failure_and_is_not_charged()
+    {
+        (AiBudget budget, _) = Budget(l =>
+        {
+            l.MaxConcurrentCalls = 1;
+            l.CircuitFailures = 2;
+            l.MaxCallsPerGame = 3;
+        });
+        // A hung service: the first call is abandoned at its timeout but keeps the only place.
+        TaskCompletionSource<LlmResult> service = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StubLlm inner = new((_, _) => service.Task);
+        GuardedLlmClient client = Guarded(inner, budget);
+        await Assert.ThrowsAsync<TimeoutException>(() => client.CompleteAsync(Call(TimeSpan.FromMilliseconds(50)), default));
+
+        // The next call does not wait for its stage to end: it gives up within its own timeout and never reaches the model,
+        // so the caller falls back at once.
+        Task<LlmResult> queued = client.CompleteAsync(Call(TimeSpan.FromMilliseconds(100)), default);
+        await Assert.ThrowsAsync<TimeoutException>(() => queued.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, inner.Calls);
+
+        // Two failures (the abandoned call and the queued one) open the breaker: the next call is refused at once.
+        await Assert.ThrowsAsync<AiUnavailableException>(() => client.CompleteAsync(Call(), default));
+
+        service.SetResult(new LlmResult("late", 1, 0, 1, 0));
+    }
+
+    [Fact]
+    public async Task A_call_that_waits_too_long_for_a_place_is_given_back_to_the_game()
+    {
+        (AiBudget budget, _) = Budget(l =>
+        {
+            l.MaxConcurrentCalls = 1;
+            l.MaxCallsPerGame = 2;
+            l.CircuitFailures = 10;
+        });
+        IDisposable first = await budget.BeginCallAsync("game-1", default);
+        await Assert.ThrowsAsync<TimeoutException>(() => budget.BeginCallAsync("game-1", default, TimeSpan.FromMilliseconds(30)));
+        first.Dispose();
+        // Only the first call counted, so the game still has its second.
+        (await budget.BeginCallAsync("game-1", default)).Dispose();
+    }
+
+    [Fact]
     public async Task A_caller_that_gives_up_is_not_a_failure_of_the_model()
     {
         (AiBudget budget, _) = Budget(l => l.CircuitFailures = 1);

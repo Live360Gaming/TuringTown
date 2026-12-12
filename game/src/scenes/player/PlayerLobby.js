@@ -1,6 +1,7 @@
 import {Scene} from "phaser";
 import {enterFullWindow, safeInsets} from "../../core/scaling.js";
 import {CharacterPicker} from "../../core/ui/CharacterPicker.js";
+import {setTextBox} from "../../core/ui/textFit.js";
 import {drawPanel} from "../../core/ui/Panel.js";
 import {COLORS, readableOn, textStyle, textResolution} from "../../core/theme.js";
 import {measure, MIN_TOUCH} from "../../core/stage/playerMetrics.js";
@@ -238,9 +239,8 @@ export class PlayerLobby extends Scene {
         this.titleText.setFontSize(m.type.body);
         this.nameText.setFontSize(m.type.title + 4);
         this.fitName(colW);
-        // layout runs on every roster update; Phaser redraws a text on each size or wrap call, so set only changes.
-        if (this.statusText.style.fontSize !== `${m.type.body}px`) this.statusText.setFontSize(m.type.body);
-        if (this.statusText.style.wordWrapWidth !== colW) this.statusText.setWordWrapWidth(colW, true);
+        // layout runs on every roster update, so only what changed is set.
+        setTextBox(this.statusText, m.type.body, colW);
 
         // The buttons at the bottom: Ready (and Start for the leader) side by side when there is room.
         const buttons = [this.readyBtn, this.startBtn].filter(b => b.visible);

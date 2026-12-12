@@ -3,8 +3,8 @@
 // scroll and the submit button stays below them, so it never covers one. Styled by style.css (.tt-form and friends).
 
 /**
- * Makes the form: `root` is where the fields go, `send` is the submit button (it calls `onSubmit`), `dom` the Phaser
- * DOM element to lay out (see layoutFormScreen).
+ * Makes the form with its submit button (which calls `onSubmit`). Returns `root`, where the fields go, and `dom`, the
+ * Phaser DOM element to lay out (see layoutFormScreen).
  */
 export function createDomForm(scene, {submitLabel = 'Send', onSubmit} = {}) {
     // Phaser sets display: block on the element it holds, so the flex layout lives on an inner element.
@@ -22,7 +22,7 @@ export function createDomForm(scene, {submitLabel = 'Send', onSubmit} = {}) {
     send.className = 'tt-submit';
     send.addEventListener('click', () => onSubmit?.());
     wrap.append(send);
-    return {dom, root, send};
+    return {dom, root};
 }
 
 /**
@@ -46,13 +46,13 @@ export function addFormQuestion(root, eyebrow, text) {
 }
 
 /**
- * Lays out a form screen in `content` (a frame's content box): the title on top, the status line (if any) at the
- * bottom, and the form, which scrolls with its button pinned, filling the space between.
+ * Lays out a form screen in `content` (a frame's content box): the `title` text on top, the `status` text (if it says
+ * anything) at the bottom, and `form` (from createDomForm), which scrolls with its button pinned, filling the space between.
  */
-export function layoutFormScreen({title, statusText, form}, content, gap) {
+export function layoutFormScreen(form, {title, status}, content, gap) {
     title.setPosition(content.cx, content.y + title.height / 2);
-    const statusH = statusText.text ? statusText.height + gap : 0;
-    statusText.setPosition(content.cx, content.y + content.h - statusText.height / 2);
+    const statusH = status.text ? status.height + gap : 0;
+    status.setPosition(content.cx, content.y + content.h - status.height / 2);
     const formTop = content.y + title.height + gap;
     const formH = Math.max(120, content.y + content.h - statusH - formTop);
     // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.

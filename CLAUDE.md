@@ -64,7 +64,8 @@ served under a sub-path).
 **Server** (`Program.cs`, `Controllers/`, `Models/`, `Services/`):
 - State is **in memory**: `RoomManager` (singleton) holds a `ConcurrentDictionary<RoomCode, Room>`. Rooms are lost on restart. `RoomSweeper`
   closes a room nobody (no TV, no player) has been connected to for `Game:AbandonedRoomMinutes`; `RoomCloser` is the one
-  way a room closes.
+  way a room closes. Room's settings and limits are in `Models/Room.Settings.cs` and its
+  presence in `RoomPresence`.
 - `Room` owns phase, players, settings and the player-limit rules. Controllers are thin and call `Room` methods; the
   server is authoritative for rules (limits come from `GameOptions`, the `Game` config section, validated on start).
   Every setting's default is in its options class; `appsettings.json` holds only what differs, and
@@ -90,7 +91,8 @@ served under a sub-path).
   [docs/game-flow.md](docs/game-flow.md)) walks Tutorial → Onboarding → RapidFire → Voting → Reveal → HotTopic →
   Discussion (hot seat) → Discussion → Voting → Reveal → Results. Witty Bits ([docs/witty-bits.md](docs/witty-bits.md))
   and Shout Out ([docs/shout-out.md](docs/shout-out.md)) live beside it; Close Call (estimation, no AI) ships disabled
-  and is the smallest example of a game. All share `GameClock` (and its `RunStageAsync`), `GameStages`, `StageSignal` and `SeatPoints`. Timings are each game's config section
+  and is the smallest example of a game. All share `GameClock` (`RunStageAsync`: report progress first, then run the stage), `GameStages`, `StageSignal` and
+  `SeatPoints`. Timings are each game's config section
   and `GameNight` (all optional).
 - **The secret.** **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`,
   and `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster
@@ -98,8 +100,13 @@ served under a sub-path).
   with the stage that reveals it (`Room.SetState(state, unmask)`); see "The secret" in docs/game-flow.md. Bots use
   `IBotAgent` (`ScriptedBotAgent` offline and as the fallback). The bots of a night are one team: every bot request
   carries the night's public `TeamContext`, which never names a bot.
-- Non-GET requests get `no-store` cache headers via middleware in `Program.cs`.
-- Room create/join are rate limited per client address (`RateLimits:RoomRequestsPerMinute`, the `rooms` policy).
+- Non-GET requests get `no-store` cache headers via middleware in `Program.cs`. Static files are Brotli/gzip compressed
+  (never `/api` or `/hubs`), and `Program.StaticCacheControl` sets their caching: `immutable` for the hashed bundle,
+  an hour for art, audio and fonts, `no-cache` for `index.html` and `version.json`. The app runs with
+  `InvariantGlobalization`.
+- Room create/join are rate limited per client address (`RateLimits:RoomRequestsPerMinute`, the `rooms` policy), and the
+  hub has its own limits (`Hubs/HubThrottleFilter.cs`, `FailedJoinLog`: calls per connection, refused joins per
+  connection and per address).
 - `Services/Storage/`: `IBotMemoryStore` is per-bot memory keyed by `BotKey` (one game only, no way to list keys, never
   holds roles) and the `Storage` settings. Turing Town's `IGameArchive` (`Services/Games/TuringTown/GameArchive.cs`) saves
   transcripts only when `Storage:ArchiveTranscripts` is on (in memory, or Azure Blob).
@@ -111,7 +118,8 @@ served under a sub-path).
 
 **Client** (`game/src/`):
 - One Phaser `Game` (`main.js`) with all scenes registered up front: `Boot` → `Preloader` → `MainMenu` → `Host` (the TV
-  lobby), or `Player` (join) → `PlayerLobby`. The game's own screens, one per stage and role, come from each
+  lobby; its games panel is `scenes/host/GamePicker.js` and its lineup `LobbyLineup.js`), or `Player` (join) →
+  `PlayerLobby` (its character picker is `core/ui/CharacterPicker.js`). The game's own screens, one per stage and role, come from each
   `minigames/<game>/index.js` (its `SCENES`; `game-night` is Planning/Scoreboard/Highlights/Finale), which `main.js` finds by folder
   (`import.meta.glob`), so no core file names a game. What core needs to know about a game without its scenes (id, music,
   narration and secret-card hooks) is its `game.js`, found the same way by `minigames/games.js`. A game's actions are
@@ -143,9 +151,12 @@ served under a sub-path).
   Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback), `core/ui/PhoneChat.js` (a phone's chat: log, box and Send),
   `core/stage/PlayerTutorial.js` (the "watch the TV" screen), `core/stage/NightScreen.js` (a title, a few lines and the
   leader's Continue), and `createTextButton` variants and `resize` in `core/ui/Button.js`. A phone screen reports on its
-  status line with `setStatus`, and sends with `send(call, {sending, sent})`, which shows the server's refusal and ignores a
-  reply that comes after the screen moved on. The TV's shared pieces: `followProgress()` on `HostStage` (the "3 / 5" in
-  the header), `core/ui/standings.js` (a game's final scores) and `core/ui/continue.js` (the Continue button). Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
+  status line with `setStatus`, and sends with `send(call, {sending, sent, latest})`, which shows the server's refusal and
+  ignores a reply that comes after the screen moved on (or, with `latest`, after a newer send). A screen that needs the
+  keyboard uses the HTML form in `core/ui/DomForm.js`. One-line text is fitted with `core/ui/textFit.js` (`fitOneLine`,
+  `cutToFit`) and a wrapping text sized with its `setTextBox`, which sets only what changed (Phaser redraws on every call). The TV's shared pieces: `followProgress()` on `HostStage` (the "3 / 5" in
+  the header), `core/ui/standings.js` (a game's final scores) and `core/ui/continue.js` (the Continue button; `pressContinue` for the night's Continue anywhere), and
+  `playSound` on `HostStage` for the TV's sound effects. Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
   (`this.add.dom`) are placed by their top-left corner (`setOrigin(0, 0)`): Phaser's cached size, used to centre them,
   lags behind CSS size changes.
 - **Animation** goes through `core/ui/motion.js` (`animate`, `popIn`, `fadeIn`, `pulse`, `countUp`, `burst`, `knockOut`; staggered groups use `staggerDelays` from `motionMath.js`):
@@ -176,14 +187,15 @@ served under a sub-path).
 - `core/network.js` `NetworkManager` is a small JSON client over `fetch` (base URL, headers, timeout, `NetworkError`).
 - Boot loads only the preloader image. Preloader loads what every device draws (hard-coded in `Preloader.js`), shows
   `core/ui/LoadingIndicator`, and offers retry when a file fails. The TV-only art (its background, the lobby
-  silhouettes, the table) loads in `Host.preload`, so phones never fetch it.
+  silhouettes, the table) and sounds (`crash_sfx`, `message_sfx2`) load in `Host.preload`, so phones never fetch them;
+  that load offers no retry, so the TV plays them through `HostStage.playSound`, which skips one that is missing.
 - Look and feel: `core/theme.js` holds the colors, font stacks and text styles (`textStyle`, `readableOn`); the same values are
   `--tt-*` variables in `game/public/style.css`, which also styles the HTML form inputs. Fonts (Bungee, Nunito Sans, Space
   Mono; SIL OFL) are self-hosted in `game/public/fonts/` and waited for by the Preloader. `installTextDefaults()` (called in
   `main.js`) makes every `add.text` use the UI font. Player names on the TV use `core/ui/Nameplate.js`.
 - `core/hostSettings.js` stores the host volume in `localStorage` and applies it as Phaser's global sound volume.
 - Music is **TV only**: `core/music.js` (`getMusic(game)`, one crossfading player per game, not tied to a scene) plays
-  the track each game's `music.js` picks for its stages (`trackFor`, a `stageTracks` table of `TRACK` names, from its `game.js`, found by `gameId` in `minigames/stageMusic.js`). The host session follows the stage
+  the track each game's `music.js` picks for its stages (`trackFor`, a `stageTracks` table of `TRACK` names from `core/musicTracks.js`, from its `game.js`, found by `gameId` in `minigames/stageMusic.js`). The host session follows the stage
   (`GameSession.attachDirector`); phones never play music. The Preloader loads no music; `Host` loads every track
   in the background (the lobby track first, and it starts as soon as it arrives). Files are in `game/public/audio/turing-town/music/`. The TV tutorial's announcer lines
   (`game/public/audio/turing-town/narration/`) load with them; the music ducks under the voice (`MusicPlayer.duck`), and

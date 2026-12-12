@@ -110,3 +110,14 @@ export function gridColumns(count, width, minCell, maxCols = 3) {
     if (count <= 0) return 1;
     return clamp(Math.floor(width / minCell), 1, Math.min(maxCols, count));
 }
+
+/**
+ * The lobby's character picker for `count` faces in a column `width` wide with tiles `cell` px: up to two rows it is a
+ * grid (one row if they fit, else two balanced rows, 7 is 4 + 3); with more it is one row that scrolls (`strip`).
+ */
+export function pickerShape(count, width, cell) {
+    const maxCols = Math.max(3, Math.floor(width / cell));
+    if (count > maxCols * 2) return {mode: 'strip', cols: count, rows: 1};
+    const cols = count <= maxCols ? count : Math.ceil(count / 2);
+    return {mode: 'grid', cols, rows: Math.ceil(count / Math.max(cols, 1))};
+}

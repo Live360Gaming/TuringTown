@@ -63,7 +63,7 @@ export class WittyBitsHostMatchupResult extends HostStage {
             knockOut(this, cards[winner], cards.filter((_, i) => i !== winner), {
                 delay: CRASH_AT_MS,
                 onImpact: () => {
-                    if (this.cache.audio.exists('crash_sfx')) this.sound.play('crash_sfx');
+                    this.playSound('crash_sfx');
                 },
             });
         }

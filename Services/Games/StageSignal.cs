@@ -5,8 +5,11 @@ namespace TuringTown.Services.Games;
 /// everyone required is done (see <see cref="EngineKit.ReportProgressAsync"/>). The stage waits on <see cref="Task"/>
 /// through <see cref="GameClock.WaitAsync"/> or <see cref="GameClock.RunStageAsync"/>.
 ///
-/// It has its own lock and takes no other, so it is safe to use with the engine's lock held: read
-/// <see cref="Current"/> under the engine's lock with the state it goes with, and complete it after releasing that lock.
+/// It has its own lock and takes no other, so it is safe to use from any thread and with the engine's lock held. Only
+/// the stage loop resets it, so the stage may read <see cref="Task"/> after its reset without the engine's lock (as
+/// <see cref="GameClock.RunStageAsync"/> callers do): a signal completed in between is still this stage's. A player's
+/// action reads <see cref="Current"/> under the engine's lock together with the state it checked (so it cannot complete
+/// the next stage's signal), and completes it after releasing that lock.
 /// </summary>
 internal sealed class StageSignal
 {

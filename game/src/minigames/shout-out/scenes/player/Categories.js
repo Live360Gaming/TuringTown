@@ -1,5 +1,4 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {gridColumns} from '../../../../core/stage/playerMetrics.js';
 import {COLORS} from '../../../../core/theme.js';
@@ -42,13 +41,9 @@ export class ShoutOutPlayerCategories extends PlayerStage {
             this.setStatus('Pick at least one.', COLORS.gold);
             return;
         }
-        // Only the newest request of this visit may report: an older reply must not say "Got it" over a newer error.
-        const visit = this.visit;
-        const request = this.request = (this.request ?? 0) + 1;
-        const current = () => this.isCurrent(visit) && request === this.request;
-        chooseCategories(this.session, [...this.picked])
-            .then(() => { if (current()) this.setStatus(GOT_IT, COLORS.green); })
-            .catch(err => { if (current()) this.setStatus(hubErrorMessage(err), COLORS.danger); });
+        // Only the newest pick reports: an older reply must not say "Got it" over a newer error.
+        const picks = [...this.picked];
+        this.send(() => chooseCategories(this.session, picks), {sent: GOT_IT, latest: 'picks'});
     }
 
     layout(m) {

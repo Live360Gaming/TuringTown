@@ -144,6 +144,6 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         this.fitBlock(this.title, m.type.title, content.w);
         this.fitBlock(this.statusText, m.type.small + 1, content.w);
 
-        layoutFormScreen(this, content, m.space.md);
+        layoutFormScreen(this.form, {title: this.title, status: this.statusText}, content, m.space.md);
     }
 }

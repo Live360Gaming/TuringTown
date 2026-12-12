@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import {createAvatar} from '../characters.js';
 import {COLORS, HEX, readableOn, textResolution} from '../theme.js';
+import {setTextBox} from './textFit.js';
 
 // A tap that moves less than this is a tap; more is a drag that scrolls.
 const DRAG_SLOP = 8;
@@ -123,10 +124,8 @@ export class ChatFeed {
         if (this.typingAliases.length > 0) {
             const names = this.typingAliases.length > 2 ? 'Several people' : this.typingAliases.join(' and ');
             const verb = this.typingAliases.length > 1 ? 'are' : 'is';
-            // Phaser redraws a text on every size or wrap call, and render runs on every message: set only changes.
-            const typingSize = `${Math.round(fontSize * 0.85)}px`;
-            if (this.typing.style.fontSize !== typingSize) this.typing.setFontSize(typingSize);
-            if (this.typing.style.wordWrapWidth !== width) this.typing.setWordWrapWidth(width, true);
+            // render runs on every message, so only what changed is set.
+            setTextBox(this.typing, Math.round(fontSize * 0.85), width);
             this.typing.setText(`${names} ${verb} typing...`).setVisible(true);
             logH -= this.typing.height + gap * 0.5;
             this.typing.setPosition(x, y + logH + gap * 0.25);

@@ -70,6 +70,13 @@ public static partial class ChatFilter
 public interface IContentFilter
 {
     Task<bool> IsAllowedAsync(string text, ContentPolicy policy, CancellationToken ct);
+
+    /// <summary>
+    /// Like <see cref="IsAllowedAsync"/>, for the game's own content: a bank's prompts, questions and categories, built in
+    /// or generated, never a player's or a bot's words. A filter may remember its verdict for these, since the same texts
+    /// come back game after game; it must never keep a player's text.
+    /// </summary>
+    Task<bool> IsGameContentAllowedAsync(string text, ContentPolicy policy, CancellationToken ct) => IsAllowedAsync(text, policy, ct);
 }
 
 public static class ContentFilterExtensions
@@ -79,23 +86,27 @@ public static class ContentFilterExtensions
 
     /// <summary>
     /// Checks every text, a few at a time rather than one after another (a game checks dozens of questions and options
-    /// before it starts). The answers are in the order of <paramref name="texts"/>.
+    /// before it starts). The answers are in the order of <paramref name="texts"/>. With <paramref name="gameContent"/> the
+    /// texts are the game's own content (see <see cref="IContentFilter.IsGameContentAllowedAsync"/>), never players' words.
     /// </summary>
-    public static async Task<bool[]> CheckAllAsync(this IContentFilter filter, IReadOnlyList<string> texts, ContentPolicy policy, CancellationToken ct)
+    public static async Task<bool[]> CheckAllAsync(this IContentFilter filter, IReadOnlyList<string> texts, ContentPolicy policy, CancellationToken ct,
+        bool gameContent = false)
     {
         bool[] allowed = new bool[texts.Count];
         await Parallel.ForEachAsync(Enumerable.Range(0, texts.Count),
             new ParallelOptions { MaxDegreeOfParallelism = MaxParallelChecks, CancellationToken = ct },
-            async (i, token) => allowed[i] = await filter.IsAllowedAsync(texts[i], policy, token));
+            async (i, token) => allowed[i] = gameContent
+                ? await filter.IsGameContentAllowedAsync(texts[i], policy, token)
+                : await filter.IsAllowedAsync(texts[i], policy, token));
         return allowed;
     }
 
     /// <summary>The items whose texts (all of them) pass the filter, in their order. See <see cref="CheckAllAsync"/>.</summary>
     public static async Task<List<T>> WhereAllowedAsync<T>(this IContentFilter filter, IReadOnlyList<T> items, Func<T, IEnumerable<string>> textsOf,
-        ContentPolicy policy, CancellationToken ct)
+        ContentPolicy policy, CancellationToken ct, bool gameContent = false)
     {
         List<(int Item, string Text)> all = [.. items.SelectMany((item, i) => textsOf(item).Select(text => (i, text)))];
-        bool[] verdicts = await filter.CheckAllAsync([.. all.Select(x => x.Text)], policy, ct);
+        bool[] verdicts = await filter.CheckAllAsync([.. all.Select(x => x.Text)], policy, ct, gameContent);
         HashSet<int> refused = [.. all.Where((_, k) => !verdicts[k]).Select(x => x.Item)];
         return [.. items.Where((_, i) => !refused.Contains(i))];
     }

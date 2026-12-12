@@ -19,6 +19,9 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
     private const string NoAnswer = "No answer";
 
+    // A bot's answer is in this long before the writing stage ends (more than a vote's 2 s: an answer takes the model longer).
+    private const int AnswerMarginMs = 3000;
+
     private readonly Room _room;
     private readonly IWittyBotAgent _agent;
     private readonly IWittyPromptGenerator _prompts;
@@ -103,7 +106,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
             // The prompts are written during the tutorial so the AI's latency is hidden.
             Task<IReadOnlyList<WittyPrompt>> generating = GeneratePromptsAsync(_opt.PairRounds * n + 1);
-            await RunTutorialAsync();
+            await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
             IReadOnlyList<WittyPrompt> prompts = await generating;
 
             int next = 0;
@@ -153,8 +156,6 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         return GameResult.Failed;
     }
 
-    private Task RunTutorialAsync() => _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
-
     /// <summary>
     /// Prompts from the generator if they pass validation and the content filter, otherwise the built-in ones. If not
     /// even those pass, the game cannot be played.
@@ -184,7 +185,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         List<WittyPrompt> fallback = [];
         foreach (WittyPrompt prompt in BuiltInWittyPrompts.Pick(policy, BuiltInWittyPrompts.Count(policy), _random))
         {
-            if (await _contentFilter.IsAllowedAsync(prompt.Text, policy, _cts.Token)) fallback.Add(prompt);
+            if (await _contentFilter.IsGameContentAllowedAsync(prompt.Text, policy, _cts.Token)) fallback.Add(prompt);
             if (fallback.Count == count) return fallback;
         }
 
@@ -194,7 +195,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     }
 
     private async Task<bool> AllAllowedAsync(IReadOnlyList<WittyPrompt> prompts, ContentPolicy policy) =>
-        (await _contentFilter.CheckAllAsync([.. prompts.Select(p => p.Text)], policy, _cts.Token)).All(allowed => allowed);
+        (await _contentFilter.CheckAllAsync([.. prompts.Select(p => p.Text)], policy, _cts.Token, gameContent: true)).All(allowed => allowed);
 
     private async Task RunWritingAsync(int round, bool lastBit, IReadOnlyList<WittyAssignment> assignments, TimeSpan duration)
     {
@@ -354,7 +355,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             if (!_room.TryGetSeat(botId, out PlayerSeat bot)) return;
 
             // Write within the stage, like a person would, leaving a few seconds to spare.
-            TimeSpan pause = GameClock.BotDelay(_opt.BotAnswerMinDelayMs, _opt.BotAnswerMaxDelayMs, stageLength, _random, marginMs: 3000);
+            TimeSpan pause = GameClock.BotDelay(_opt.BotAnswerMinDelayMs, _opt.BotAnswerMaxDelayMs, stageLength, _random, AnswerMarginMs);
             DateTimeOffset started = _clock.UtcNow;
 
             string? text = await _agent.WriteAnswerAsync(

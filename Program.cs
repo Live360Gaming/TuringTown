@@ -29,6 +29,7 @@ builder.Services.AddResponseCompression(o =>
 });
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
+builder.Services.AddSingleton<TuringTown.Hubs.FailedJoinLog>();
 builder.Services.AddSignalR(o => o.AddFilter<TuringTown.Hubs.HubThrottleFilter>())
     .AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 

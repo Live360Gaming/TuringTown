@@ -334,6 +334,7 @@ public sealed partial class TuringTownEngine
     /// <summary>Runs every bot's part of a stage and waits for the stage to be done or time up.</summary>
     private async Task RunBotsAsync(Func<PlayerSeat, CancellationToken, Task> act, TimeSpan duration)
     {
+        await UpdateProgressAsync();
         await _clock.RunStageAsync(duration, _stageDone.Task, ct => BotSeats().Select(async bot =>
         {
             try
@@ -348,7 +349,7 @@ public sealed partial class TuringTownEngine
             {
                 _logger.LogWarning(ex, "Room {Room}: a bot could not take part", _room.Code);
             }
-        }), UpdateProgressAsync);
+        }));
     }
 
     // ---------------------------------------------------------------- what a bot knows about the round

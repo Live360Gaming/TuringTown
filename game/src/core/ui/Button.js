@@ -1,4 +1,5 @@
 import {COLORS, HEX, textStyle, textResolution} from '../theme.js';
+import {fitOneLine} from './textFit.js';
 
 export const BTN = HEX.blue;
 const BTN_HOVER = 0x5272d6;
@@ -75,22 +76,7 @@ export function createTextButton(scene, x, y, label, onClick, {width = 300, heig
     // is found by halving rather than one letter at a time.
     const fitLabel = () => {
         const room = size.width - Math.min(28, size.height * 0.5);
-        text.setText(full);
-        text.setFontSize(size.font);
-        if (text.width <= room) return;
-        const floor = Math.max(12, Math.round(size.font * 0.7));
-        let px = Math.max(floor, Math.min(size.font - 1, Math.floor(size.font * room / text.width)));
-        text.setFontSize(px);
-        while (text.width > room && px > floor) text.setFontSize(--px);
-        if (text.width <= room) return;
-        const cutAt = n => text.setText(`${full.slice(0, n).trimEnd()}…`);
-        let lo = 1, hi = full.length - 1, best = 1;
-        while (lo <= hi) {
-            const mid = (lo + hi) >> 1;
-            cutAt(mid);
-            if (text.width <= room) { best = mid; lo = mid + 1; } else hi = mid - 1;
-        }
-        cutAt(best);
+        fitOneLine(text, full, room, size.font, Math.max(12, Math.round(size.font * 0.7)));
     };
     const restyle = () => {
         text.setStyle(textStyle(look.role, {fontSize: `${size.font}px`, color: enabled ? look.label : COLORS.textDim}))

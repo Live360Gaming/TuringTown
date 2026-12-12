@@ -158,6 +158,6 @@ export class TuringTownPlayerOnboarding extends PlayerStage {
             return;
         }
 
-        layoutFormScreen(this, content, m.space.md);
+        layoutFormScreen(this.form, {title: this.title, status: this.statusText}, content, m.space.md);
     }
 }

@@ -1,5 +1,5 @@
 import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {hubErrorMessage} from '../../../../core/gameHub.js';
+import {pressContinue} from '../../../../core/ui/continue.js';
 import {createTextButton} from '../../../../core/ui/Button.js';
 import {COLORS} from '../../../../core/theme.js';
 
@@ -30,13 +30,11 @@ export class TuringTownPlayerResults extends PlayerStage {
 
     playAgain() {
         // The press names this screen, so a second tap or a late one never moves the night on twice.
-        const visit = this.visit;
         this.againBtn.setEnabled(false);
         this.errorText.setText('');
-        this.session.invoke('ContinueNight', this.stageSeq).catch(err => {
-            if (!this.isCurrent(visit)) return;
+        pressContinue(this, this.stageSeq, message => {
             this.againBtn.setEnabled(true);
-            this.errorText.setText(hubErrorMessage(err));
+            this.errorText.setText(message);
             this.relayout();
         });
     }

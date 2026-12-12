@@ -25,7 +25,7 @@ export function createTvChat(scene, {x, y, w, h}) {
     scene.listen(session, 'chat', message => {
         feed.add(message);
         empty.setVisible(false);
-        scene.sound.play('message_sfx2');
+        scene.playSound('message_sfx2');
     });
     const showTyping = typing => feed.setTyping(session.roster.filter(p => typing.has(p.id)).map(p => p.alias));
     scene.listen(session, 'typing', showTyping);

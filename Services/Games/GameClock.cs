@@ -129,17 +129,25 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
 
     /// <summary>
     /// Runs a stage that others take part in: <paramref name="start"/> starts their work (the bots') with a token that
-    /// is cancelled when the stage ends, then <paramref name="started"/> runs (if any), then this waits for
-    /// <paramref name="duration"/> or <paramref name="signal"/>, stops the work and waits for all of it to finish.
-    /// Throws if the game is cancelled meanwhile.
+    /// is cancelled when the stage ends, then this waits for <paramref name="duration"/> or <paramref name="signal"/>, stops
+    /// the work and waits for all of it to finish. Report the stage's progress before calling it, as every game does. Throws
+    /// if the game is cancelled meanwhile; the work is stopped then too, and its own failures are observed.
     /// </summary>
-    public async Task RunStageAsync(TimeSpan duration, Task? signal, Func<CancellationToken, IEnumerable<Task>> start,
-        Func<Task>? started = null)
+    public async Task RunStageAsync(TimeSpan duration, Task? signal, Func<CancellationToken, IEnumerable<Task>> start)
     {
         using CancellationTokenSource stage = CancellationTokenSource.CreateLinkedTokenSource(gameToken);
         Task[] work = start(stage.Token).ToArray();
-        if (started is not null) await started();
-        await WaitAsync(duration, signal);
+        try
+        {
+            await WaitAsync(duration, signal);
+        }
+        catch
+        {
+            stage.Cancel();
+            _ = Task.WhenAll(work).ContinueWith(t => _ = t.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw;
+        }
         stage.Cancel();
         await Task.WhenAll(work);
     }

@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import {CHARACTER_KEYS} from '../../constants.js';
-import {MIN_TOUCH} from '../stage/playerMetrics.js';
+import {MIN_TOUCH, pickerShape} from '../stage/playerMetrics.js';
 import {HEX} from '../theme.js';
 import {createTextButton} from './Button.js';
 import * as motion from './motion.js';
@@ -82,27 +82,21 @@ export class CharacterPicker {
 
     /** How many rows the picker takes in a column `width` wide with tiles `cell` px. */
     rows(width, cell) {
-        const count = this.tiles.length || this.keys.length;
-        const maxCols = Math.max(3, Math.floor(width / cell));
-        if (count > maxCols * 2) return 1;
-        return count <= maxCols ? 1 : 2;
+        return Math.max(1, pickerShape(this.tiles.length || this.keys.length, width, cell).rows);
     }
 
     /** Places the picker in a column `width` wide centred on `cx`, its first row's top at `top`. Returns its bottom. */
     layout(cx, top, width, cell) {
         const count = this.tiles.length;
         if (count === 0) return top;
-        const maxCols = Math.max(3, Math.floor(width / cell));
-        const grid = count <= maxCols * 2;
-        this.mode = grid ? 'grid' : 'strip';
+        const {mode, cols, rows} = pickerShape(count, width, cell);
+        this.mode = mode;
         const y = top + cell / 2;
         const scale = (cell - 8) / PICK_SIZE;
         this.cell = cell;
 
-        if (grid) {
-            // One row if they fit, else two balanced rows (7 is 4 + 3); a short last row is centred.
-            const cols = count <= maxCols ? count : Math.ceil(count / 2);
-            const rows = Math.ceil(count / cols);
+        if (mode === 'grid') {
+            // A short last row is centred.
             this.tiles.forEach((tile, i) => {
                 const row = Math.floor(i / cols);
                 const inRow = Math.min(cols, count - row * cols);

@@ -9,7 +9,8 @@ import {hubErrorMessage} from "../../core/gameHub.js";
 import {COLORS, HEX, prefersReducedMotion, textStyle} from "../../core/theme.js";
 import {GameSession, getSession, leaveToMenu, loadHostSeat, saveHostSeat, setSession} from "../../core/session.js";
 import {openOverlay, setInputEnabled} from "../../core/stage/overlay.js";
-import {getMusic, LOBBY_TRACK, loadStageMusic, playTrack} from "../../core/music.js";
+import {getMusic, loadStageMusic, playTrack} from "../../core/music.js";
+import {TRACK} from "../../core/musicTracks.js";
 import {listen} from "../../core/stage/listen.js";
 import {beginVisit} from "../../core/stage/visit.js";
 import {getNarration} from "../../core/narration/index.js";
@@ -91,7 +92,7 @@ export class Host extends Scene {
         this.events.once('shutdown', () => this.cleanup());
 
         // Lobby music. It keeps playing into the game and then follows the stages (see minigames/stageMusic.js).
-        playTrack(this.game, LOBBY_TRACK);
+        playTrack(this.game, TRACK.lobby);
         loadStageMusic(this);
 
         // Add a background image for the host

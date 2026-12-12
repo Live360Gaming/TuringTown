@@ -134,6 +134,21 @@ public class GameNightTests
             lock (Secrets) Secrets.Add((playerId, secret));
             return Task.CompletedTask;
         }
+
+        /// <summary>What was broadcast, in order: "state:<stage>" or "roster".</summary>
+        public List<string> Events { get; } = [];
+
+        public override Task StateChanged(Room room, GameState state)
+        {
+            lock (Events) Events.Add($"state:{state.Stage}");
+            return base.StateChanged(room, state);
+        }
+
+        public override Task RosterChanged(Room room)
+        {
+            lock (Events) Events.Add("roster");
+            return Task.CompletedTask;
+        }
     }
 
     private static GameResult NoPoints(Room _) => new(true, [], []);
@@ -193,6 +208,21 @@ public class GameNightTests
         Assert.Equal(GameIds.Night, h.Room.State.GameId);
         Assert.Equal(2, h.Seats.Count);
         Assert.DoesNotContain(h.Seats, s => s.IsBot);
+    }
+
+    [Fact]
+    public async Task The_end_of_the_night_sends_the_roster_after_the_lobby_so_the_rooms_snapshot_follows()
+    {
+        // StateChanged does not carry RoomChanged (IRoomBroadcaster): back in the lobby the phase and the player count (now
+        // without the bots) reach the clients only because the roster, and RoomChanged with it, is sent right after.
+        NightHarness h = new(2, Plan("a", "b"), NoPoints, NoPoints);
+        await h.PlayThroughAsync("a", "b");
+        h.Continue();
+        await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+
+        string[] events;
+        lock (h.Events) events = [.. h.Events];
+        Assert.Equal([$"state:{NightStages.Lobby}", "roster"], events[^2..]);
     }
 
     [Theory]

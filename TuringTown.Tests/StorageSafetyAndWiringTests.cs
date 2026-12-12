@@ -238,7 +238,7 @@ public class StorageSafetyAndWiringTests
     }
 
     [Fact]
-    public async Task A_text_is_sent_to_the_service_once_and_its_answer_serves_both_policies()
+    public async Task A_bank_text_is_sent_to_the_service_once_and_its_answer_serves_both_policies()
     {
         int calls = 0;
         IContentFilter filter = Filter((_, _) =>
@@ -247,9 +247,31 @@ public class StorageSafetyAndWiringTests
             return Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int> { ["Violence"] = 2 });
         });
 
-        Assert.False(await filter.IsAllowedAsync("a duel at dawn", AiKit.Family, default));
-        Assert.True(await filter.IsAllowedAsync("a duel at dawn", AiKit.Mature, default));
+        Assert.False(await filter.IsGameContentAllowedAsync("a duel at dawn", AiKit.Family, default));
+        Assert.True(await filter.IsGameContentAllowedAsync("a duel at dawn", AiKit.Mature, default));
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task A_players_text_is_never_remembered()
+    {
+        int calls = 0;
+        SeverityContentFilter filter = (SeverityContentFilter)Filter((_, _) =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int> { ["Hate"] = 0 });
+        });
+
+        Assert.True(await filter.IsAllowedAsync("my secret answer", AiKit.Family, default));
+        Assert.True(await filter.IsAllowedAsync("my secret answer", AiKit.Family, default));
+        // A batch of answers (the onboarding form) is players' text too.
+        await filter.CheckAllAsync(["answer one", "answer two"], AiKit.Family, default);
+
+        Assert.Equal(4, calls);
+        Assert.Equal(0, filter.Remembered);
+
+        await filter.CheckAllAsync(["bank one", "bank two"], AiKit.Family, default, gameContent: true);
+        Assert.Equal(2, filter.Remembered);
     }
 
     [Fact]
@@ -262,8 +284,8 @@ public class StorageSafetyAndWiringTests
             return Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int> { ["Hate"] = 6 });
         });
 
-        Assert.True(await filter.IsAllowedAsync("text", AiKit.Family, default)); // fails open
-        Assert.False(await filter.IsAllowedAsync("text", AiKit.Family, default));
+        Assert.True(await filter.IsGameContentAllowedAsync("text", AiKit.Family, default)); // fails open
+        Assert.False(await filter.IsGameContentAllowedAsync("text", AiKit.Family, default));
     }
 
     [Fact]
