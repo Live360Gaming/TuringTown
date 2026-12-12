@@ -1,5 +1,6 @@
 import {Scene} from "phaser";
 import {enterFullWindow, safeInsets} from "../../core/scaling.js";
+import {createTextButton} from "../../core/ui/Button.js";
 import {CharacterPicker} from "../../core/ui/CharacterPicker.js";
 import {setTextBox} from "../../core/ui/textFit.js";
 import {drawPanel} from "../../core/ui/Panel.js";
