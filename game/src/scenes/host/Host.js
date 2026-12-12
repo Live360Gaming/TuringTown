@@ -70,6 +70,9 @@ function loadTvArt(scene) {
     load('table', 'table.png');
     scene.load.setPath('assets/characters');
     PLACEHOLDER_KEYS.forEach(key => load(key, `${key}.png`));
+    // A sound only the TV plays: an answer that wins every vote crashing into the others (see core/ui/motion.js knockOut).
+    scene.load.setPath('audio');
+    if (!scene.cache.audio.exists('crash_sfx')) scene.load.audio('crash_sfx', 'shared/sfx/crash_sfx.mp3');
 }
 
 export class Host extends Scene {

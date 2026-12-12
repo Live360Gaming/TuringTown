@@ -8,7 +8,8 @@ import {countUpValue} from './motionMath.js';
  *   makes no tween.
  * - Every helper writes its final state itself, when it completes and when its `snap()` is called, so nothing is
  *   ever left half way. `onComplete` is cosmetic only: no game logic may wait for an animation.
- * - Only scale and alpha move (a layout never shifts under a tap), and delays are absolute from the call.
+ * - Only scale and alpha move (a layout never shifts under a tap), and delays are absolute from the call. The one
+ *   exception is knockOut, a crash on the TV, where nothing is tapped.
  * - The tweens belong to the scene, so leaving the screen kills them.
  *
  * Tweens made here carry `ttMotion` (and `ttLoop` when they run until stopped), with `ttBorn`, so the UI audit can
@@ -156,4 +157,55 @@ export function burst(scene, x, y, {count = 10, radius = 60, colors = [0xffffff]
     });
     const final = () => dots.forEach(dot => dot.destroy());
     return animate(scene, {targets: dots, scale: 1.2, alpha: 0, duration: 600, delay, ease: 'Cubic.easeOut'}, {final});
+}
+
+/**
+ * A crash, TV only: `hitter` lunges `reach` px toward `victims` and springs back, and on impact each victim spins off
+ * past the edge of the screen, away from the hitter, and the camera shakes. Nothing on the TV is tapped, so this is the
+ * one helper that moves position (and angle). The end state: the hitter where it was, every victim hidden (alpha 0) in
+ * its own place. `onImpact` runs at the moment of impact even when nothing moves (for the sound). Returns
+ * {tween, snap()}.
+ */
+export function knockOut(scene, hitter, victims, {delay = 0, reach = 90, lunge = 170, fly = 560, distance = 1600, onImpact} = {}) {
+    const home = {x: hitter.x, y: hitter.y};
+    const homes = victims.map(v => ({x: v.x, y: v.y, angle: v.angle ?? 0}));
+    const settle = () => hitter.active !== false && hitter.setPosition(home.x, home.y);
+    const hide = i => victims[i].active !== false && victims[i].setPosition(homes[i].x, homes[i].y).setAngle(homes[i].angle).setAlpha(0);
+    const final = () => {
+        settle();
+        victims.forEach((_, i) => hide(i));
+    };
+    const impactAt = delay + lunge;
+    const atImpact = callback => (scene.time ? scene.time.delayedCall(impactAt, callback) : callback());
+    if (onImpact) atImpact(onImpact);
+    if (still(scene) || victims.length === 0) {
+        final();
+        return done;
+    }
+
+    const unit = (dx, dy) => {
+        const length = Math.hypot(dx, dy);
+        return length ? {x: dx / length, y: dy / length} : {x: 1, y: 0};
+    };
+    const centre = {x: homes.reduce((sum, h) => sum + h.x, 0) / homes.length, y: homes.reduce((sum, h) => sum + h.y, 0) / homes.length};
+    const toward = unit(centre.x - home.x, centre.y - home.y);
+    const hit = animate(scene, {targets: hitter, x: home.x + toward.x * reach, y: home.y + toward.y * reach, delay,
+        duration: lunge, yoyo: true, ease: 'Quad.easeIn'}, {final: settle});
+    const flights = victims.map((victim, i) => {
+        const away = unit(homes[i].x - home.x, homes[i].y - home.y);
+        return animate(scene, {
+            targets: victim, x: homes[i].x + away.x * distance, y: homes[i].y + away.y * distance - 160,
+            angle: homes[i].angle + (away.x >= 0 ? 540 : -540), delay: impactAt, duration: fly, ease: 'Cubic.easeOut',
+        }, {final: () => hide(i)});
+    });
+    atImpact(() => {
+        if (!still(scene)) scene.cameras?.main?.shake(220, 0.012);
+    });
+    return {
+        tween: hit.tween,
+        snap() {
+            hit.snap();
+            flights.forEach(flight => flight.snap());
+        },
+    };
 }

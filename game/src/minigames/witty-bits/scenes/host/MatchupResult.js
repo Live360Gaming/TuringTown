@@ -3,7 +3,10 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 import {cardSlots, drawAnswerCard, drawCardFooter, drawPrompt} from './cards.js';
-import {countUp, fadeIn} from '../../../../core/ui/motion.js';
+import {countUp, fadeIn, knockOut} from '../../../../core/ui/motion.js';
+
+// An answer that wins every vote crashes into the others and knocks them off the screen, once the votes have counted up.
+const CRASH_AT_MS = 900;
 
 // Who wrote what, the votes and the points. The answer with the most votes is highlighted.
 export class WittyBitsHostMatchupResult extends HostStage {
@@ -22,10 +25,10 @@ export class WittyBitsHostMatchupResult extends HostStage {
         const big = answers.length <= 2;
         const slots = cardSlots(answers.length, promptBottom + (big ? 36 : 24));
 
-        answers.forEach((answer, i) => {
+        const cards = answers.map((answer, i) => {
             const slot = slots[i];
             const top = answer.votes === best && best > 0;
-            drawAnswerCard(this, {...slot, h: slot.h}, answer, {edge: top ? HEX.gold : HEX.border, highlight: top});
+            const card = drawAnswerCard(this, {...slot, h: slot.h}, answer, {edge: top ? HEX.gold : HEX.border, highlight: top});
 
             // Under the card, on its own strip: the author, and what the answer earned.
             const player = byId.get(answer.authorId) ?? {id: answer.authorId, alias: answer.alias, color: COLORS.border, characterId: 'character_01'};
@@ -51,6 +54,18 @@ export class WittyBitsHostMatchupResult extends HostStage {
                 const sweep = this.platedText(slot.x, slot.y - slot.h / 2 - 4, 'CLEAN SWEEP!', textStyle('title', {fontSize: '26px', color: COLORS.gold}), {padY: 4}).setDepth(2);
                 fadeIn(this, sweep, {delay: 1500, duration: 300});
             }
+            return card;
         });
+
+        const winner = answers.findIndex(answer => answer.sweep);
+        if (winner >= 0 && cards.length > 1) {
+            cards[winner].setDepth(3);
+            knockOut(this, cards[winner], cards.filter((_, i) => i !== winner), {
+                delay: CRASH_AT_MS,
+                onImpact: () => {
+                    if (this.cache.audio.exists('crash_sfx')) this.sound.play('crash_sfx');
+                },
+            });
+        }
     }
 }

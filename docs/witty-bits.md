@@ -26,7 +26,8 @@ Tutorial → Writing (round 1) → Matchup ⇄ MatchupResult (one per prompt) �
   *r* prompt *i* goes to seat *i* and seat *i + r*, so everyone answers two prompts a round and faces different players.
 - **Paired rounds** (`PairRounds`, 2). Answers are shown as `a`, `b` in a random order. The two authors sit the vote out.
   Points: `MatchupPoints × round × votes / total votes` (1000 split by vote share in round 1, doubled in round 2), plus
-  `SweepBonus × round` for an answer that gets every vote.
+  `SweepBonus × round` for an answer that gets every vote. On the TV that answer crashes into the others and knocks
+  them off the screen, with a crash (`knockOut` in `core/ui/motion.js`, `shared/sfx/crash_sfx.mp3`, TV only).
 - **A missing answer** shows as "No answer" and cannot be voted for. If only one of the two answered, there is no vote:
   that answer wins `ForfeitPoints × round`. If neither did, the prompt is skipped.
 - **The Last Bit.** Everyone answers one prompt. Only written answers are shown; everyone votes, but never for their own

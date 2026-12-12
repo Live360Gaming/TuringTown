@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {countUpValue, ENTRANCE_MS, sequenceLength, staggerDelays} from '../src/core/ui/motionMath.js';
-import {animate, fadeIn, popIn} from '../src/core/ui/motion.js';
+import {animate, fadeIn, knockOut, popIn} from '../src/core/ui/motion.js';
 
 test('a short group comes in one step apart', () => {
     assert.deepEqual(staggerDelays(4, {start: 100, step: 80, duration: 260}), [100, 180, 260, 340]);
@@ -93,4 +93,41 @@ test('the end state is written when the tween completes, before its own onComple
     animate(scene, {targets: {}, onComplete: () => order.push('cosmetic')}, {final: () => order.push('final')});
     scene.tweens[0].config.onComplete();
     assert.deepEqual(order, ['final', 'cosmetic']);
+});
+
+/** A card on the TV: where it is, its angle and alpha. */
+function fakeCard(x, y) {
+    return {
+        x, y, angle: 0, alpha: 1, active: true,
+        setPosition(nx, ny) { this.x = nx; this.y = ny; return this; },
+        setAngle(a) { this.angle = a; return this; },
+        setAlpha(a) { this.alpha = a; return this; },
+    };
+}
+
+test('a knock-out nobody sees moving: the hitter stays put, the others are gone, and the impact still sounds', () => {
+    const scene = fakeScene(6);
+    const hitter = fakeCard(300, 400), victim = fakeCard(900, 400);
+    let impacts = 0;
+    knockOut(scene, hitter, [victim], {onImpact: () => impacts++});
+    assert.equal(scene.tweens.length, 0);
+    assert.deepEqual([hitter.x, hitter.y], [300, 400]);
+    assert.deepEqual([victim.x, victim.y, victim.alpha], [900, 400, 0]);
+    assert.equal(impacts, 1);
+});
+
+test('a knock-out lunges toward the others and sends each off past the edge, away from the hitter', () => {
+    const scene = fakeScene();
+    const hitter = fakeCard(900, 400), left = fakeCard(300, 400);
+    const handle = knockOut(scene, hitter, [left], {delay: 900, lunge: 170});
+    assert.equal(scene.tweens.length, 2);
+    assert.ok(scene.tweens.every(t => t.ttMotion && !t.ttLoop), 'tagged for the audit');
+    const [lunge, flight] = scene.tweens.map(t => t.config);
+    assert.ok(lunge.x < 900 && lunge.yoyo, 'the hitter moves left, toward the other card, and back');
+    assert.ok(flight.x < 0 && flight.delay === 1070, 'the other card flies off the left edge at the impact');
+
+    hitter.setPosition(850, 400);
+    left.setPosition(-200, 300);
+    handle.snap();
+    assert.deepEqual([hitter.x, left.x, left.y, left.alpha], [900, 300, 400, 0], 'a snap lands on the end state');
 });
