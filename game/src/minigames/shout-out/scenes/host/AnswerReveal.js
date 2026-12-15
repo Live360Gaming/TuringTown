@@ -4,6 +4,9 @@ import {COLORS, textStyle} from '../../../../core/theme.js';
 import {drawOptions, drawQuestion, plateAround, showQuestionHeader} from './board.js';
 import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 
+// How often the town cast reacts to a buzz (every question would wear thin).
+const BUZZ_GAG_CHANCE = 0.4;
+
 // The right answer in green, wrong picks in red, and how each buzz went.
 export class ShoutOutHostAnswerReveal extends HostStage {
     constructor() {
@@ -14,8 +17,9 @@ export class ShoutOutHostAnswerReveal extends HostStage {
         const data = this.session.state.data ?? {};
         const {correctId, attempts = [], leaders = []} = data;
         showQuestionHeader(this, data);
-        // Nobody buzzed at all: the town cast fills the silence.
+        // Nobody buzzed at all: the town cast fills the silence. After a buzz it chimes in now and then.
         if (attempts.length === 0) this.sayGag('nobody_buzzed', 'shout-out', 300);
+        else if (Math.random() < BUZZ_GAG_CHANCE) this.sayGag(attempts.some(a => a.correct) ? 'buzz_right' : 'buzz_wrong', 'shout-out', 900);
         const wrong = new Set(attempts.filter(a => !a.correct && a.optionId).map(a => a.optionId));
         const bottom = drawQuestion(this, data.text ?? '');
         const cards = drawOptions(this, data.options ?? [], bottom + 20,

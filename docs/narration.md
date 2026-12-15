@@ -1,16 +1,46 @@
 # Narration
 
-81 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
+113 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
 `tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_puck` voice at
 speed 1.1 for the night and every game. Each list (the night's, each game's) can have its own voice and speed in
 `tools/Narration/voice.json`. Each sentence is spoken on its own and joined with a pause (400 ms, 500 ms after `?` or
-`!`), so lines do not run sentence into sentence. Turing Town, Witty Bits and Shout Out have spoken intros; Close Call has
+`!`), so lines do not run sentence into sentence. The town cast's gags (below) are voiced with Chatterbox instead, an
+emotive model (MIT) with an `exaggeration` setting, cloned from each character's Kokoro voice (`tools/Narration/refs/`),
+so they keep their voices and gain feeling; see the tool's README. Turing Town, Witty Bits and Shout Out have spoken intros; Close Call has
 no intro stage.
 
 The **gags** are said by a town cast, each its own voice (`cast` in `voice.json`): the Announcer (`am_puck`), the Mayor
 (`bm_george`), the Nosy Neighbor (`af_bella`) and the Town Computer (`am_echo`). A gag line names its `speaker`, and
 its caption shows who is talking. They never cut in on another line (`NarrationService.sayIfQuiet`), and none comes
 again until its pool has been heard (`GagPicker`, `core/narration/banter.js`).
+
+## Town cast
+
+Each character has one voice in the writing too. A new gag should sound like exactly one of them:
+
+| Speaker | Who they are | Sounds like |
+|---|---|---|
+| `announcer` | Game-show host, all hype | "Clean sweep! Every! Single! Vote!" |
+| `mayor` | Pompous, takes credit for everything, always campaigning | "Unanimous! I haven't seen that since my last election." |
+| `neighbor` | Nosy gossip who keeps lists and suspects everyone | "Every vote? Who did they bribe?" |
+| `computer` | Deadpan, a little too interested in the humans | "Correct. Impressive. For a human." |
+
+Where they speak (a pool per moment, one line per character at least):
+
+| Category | When | Screen |
+|---|---|---|
+| `lobby_join`, `lobby_wait`, `lobby_ready` | Players join, the room waits, everyone is ready | `scenes/host/Host.js` (`LobbyBanter`) |
+| `night_start` | The night begins | game-night Planning |
+| `scoreboard` | Between games | game-night Scoreboard |
+| `highlights` | The night's awards come up | game-night Highlights |
+| `game_end` | A game's final scores (each game its own pool) | `drawFinalScores` (Witty Bits, Shout Out, Close Call) |
+| `bot_caught`, `bots_escaped` | Turing Town's result, after the truth line | Turing Town Results |
+| `sweep`, `close_matchup` | A matchup won by every vote (after the crash), or by one vote (half the time) | Witty Bits MatchupResult |
+| `writing_hurry` | Answers still coming in | Witty Bits Writing |
+| `nobody_buzzed`, `buzz_right`, `buzz_wrong` | Nobody buzzed; or, 40% of the time, after a buzz | Shout Out AnswerReveal |
+
+A gag is picked from what the screen already shows (public results only, so the Turing Town pools wait for Results,
+where every role is public).
 
 ## Where things are
 

@@ -8,6 +8,13 @@ import {countUp, fadeIn, knockOut} from '../../../../core/ui/motion.js';
 // An answer that wins every vote crashes into the others and knocks them off the screen, once the votes have counted up.
 const CRASH_AT_MS = 900;
 
+// A matchup won by one vote gets a town-cast gag now and then (every time would wear thin over a game).
+const CLOSE_GAG_CHANCE = 0.5;
+const isCloseCall = answers => {
+    const votes = answers.map(a => a.votes).sort((a, b) => b - a);
+    return votes.length >= 2 && votes[0] > 0 && votes[0] - votes[1] === 1;
+};
+
 // Who wrote what, the votes and the points. The answer with the most votes is highlighted.
 export class WittyBitsHostMatchupResult extends HostStage {
     constructor() {
@@ -66,6 +73,9 @@ export class WittyBitsHostMatchupResult extends HostStage {
                     this.playSound('crash_sfx');
                 },
             });
+            this.sayGag('sweep', 'witty-bits', CRASH_AT_MS + 700);
+        } else if (isCloseCall(answers) && Math.random() < CLOSE_GAG_CHANCE) {
+            this.sayGag('close_matchup', 'witty-bits', 1700);
         }
     }
 }

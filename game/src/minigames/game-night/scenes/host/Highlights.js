@@ -71,5 +71,7 @@ export class GameNightHostHighlights extends HostStage {
         });
 
         addContinueButton(this, HOST_CENTER_X, this.reserveFooter(60), 'And the winner is...', {width: 380, height: 60, fontSize: '24px'});
+        // The town cast looks back with everyone, once the cards are in.
+        this.sayGag('highlights', 'game-night', 1200);
     }
 }

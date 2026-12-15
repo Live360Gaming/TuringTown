@@ -1,8 +1,13 @@
 {
   "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
   "dtype": "fp32",
+  "provider": "kokoro",
   "voice": "am_puck",
   "speed": 1.1,
+  "ref": "refs/announcer.wav",
+  "exaggeration": 0.5,
+  "cfgWeight": 0.5,
+  "seed": 1,
   "pronounce": {},
   "pauses": { "sentenceMs": 400, "emphaticMs": 500 },
   "audio": {
@@ -22,9 +27,9 @@
     "shout-out": { "voice": "am_puck", "speed": 1.1, "pronounce": { "BUZZ": "buzz" } }
   },
   "cast": {
-    "announcer": { "voice": "am_puck", "speed": 1.1 },
-    "mayor": { "voice": "bm_george", "speed": 1.0 },
-    "neighbor": { "voice": "af_bella", "speed": 1.1 },
-    "computer": { "voice": "am_echo", "speed": 1.0 }
+    "announcer": { "voice": "am_puck", "speed": 1.1, "provider": "chatterbox", "ref": "refs/announcer.wav", "exaggeration": 0.7, "cfgWeight": 0.45 },
+    "mayor": { "voice": "bm_george", "speed": 1.0, "provider": "chatterbox", "ref": "refs/mayor.wav", "exaggeration": 0.6, "cfgWeight": 0.5 },
+    "neighbor": { "voice": "af_bella", "speed": 1.1, "provider": "chatterbox", "ref": "refs/neighbor.wav", "exaggeration": 0.65, "cfgWeight": 0.45 },
+    "computer": { "voice": "am_echo", "speed": 1.0, "provider": "chatterbox", "ref": "refs/computer.wav", "exaggeration": 0.3, "cfgWeight": 0.6 }
   }
 }

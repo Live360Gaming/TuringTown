@@ -15,13 +15,14 @@ public class NarrationTests
     private static string AudioRoot() => Path.Combine(RepoRoot(), "game", "public", "audio");
 
     [Fact]
-    public void The_lists_have_81_unique_lines_in_twelve_categories()
+    public void The_lists_have_113_unique_lines_in_nineteen_categories()
     {
         IReadOnlyList<NarrationEntry> entries = NarrationManifest.Entries;
 
-        Assert.Equal(81, entries.Select(e => e.Key).Distinct().Count());
-        Assert.Equal(81, entries.Count);
-        Assert.Equal([12, 10, 5, 9, 8, 10, 4, 4, 8, 4, 4, 3], new[] { "introduction", "transition", "ending", "goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "game_end", "scoreboard", "nobody_buzzed", "writing_hurry" }.Select(c => entries.Count(e => e.Category == c)));
+        Assert.Equal(113, entries.Select(e => e.Key).Distinct().Count());
+        Assert.Equal(113, entries.Count);
+        Assert.Equal([12, 10, 5, 9, 8, 10, 4, 4, 12, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4], new[] { "introduction", "transition", "ending", "goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "game_end", "scoreboard", "nobody_buzzed", "writing_hurry",
+            "bot_caught", "bots_escaped", "sweep", "close_matchup", "buzz_right", "buzz_wrong", "highlights" }.Select(c => entries.Count(e => e.Category == c)));
         Assert.All(entries, e => Assert.Matches($@"^[a-z-]+/narration/{e.Key}\.mp3$", e.File));
         Assert.All(entries, e => Assert.False(string.IsNullOrWhiteSpace(e.Transcript)));
     }

@@ -60,5 +60,9 @@ export class TuringTownHostResults extends HostStage {
 
         // On to the next game of the night (or the finale).
         addContinueButton(this, HOST_CENTER_X, this.reserveFooter(), 'Continue', {width: 320, fontSize: '30px'});
+
+        // The town cast has its say on who won, after the truth line (a gag never cuts in, so it is skipped if a line
+        // is still playing then). Every role is public here.
+        this.sayGag(humansWon ? 'bot_caught' : 'bots_escaped', 'turing-town', (truth ? narrationEntry(truth).durationMs : 0) + 2500);
     }
 }
