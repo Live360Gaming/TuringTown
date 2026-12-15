@@ -49,11 +49,28 @@ export function settingsFor(config, listId, speaker) {
     };
 }
 
-/** A hash of everything that changes how a line sounds: its spoken text and the shared settings. */
+/** The keys a narration entry may set for itself, over its list's and speaker's settings (a line that needs more feeling). */
+export const LINE_SETTINGS = ['exaggeration'];
+
+/** A line's settings: `base` (from settingsFor) with what the entry sets for itself. */
+export function lineSettings(base, entry) {
+    const own = Object.fromEntries(LINE_SETTINGS.filter(k => entry[k] !== undefined).map(k => [k, entry[k]]));
+    return { ...base, ...own };
+}
+
+/**
+ * A hash of everything that changes how a line sounds: its spoken text and the shared settings. A Chatterbox line
+ * adds its emotion settings and its reference clip (`refHash`, filled in by the caller); a Kokoro line hashes as it
+ * always has, so adding the other provider marks no Kokoro line for regeneration.
+ */
 export function lineHash(transcript, settings) {
     const { model, dtype, voice, speed, audio, pronounce, pauses } = settings;
-    const payload = JSON.stringify({ text: spokenText(transcript, pronounce), model, dtype, voice, speed, audio, pauses });
-    return createHash('sha256').update(payload).digest('hex').slice(0, 16);
+    const fields = { text: spokenText(transcript, pronounce), model, dtype, voice, speed, audio, pauses };
+    if (settings.provider && settings.provider !== 'kokoro') {
+        const { provider, exaggeration, cfgWeight, temperature, seed, refHash } = settings;
+        Object.assign(fields, { provider, exaggeration, cfgWeight, temperature, seed, refHash });
+    }
+    return createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
 }
 
 /** 'current', 'new' (never generated), 'transcript' (changed since) or 'settings' (voice settings changed since). */

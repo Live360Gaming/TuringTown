@@ -8,6 +8,7 @@ import { TOOL_ROOT } from './lists.js';
 import { mp3DurationMs } from './mp3.js';
 import { sentences, settingsFor, spokenText } from './plan.js';
 import { finish } from './audio.js';
+// Always Kokoro, whatever voice.json's "provider" says: Chatterbox takes far longer than a question may wait.
 import * as provider from './provider-kokoro.js';
 
 const PORT = Number(process.env.PORT ?? 5301);

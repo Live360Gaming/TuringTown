@@ -1,0 +1,10 @@
+# Chatterbox, for tools/Narration/src/provider-chatterbox.js. Install in WSL:
+#   python3 -m venv py/.venv
+#   py/.venv/bin/pip install -r py/requirements.txt
+# The CPU build of torch (no CUDA download); chatterbox-tts pins this version.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.6.0+cpu
+torchaudio==2.6.0+cpu
+chatterbox-tts==0.1.7
+# resemble-perth (Chatterbox's watermarker) still imports pkg_resources, which setuptools 81 removed.
+setuptools<81

@@ -15,3 +15,5 @@ TestResults/
 # Narration tool (tools/Narration/README.md)
 tools/Narration/node_modules/
 tools/Narration/out/
+tools/Narration/py/.venv/
+__pycache__/

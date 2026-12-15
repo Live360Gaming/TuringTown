@@ -49,8 +49,9 @@ and exits with an error. Shorten the transcript or raise `speed`.
   tool refuses them. Only what the model hears changes. The caption still shows the transcript.
 - `generated.json`: for each line, the transcript and the settings hash its clip was made from. Commit it with the
   clips. CI fails if a transcript differs from the one here.
-- `src/provider-kokoro.js`: the only file that knows the model. A second provider (for example a model that clones a
-  voice) would sit beside it.
+- `src/provider-kokoro.js` and `src/provider-chatterbox.js` (with `py/`): the only files that know a model; both write
+  a WAV through `src/wav.js`. See "Chatterbox" below.
+- `refs/`: each cast member's reference clip for Chatterbox.
 - `out/`: review pages and samples. Git-ignored.
 
 ## Adding or changing a line
@@ -61,3 +62,41 @@ and exits with an error. Shorten the transcript or raise `speed`.
 4. Commit the MP3s, the list and `generated.json` together. Run `npm test` in `game/` and `dotnet test`.
 
 A change to a list's `voice` or `speed` regenerates every line of that list, so a list keeps one voice.
+
+## Chatterbox: an emotive voice for the town cast
+
+Kokoro has a voice and a speed, nothing more, so its lines can sound flat. **Chatterbox** (Resemble AI, MIT) has an
+`exaggeration` control for emotion. It is the second provider (`src/provider-chatterbox.js`). A line uses it when its
+settings say `"provider": "chatterbox"`, at the top of `voice.json` or in a `lists` or `cast` block, so each character
+can use either one. `serve.js` (live speech) always uses Kokoro, because Chatterbox is far too slow to answer while a
+question waits.
+
+Chatterbox clones a voice from a short clip. Each cast member's clip, `refs/<name>.wav` (committed), is made from
+their Kokoro voice, so the Mayor still sounds like the Mayor. Chatterbox puts an inaudible watermark in what it makes
+(Perth, Resemble's own).
+
+Setup, once, in WSL (about 2 GB with the CPU build of torch; the model downloads into the Hugging Face cache the first
+time it runs):
+
+```sh
+cd tools/Narration
+python3 -m venv py/.venv
+py/.venv/bin/pip install -r py/requirements.txt
+```
+
+| Command | What it does |
+|---|---|
+| `npm run refs` | Makes `refs/<name>.wav` for each cast member from their Kokoro voice (`-- --cast mayor` for one, `--all` to make existing ones again). A new clip marks that character's Chatterbox lines for regeneration. |
+| `npm run compare` | Renders four lines per cast member in Chatterbox at three exaggeration levels, beside the clip the game has now, into `out/compare/index.html`. `-- --cast mayor,neighbor` and `--levels 0.4,0.7` narrow it down. |
+
+Settings, beside the Kokoro ones in `voice.json` (a list or cast block overrides them):
+
+- `ref`: the reference clip, relative to this folder.
+- `exaggeration`: emotion, 0.25 (flat) to about 1 (very animated); 0.5 is Chatterbox's default.
+- `cfgWeight`: pacing; lower is slower and more deliberate, especially with a high exaggeration.
+- `seed`: the same seed gives the same take, so an unchanged line regenerates the same.
+- A single line may set its own `"exaggeration"` in its list entry (the game and the server ignore the field).
+
+A Chatterbox line speaks the whole line in one go (it phrases across sentences by itself), so `pauses` does not apply.
+Its hash also covers these settings and the reference clip; a Kokoro line hashes as it always did. The worker,
+`py/chatterbox_worker.py`, is started once per run and kept loaded.

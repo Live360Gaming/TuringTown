@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineHash, lineStatus, sentences, settingsFor, spokenText } from '../src/plan.js';
+import { lineHash, lineSettings, lineStatus, sentences, settingsFor, spokenText } from '../src/plan.js';
 import { setDuration } from '../src/manifest-edit.js';
 import { readLines } from '../src/lists.js';
 
@@ -66,4 +66,27 @@ test('a line with a speaker takes that character\'s voice from the cast, over it
     assert.equal(s.cast, undefined);
     assert.equal(settingsFor(config, 'night').voice, 'a');
     assert.throws(() => settingsFor(config, 'night', 'ghost'), /Unknown speaker/);
+});
+
+test('a Kokoro line hashes the same whatever Chatterbox settings sit beside it', () => {
+    const plain = lineHash('Hi.', settings);
+    assert.equal(lineHash('Hi.', { ...settings, provider: 'kokoro', exaggeration: 0.9, ref: 'refs/a.wav', refHash: 'x' }), plain);
+});
+
+test('a Chatterbox line is regenerated when its emotion settings or its reference clip change', () => {
+    const cb = { ...settings, provider: 'chatterbox', exaggeration: 0.6, cfgWeight: 0.5, seed: 1, refHash: 'r1' };
+    const base = lineHash('Hi.', cb);
+    assert.notEqual(base, lineHash('Hi.', settings));
+    assert.notEqual(base, lineHash('Hi.', { ...cb, exaggeration: 0.7 }));
+    assert.notEqual(base, lineHash('Hi.', { ...cb, cfgWeight: 0.4 }));
+    assert.notEqual(base, lineHash('Hi.', { ...cb, refHash: 'r2' }));
+    assert.notEqual(base, lineHash('Hi.', { ...cb, seed: 2 }));
+});
+
+test('a line may set its own exaggeration, over its speaker\'s', () => {
+    const config = { voice: 'a', exaggeration: 0.5, cast: { mayor: { voice: 'm', exaggeration: 0.6 } } };
+    const base = settingsFor(config, 'night', 'mayor');
+    assert.equal(lineSettings(base, { key: 'k' }).exaggeration, 0.6);
+    assert.equal(lineSettings(base, { key: 'k', exaggeration: 0.9 }).exaggeration, 0.9);
+    assert.equal(lineSettings(base, { key: 'k', voice: 'z' }).voice, 'm');
 });

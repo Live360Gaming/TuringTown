@@ -1,12 +1,22 @@
-// npm run voices | status | generate. See ../README.md.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// npm run voices | status | generate | refs | compare. See ../README.md.
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { AUDIO_ROOT, TOOL_ROOT, lists, readLines, transitionMaxSeconds } from './lists.js';
 import { setDuration } from './manifest-edit.js';
 import { mp3DurationMs } from './mp3.js';
-import { lineHash, lineStatus, sentences, settingsFor, spokenText } from './plan.js';
+import { lineHash, lineSettings, lineStatus, sentences, settingsFor, spokenText } from './plan.js';
 import { finish } from './audio.js';
-import * as provider from './provider-kokoro.js';
+import * as kokoro from './provider-kokoro.js';
+
+// Chatterbox is loaded only when a line uses it, so a Kokoro-only run never needs its Python setup.
+let chatterbox = null;
+async function providerFor(s) {
+    if (!s.provider || s.provider === 'kokoro') return kokoro;
+    if (s.provider !== 'chatterbox') throw new Error(`Unknown provider "${s.provider}" in voice.json`);
+    chatterbox ??= await import('./provider-chatterbox.js');
+    return chatterbox;
+}
 
 const CONFIG_PATH = join(TOOL_ROOT, 'voice.json');
 const GENERATED_PATH = join(TOOL_ROOT, 'generated.json');
@@ -24,10 +34,27 @@ function writeGenerated(generated, lines) {
     writeFileSync(GENERATED_PATH, JSON.stringify(ordered, null, 2) + '\n');
 }
 
+/** The reference clip's hash, so a new clip marks its character's Chatterbox lines for regeneration. */
+function refHash(s) {
+    const path = join(TOOL_ROOT, s.ref ?? '');
+    return s.ref && existsSync(path) ? createHash('sha256').update(readFileSync(path)).digest('hex').slice(0, 16) : 'missing';
+}
+
+/** Everything one line is generated with: its list's and speaker's settings, its own, and its reference clip. */
+function settingsOf(c, listId, entry) {
+    const s = lineSettings(settingsFor(c, listId, entry.speaker), entry);
+    return s.provider && s.provider !== 'kokoro' ? { ...s, refHash: refHash(s) } : s;
+}
+
+const describe = s => (s.provider && s.provider !== 'kokoro'
+    ? `${s.provider} ${s.ref} x${s.exaggeration ?? 0.5}`
+    : `${s.voice} ×${s.speed}`);
+
 async function render(transcript, s, mp3Path) {
     mkdirSync(TMP, { recursive: true });
     mkdirSync(dirname(mp3Path), { recursive: true });
     const wav = join(TMP, 'line.wav');
+    const provider = await providerFor(s);
     await provider.synthesize(sentences(spokenText(transcript, s.pronounce), s.pauses), s, wav);
     await finish(wav, mp3Path, s.audio);
     return mp3DurationMs(readFileSync(mp3Path));
@@ -49,6 +76,8 @@ function parseArgs(argv) {
         else if (argv[i] === '--voices') args.voices = csv(argv[++i]);
         else if (argv[i] === '--list') args.list = argv[++i];
         else if (argv[i] === '--speed') args.speed = Number(argv[++i]);
+        else if (argv[i] === '--levels') args.levels = csv(argv[++i]).map(Number);
+        else if (argv[i] === '--cast') args.cast = csv(argv[++i]);
         else throw new Error(`Unknown option ${argv[i]}`);
     }
     return args;
@@ -63,7 +92,7 @@ function status() {
         const s = settingsFor(c, id);
         console.log(`\n${id}: voice ${s.voice}, speed ${s.speed}`);
         for (const { entry } of lines.filter(l => l.listId === id)) {
-            const state = lineStatus(entry, generated, settingsFor(c, id, entry.speaker));
+            const state = lineStatus(entry, generated, settingsOf(c, id, entry));
             if (state !== 'current') stale++;
             console.log(`  ${state.padEnd(10)} ${entry.key}${entry.speaker ? ` (${entry.speaker})` : ''}`);
         }
@@ -79,7 +108,7 @@ async function generate(args) {
     for (const key of args.only ?? []) if (!known.has(key)) throw new Error(`Unknown narration key "${key}"`);
 
     const todo = lines.filter(({ listId, entry }) =>
-        args.only ? args.only.includes(entry.key) : args.all || lineStatus(entry, generated, settingsFor(c, listId, entry.speaker)) !== 'current');
+        args.only ? args.only.includes(entry.key) : args.all || lineStatus(entry, generated, settingsOf(c, listId, entry)) !== 'current');
     if (!todo.length) {
         console.log('Every line is up to date.');
         return;
@@ -89,8 +118,8 @@ async function generate(args) {
     const rows = [];
     const tooLong = [];
     for (const [i, { listId, listPath, entry }] of todo.entries()) {
-        const s = settingsFor(c, listId, entry.speaker);
-        process.stdout.write(`[${i + 1}/${todo.length}] ${entry.key} (${s.voice}) ... `);
+        const s = settingsOf(c, listId, entry);
+        process.stdout.write(`[${i + 1}/${todo.length}] ${entry.key} (${describe(s)}) ... `);
         const mp3Path = join(AUDIO_ROOT, entry.file);
         const before = entry.durationMs;
         const durationMs = await render(entry.transcript, s, mp3Path);
@@ -102,7 +131,7 @@ async function generate(args) {
         const long = entry.category === 'transition' && durationMs > limitMs;
         if (long) tooLong.push(entry.key);
         console.log(`${seconds(durationMs)}${long ? '  TOO LONG for a transition' : ''}`);
-        rows.push(`<tr><td><b>${html(entry.key)}</b><br>${html(listId)}, ${html(entry.category)}<br>${html(s.voice)} &times;${s.speed}</td>` +
+        rows.push(`<tr><td><b>${html(entry.key)}</b><br>${html(listId)}, ${html(entry.category)}<br>${html(describe(s))}</td>` +
             `<td>${html(entry.transcript)}</td>` +
             `<td>${seconds(before)} &rarr; <span class="${long ? 'warn' : ''}">${seconds(durationMs)}</span></td>` +
             `<td><audio controls preload="none" src="${html(relative(OUT, mp3Path).replaceAll('\\', '/'))}"></audio></td></tr>`);
@@ -134,7 +163,7 @@ async function voices(args) {
     if (!known.includes(listId)) throw new Error(`Unknown list "${listId}". Lists: ${known.join(', ')}`);
     const s = settingsFor(config(), listId);
     if (args.speed) s.speed = args.speed;
-    const offered = await provider.voices(s);
+    const offered = await kokoro.voices(s);
     const candidates = args.voices ?? DEFAULT_CANDIDATES;
     for (const v of candidates) if (!offered.includes(v)) throw new Error(`Unknown voice "${v}". The model offers: ${offered.join(', ')}`);
     const samples = samplesOf(readLines().filter(l => l.listId === listId).map(l => l.entry));
@@ -159,12 +188,96 @@ async function voices(args) {
     console.log(`\nListen: ${index}\nThen set "voice" and "speed" under lists.${listId} in voice.json.`);
 }
 
+// What each character says for their reference clip: about 12 seconds, lively but not shouted, so Chatterbox has
+// their voice and manner to clone and the emotion comes from "exaggeration".
+const REF_TEXT = 'Good evening, everyone, and welcome back to town. Tonight we have games, we have surprises, and we ' +
+    'have at least one person who is not who they say they are. So grab your phones, find a comfy seat, and let us ' +
+    'see who you can really trust.';
+
+/** refs/<name>.wav for each cast member (or --cast a,b), in their Kokoro voice. Existing clips are kept unless --all. */
+async function refs(args) {
+    const c = config();
+    const names = args.cast ?? Object.keys(c.cast ?? {});
+    for (const name of names) {
+        const s = { ...settingsFor(c, undefined, name), provider: 'kokoro' };
+        const path = join(TOOL_ROOT, 'refs', `${name}.wav`);
+        if (existsSync(path) && !args.all) {
+            console.log(`${name}: kept ${relative(TOOL_ROOT, path)} (--all to make it again)`);
+            continue;
+        }
+        mkdirSync(dirname(path), { recursive: true });
+        process.stdout.write(`${name} (${s.voice} ×${s.speed}) ... `);
+        await kokoro.synthesize(sentences(spokenText(REF_TEXT, s.pronounce), s.pauses), s, path);
+        console.log(relative(TOOL_ROOT, path));
+    }
+}
+
+/** Four lines to judge a character by: their shortest, their longest and two between. */
+function compareSamples(entries) {
+    const byLength = [...entries].sort((a, b) => a.transcript.length - b.transcript.length);
+    const pick = [0, Math.floor(byLength.length / 3), Math.floor((2 * byLength.length) / 3), byLength.length - 1];
+    return [...new Set(pick.map(i => byLength[i]).filter(Boolean))];
+}
+
+/**
+ * out/compare/index.html: for each cast member, four of their lines as the game has them now (Kokoro) beside
+ * Chatterbox at a few exaggeration levels (--levels 0.35,0.6,0.9), from their reference clip.
+ */
+async function compare(args) {
+    const c = config();
+    const levels = args.levels ?? [0.35, 0.6, 0.9];
+    const names = args.cast ?? Object.keys(c.cast ?? {});
+    const lines = readLines();
+    const dir = join(OUT, 'compare');
+    rmSync(dir, { recursive: true, force: true });
+    const sections = [];
+    for (const name of names) {
+        // The announcer also says every line that names no speaker.
+        const theirs = lines.filter(l => (l.entry.speaker ?? 'announcer') === name).map(l => l.entry);
+        const base = settingsFor(c, undefined, name);
+        const ref = base.ref ?? `refs/${name}.wav`;
+        const rows = [];
+        for (const entry of compareSamples(theirs)) {
+            const cells = [];
+            const now = join(dir, name, `${entry.key}-kokoro.mp3`);
+            mkdirSync(dirname(now), { recursive: true });
+            // A line added since the last generate has no clip yet.
+            if (existsSync(join(AUDIO_ROOT, entry.file))) {
+                copyFileSync(join(AUDIO_ROOT, entry.file), now);
+                cells.push(`<td><audio controls preload="none" src="${name}/${entry.key}-kokoro.mp3"></audio></td>`);
+            } else cells.push('<td>(new line, no clip yet)</td>');
+            for (const level of levels) {
+                const file = `${entry.key}-x${level}.mp3`;
+                process.stdout.write(`${name} ${entry.key} x${level} ... `);
+                const s = { ...base, provider: 'chatterbox', ref, exaggeration: level };
+                const ms = await render(entry.transcript, s, join(dir, name, file));
+                console.log(seconds(ms));
+                cells.push(`<td><audio controls preload="none" src="${name}/${file}"></audio><br>${seconds(ms)}</td>`);
+            }
+            rows.push(`<tr><td><b>${html(entry.key)}</b><br>${html(entry.transcript)}</td>${cells.join('')}</tr>`);
+        }
+        sections.push(`<h2>${html(name)}</h2><p>Reference: ${html(ref)}, cfgWeight ${base.cfgWeight ?? 0.5}</p>` +
+            `<table><tr><th>Line</th><th>Now (Kokoro)</th>${levels.map(l => `<th>Chatterbox x${l}</th>`).join('')}</tr>${rows.join('')}</table>`);
+    }
+    rmSync(TMP, { recursive: true, force: true });
+    const index = join(dir, 'index.html');
+    writeFileSync(index, page('Kokoro or Chatterbox', sections.join('')));
+    console.log(`\nListen: ${index}\nThen set "provider", "exaggeration" and "cfgWeight" per cast member in voice.json.`);
+}
+
 const [command, ...rest] = process.argv.slice(2);
 const args = parseArgs(rest);
-if (command === 'status') status();
-else if (command === 'generate') await generate(args);
-else if (command === 'voices') await voices(args);
-else {
-    console.error('Usage: node src/cli.js status | generate [--all] [--only key,...] | voices [--list id] [--voices a,b] [--speed n]');
-    process.exitCode = 2;
+try {
+    if (command === 'status') status();
+    else if (command === 'generate') await generate(args);
+    else if (command === 'voices') await voices(args);
+    else if (command === 'refs') await refs(args);
+    else if (command === 'compare') await compare(args);
+    else {
+        console.error('Usage: node src/cli.js status | generate [--all] [--only key,...] | voices [--list id] [--voices a,b] [--speed n]' +
+            ' | refs [--cast a,b] [--all] | compare [--cast a,b] [--levels 0.35,0.6,0.9]');
+        process.exitCode = 2;
+    }
+} finally {
+    chatterbox?.stop();
 }
