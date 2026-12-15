@@ -282,6 +282,7 @@ public sealed partial class TuringTownEngine
             (_shownAnswer, _shownWasTheirs) = _hotSeat is { } id
                 ? HotSeatDraw.Answer(id, _topicAnswers, _opt.HotSeatSwapPercent, _random.Next)
                 : (null, null);
+            if (_hotSeat is { } seated) _moods.Feel(seated, MoodEvent.HotSeat);
         }
 
         await TransitionAsync(ShowBeats.HotSeat, round);

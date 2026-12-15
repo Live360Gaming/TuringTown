@@ -28,6 +28,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     private readonly IContentFilter _contentFilter;
     private readonly IRoomBroadcaster _broadcaster;
     private readonly GameClock _clock;
+    private readonly BotMoods _moods;
     private readonly GameStages _stages;
     private readonly WittyBitsOptions _opt;
     private readonly ILogger _logger;
@@ -52,6 +53,8 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     private HashSet<Guid> _voters = [];
     private bool _lastBit;
     private readonly Dictionary<Guid, string> _votes = [];
+    // How each author's answer did in the matchup just scored, for their reaction at its result (cleared each matchup).
+    private readonly Dictionary<Guid, (string Text, MoodEvent Outcome)> _ownResults = [];
     private readonly StageSignal _stageDone = new();
 
     private readonly TutorialGate _tutorial;
@@ -78,6 +81,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         _broadcaster = broadcaster;
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
+        _moods = new BotMoods(() => _clock.UtcNow);
         _stages = new GameStages(room, broadcaster, _clock, WittyBitsModule.Id, _cts.Token);
         _tutorial = new TutorialGate(room, broadcaster, WittyBitsModule.Id, WittyBitsStages.Tutorial);
         _results = new ContinueGate(room, WittyBitsStages.Results);
@@ -278,7 +282,9 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
         TimeSpan show = TimeSpan.FromSeconds(_opt.MatchupResultSeconds);
         await _stages.EnterAsync(WittyBitsStages.MatchupResult, round, index, show, result);
-        await _clock.WaitAsync(show);
+        // A bot that wrote one of the answers may react to how it did, now that the TV shows who wrote what.
+        await _clock.RunStageAsync(show, null, ct => present < 2 ? [] : seats.Where(s => s.IsBot && authors.Contains(s.Id))
+            .Select(s => BotChatAsync(s, WittyChatMoment.Result, [assignment.Text], entries, true, ct)));
     }
 
     private MatchupResultData Score(int round, bool lastBit, int index, int count, string prompt, IReadOnlyList<WittyEntry> entries,
@@ -319,11 +325,40 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
                     _favourite = (prompt, r);
             }
 
+            FeelTheResult(results, present, total);
+
             // The room just saw who wrote what, so the AI team may remember what the room found funny.
             if (results.Where(r => !r.Missing).OrderByDescending(r => r.Votes).FirstOrDefault() is { Votes: > 0 } best)
                 _night?.AddHighlight($"Witty Bits: {best.Alias}'s answer \"{best.Text}\" to \"{prompt}\" won {best.Votes} vote(s).");
 
             return new MatchupResultData(round, lastBit, index, count, prompt, results);
+        }
+    }
+
+    /// <summary>
+    /// How each author's answer did, as a mood and in words for their reaction: a clean sweep, a win, a loss or not one
+    /// vote. Every author alike (a mood is only ever read for a bot); public results only. Call with the gate held.
+    /// </summary>
+    private void FeelTheResult(IReadOnlyList<WittyEntryResult> results, int present, int total)
+    {
+        _ownResults.Clear();
+        if (present < 2 || total == 0) return;
+        int best = results.Max(r => r.Votes);
+        foreach (WittyEntryResult r in results.Where(r => !r.Missing))
+        {
+            MoodEvent outcome = r.Sweep ? MoodEvent.AnswerSwept
+                : r.Votes == 0 ? MoodEvent.AnswerShutOut
+                : r.Votes == best ? MoodEvent.AnswerWon
+                : MoodEvent.AnswerLost;
+            string how = outcome switch
+            {
+                MoodEvent.AnswerSwept => "won every vote",
+                MoodEvent.AnswerShutOut => "got no votes at all",
+                MoodEvent.AnswerWon => "had the most votes",
+                _ => "lost",
+            };
+            _moods.Feel(r.AuthorId, outcome);
+            _ownResults[r.AuthorId] = (PromptJson.Serialize(new { answer = r.Text, votes = r.Votes, of = total, result = how }), outcome);
         }
     }
 

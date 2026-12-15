@@ -66,6 +66,12 @@ told the prompts it is answering, or the matchup's prompt and answers (never the
 its own; a line that quotes its own answer, or claims one in its own matchup ("mine"), is dropped. On the real AI the line
 comes from `witty-chat-task.md` and passes `BotOutputGuard.CheckChat` like a Turing Town chat line.
 
+Once a matchup's result shows who wrote what, a bot that wrote one of the answers may react to how it did: one quick
+line (MatchupResult is only a few seconds long), told its own result (votes, and whether it swept, won, lost or got no
+votes) only after the matchup is scored. The result also sets the bot's mood (`BotMoods`, see
+[ai-agents.md](ai-agents.md)), which colours its next lines too. Each bot has a private personality (`BotPersonality`),
+as in Turing Town. Offline, the scripted bot picks a reaction from a short pool for its result.
+
 ## Prompts
 
 `IWittyPromptGenerator` writes `PairRounds × N + 1` prompts during the tutorial. `WittyPromptValidator` checks them (the

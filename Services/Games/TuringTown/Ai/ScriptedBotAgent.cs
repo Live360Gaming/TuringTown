@@ -104,8 +104,6 @@ public sealed partial class ScriptedBotAgent(IRandomSource? random = null) : IBo
 
     // ---------------------------------------------------------------- chat
 
-    [GeneratedRegex(@"\b(bot|bots|ai|robot|sus|suspicious|lying|liar|fake|sketchy|vote|voting|trust|weird|scripted)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex Accusing { get; }
 
     private static readonly string[] FamilyChat =
     [
@@ -210,7 +208,7 @@ public sealed partial class ScriptedBotAgent(IRandomSource? random = null) : IBo
     {
         string[] others = request.OtherPlayers.Where(p => p != said.Alias).ToArray();
 
-        if (Accusing.IsMatch(said.Text))
+        if (BotMoods.IsAccusation(said.Text))
         {
             string[] defences = rng.Next(100) < 70 ? BotPersonality.For(ctx.Key).Defences : Defences;
             string defence = Pick(defences, rng).TrimEnd('?');
@@ -277,7 +275,7 @@ public sealed partial class ScriptedBotAgent(IRandomSource? random = null) : IBo
         if (roll < 55 + voice.MentionPercent)
         {
             string[] accused = request.OtherPlayers.Where(p => request.Recent.Any(l =>
-                !l.Alias.Equals(p, StringComparison.OrdinalIgnoreCase) && Mentions(l.Text, p) && Accusing.IsMatch(l.Text))).ToArray();
+                !l.Alias.Equals(p, StringComparison.OrdinalIgnoreCase) && Mentions(l.Text, p) && BotMoods.IsAccusation(l.Text))).ToArray();
             if (accused.Length > 0) return (accused[rng.Next(accused.Length)], Pick(AccuseReasons, rng));
         }
 
@@ -337,7 +335,7 @@ public sealed partial class ScriptedBotAgent(IRandomSource? random = null) : IBo
         recent
             .Where(l => !l.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase) && !l.Alias.Equals(botAlias, StringComparison.OrdinalIgnoreCase))
             .Where(l => Mentions(l.Text, alias))
-            .Sum(l => Accusing.IsMatch(l.Text) ? 2.0 : 1.0);
+            .Sum(l => BotMoods.IsAccusation(l.Text) ? 2.0 : 1.0);
 
     private static bool Mentions(string text, string alias) => text.Contains("@" + alias, StringComparison.OrdinalIgnoreCase);
 

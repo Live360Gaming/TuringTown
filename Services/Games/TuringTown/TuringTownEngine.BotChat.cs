@@ -71,7 +71,8 @@ public sealed partial class TuringTownEngine
                     request = new ChatRequest(bot.Alias, _room.ContentPolicy, round,
                         RecentLines(), mentions, context.AlivePlayers, context)
                     {
-                        RoundNote = RoundNote(bot)
+                        RoundNote = RoundNote(bot),
+                        Mood = _moods.Describe(bot.Id)
                     };
                 }
 
@@ -108,6 +109,7 @@ public sealed partial class TuringTownEngine
                 if (error is null)
                 {
                     posted++;
+                    _moods.Spoke(bot.Id);
                     lock (_gate)
                     {
                         if (!_ownLines.TryGetValue(bot.Id, out List<string>? lines)) _ownLines[bot.Id] = lines = [];

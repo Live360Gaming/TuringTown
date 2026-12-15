@@ -107,6 +107,17 @@ Each Turing Town bot also gets a private personality selected from its game and 
 onboarding, discussion and voting, and gives model-backed bots different ways to express opinions and react. Offline
 bots use personality-specific openers and defenses alongside their existing lines and typing styles. Personalities can
 repeat, and neither provider guarantees a particular personality in a room. Both still follow the room's content policy.
+Witty Bits bots get the same personality (`Services/Ai/BotPersonality.cs`).
+
+A bot's **mood** follows what happens in the game (`Services/Ai/BotMood.cs`, `BotMoods`, one per engine). Each event
+sets a mood with its reason: a line that @mentions the bot and sounds like an accusation (prickly), the hot seat
+(rattled), topping the suspicion meter (defensive), a vote decided by one vote (wired), and in Witty Bits its own
+answer's result (gloating, pleased, salty, indignant). A stronger mood is not replaced by a weaker one; a mood fades after
+90 seconds or two of the bot's lines. The chat request carries it (`ChatRequest.Mood`, `WittyChatRequest.Mood`) and the
+prompt asks the bot to show it the way people do on a phone (a stretched word, one word in caps, a short laugh), only
+as far as the room's style allows, never naming it. With no mood, Turing Town draws a passing one at random as before.
+Moods come only from public events, the same for every seat, and never name another player; the guard strips a mood
+word used as a label ("salty: ..."). The playground feeds accusation moods the same way, and prints each one.
 
 Other settings: `Storage` (the opt-in transcript archive), `ContentSafety`, `RateLimits:RoomRequestsPerMinute` (60), and the bot pacing
 keys in [game-flow.md](game-flow.md). `TuringTown:BotPaceToHumans` is unset by default, which means on for a game on the real AI.

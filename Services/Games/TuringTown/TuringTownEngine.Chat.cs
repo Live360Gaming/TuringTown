@@ -37,6 +37,7 @@ public sealed partial class TuringTownEngine
                 if (!_pendingMentions.TryGetValue(seat.Id, out List<ChatLine>? pending))
                     _pendingMentions[seat.Id] = pending = [];
                 pending.Add(new ChatLine(sender.Alias, cleaned));
+                if (BotMoods.IsAccusation(cleaned)) _moods.Feel(seat.Id, MoodEvent.Accused);
 
                 // Not every question gets an instant answer: now and then the bot only gets to it on its next normal
                 // turn (the line stays pending and is handed over then).

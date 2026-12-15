@@ -183,8 +183,11 @@ public sealed record WittyAnswerRequest(BotKey Key, string Alias, string Prompt,
 /// <summary>A bot votes in a matchup it did not write. It is never told who wrote which answer.</summary>
 public sealed record WittyVoteRequest(BotKey Key, string Alias, string Prompt, IReadOnlyList<WittyEntry> Answers, ContentPolicy Policy, TeamContext? Night = null);
 
-/// <summary>Where a Witty Bits chat line is said: while everyone writes, or while a matchup is on the TV.</summary>
-public enum WittyChatMoment { Writing, Matchup }
+/// <summary>
+/// Where a Witty Bits chat line is said: while everyone writes, while a matchup is on the TV, or once its result shows
+/// who wrote what (only a bot that wrote one of the answers reacts then).
+/// </summary>
+public enum WittyChatMoment { Writing, Matchup, Result }
 
 /// <summary>
 /// A bot's next chat line. <paramref name="Prompts"/> are the prompts it is answering (Writing) or the one on the TV
@@ -193,7 +196,17 @@ public enum WittyChatMoment { Writing, Matchup }
 /// </summary>
 public sealed record WittyChatRequest(BotKey Key, string Alias, WittyChatMoment Moment, IReadOnlyList<string> Prompts,
     IReadOnlyList<WittyEntry> Answers, bool OwnMatchup, IReadOnlyList<ChatLine> Recent, int MaxLength, ContentPolicy Policy,
-    TeamContext? Night = null);
+    TeamContext? Night = null)
+{
+    /// <summary>The bot's mood from what just happened (<see cref="BotMoods.Describe"/>), or null for none.</summary>
+    public string? Mood { get; init; }
+
+    /// <summary>At <see cref="WittyChatMoment.Result"/>: how the bot's own answer did, in words, and as an event.</summary>
+    public string Result { get; init; } = "";
+
+    /// <inheritdoc cref="Result"/>
+    public MoodEvent? Outcome { get; init; }
+}
 
 /// <summary>
 /// A bot playing Witty Bits: write a funny answer, vote for the funniest answer, and banter in the chat like everyone
@@ -238,9 +251,23 @@ public sealed class ScriptedWittyBotAgent : IWittyBotAgent
 
     private static readonly string[] OwnMatchupLines = ["no comment", "staying quiet on this one", "lol", "hmm", "tough one"];
 
+    // Once the TV shows who wrote what: the author's reaction to how their own answer did.
+    private static readonly Dictionary<MoodEvent, string[]> ResultLines = new()
+    {
+        [MoodEvent.AnswerSwept] = ["LETS GOOO", "clean sweep baby", "thank you thank you", "i peaked tonight", "every vote?? love you all"],
+        [MoodEvent.AnswerWon] = ["yesss", "ok ill take it", "knew that one would land", "haha yes", "the people have spoken"],
+        [MoodEvent.AnswerLost] = ["robbed", "wow ok", "fair enough i guess", "tough crowd", "next one is mine"],
+        [MoodEvent.AnswerShutOut] = ["not ONE vote??", "zero. cool cool cool", "i thought it was funny", "ouch", "wow nobody huh"],
+    };
+
     public Task<string?> ChatAsync(WittyChatRequest request, CancellationToken ct)
     {
-        string[] pool = request.Moment == WittyChatMoment.Writing ? WritingLines : request.OwnMatchup ? OwnMatchupLines : MatchupLines;
+        string[] pool = request.Moment switch
+        {
+            WittyChatMoment.Writing => WritingLines,
+            WittyChatMoment.Result => request.Outcome is { } outcome && ResultLines.TryGetValue(outcome, out string[]? lines) ? lines : [],
+            _ => request.OwnMatchup ? OwnMatchupLines : MatchupLines,
+        };
         // Never a line someone just said.
         string[] fresh = pool.Where(l => !request.Recent.Any(r => string.Equals(r.Text, l, StringComparison.OrdinalIgnoreCase))).ToArray();
         return Task.FromResult<string?>(fresh.Length == 0 ? null : fresh[RandomNumberGenerator.GetInt32(fresh.Length)]);

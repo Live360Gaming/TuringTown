@@ -160,6 +160,26 @@ public sealed partial class TuringTownEngine
     }
 
     /// <summary>
+    /// How the vote the room just saw leaves each player: the one the meter points at feels it, and a vote decided by one
+    /// vote leaves everyone wired. Public results only, for every seat alike (a mood is only ever read for a bot). Call
+    /// with the gate held.
+    /// </summary>
+    private void FeelTheVote(RevealData reveal)
+    {
+        int[] top = reveal.Tally.Select(t => t.Votes).OrderDescending().Take(2).ToArray();
+        bool close = top.Length == 2 && top[0] > 0 && top[0] - top[1] <= 1;
+        SuspicionLevel[] meter = reveal.Meter.ToArray();
+        Guid? suspected = meter.Length > 0 && meter[0].Votes > 0 && (meter.Length == 1 || meter[0].Votes > meter[1].Votes)
+            ? meter[0].PlayerId
+            : null;
+        foreach (PlayerSeat seat in _room.GetSeats().Where(s => s.Alive))
+        {
+            if (close) _moods.Feel(seat.Id, MoodEvent.CloseVote);
+            if (seat.Id == suspected) _moods.Feel(seat.Id, MoodEvent.Suspected);
+        }
+    }
+
+    /// <summary>
     /// Remembers what the Reveal showed (public information only), then lets each living bot condense its notes in
     /// the background, so the Reveal is never held up.
     /// </summary>
@@ -169,6 +189,7 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             _history.Add(new RoundOutcome(round, reveal.Eliminated?.Alias, reveal.WasBot, reveal.Tally));
+            FeelTheVote(reveal);
             // The whole room saw the reveal, so the AI team may remember it for the rest of the night.
             _night?.AddHighlight(reveal.Eliminated is { } gone
                 ? $"Turing Town final vote: {gone.Alias} was voted out and was {(reveal.WasBot == true ? "an AI" : "a human")}."

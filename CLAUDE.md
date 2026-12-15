@@ -50,6 +50,9 @@ Narration: `tools/Narration` (Node, run in WSL; not in CI) generates the announc
 local voice model (Kokoro), one voice and speed per list (and one per town-cast character, `cast`) in its `voice.json`. `npm run generate` there makes only the
 new or changed lines and fills in `durationMs`, and `npm run status` lists them. Never hand-edit a `durationMs` or a transcript
 without generating: `NarrationTests` checks both against the MP3s and `tools/Narration/generated.json`. See its README.
+A line can also use Chatterbox (`"provider": "chatterbox"`, an emotive model with an `exaggeration` setting, cloned
+from `refs/<name>.wav`), which needs the Python venv set up in WSL (`py/requirements.txt`); `npm run compare` puts the
+two side by side.
 `npm run serve` there is the speech service that reads Shout Out's questions aloud during a game (`Speech:Provider=Kokoro`,
 on in Development only; without the service the questions are just shown).
 
@@ -101,7 +104,8 @@ served under a sub-path).
   is anonymous (`PlayerSeat.ToLobbyInfo`), bots and humans get the same defaults, and unmasking is published together
   with the stage that reveals it (`Room.SetState(state, unmask)`); see "The secret" in docs/game-flow.md. Bots use
   `IBotAgent` (`ScriptedBotAgent` offline and as the fallback). The bots of a night are one team: every bot request
-  carries the night's public `TeamContext`, which never names a bot.
+  carries the night's public `TeamContext`, which never names a bot. A bot's chat mood follows public game events
+  (`Services/Ai/BotMood.cs`: accused, hot seat, a close vote, its Witty Bits result); see docs/ai-agents.md.
 - Non-GET requests get `no-store` cache headers via middleware in `Program.cs`. Static files are Brotli/gzip compressed
   (never `/api` or `/hubs`), and `Program.StaticCacheControl` sets their caching: `immutable` for the hashed bundle,
   an hour for art, audio and fonts, `no-cache` for `index.html` and every unhashed `.css` or `.json` (`style.css`,

@@ -351,6 +351,8 @@ internal sealed class Session
     private readonly Dictionary<Guid, IReadOnlyList<PersonaAnswer>> _personas = [];
     private readonly Dictionary<Guid, List<string>> _own = [];
     private readonly Dictionary<Guid, List<ChatLine>> _mentions = [];
+    // Moods as the engine moves them: here only an accusation that @mentions a bot (the playground has no hot seat).
+    private readonly BotMoods _moods = new(() => DateTimeOffset.UtcNow);
     private StyleProfile _style = StyleProfile.Empty;
     private int _round = 1;
     private int _roundStart;
@@ -535,6 +537,7 @@ internal sealed class Session
         {
             if (!_mentions.TryGetValue(b.Id, out List<ChatLine>? list)) _mentions[b.Id] = list = [];
             list.Add(line);
+            if (BotMoods.IsAccusation(text)) _moods.Feel(b.Id, MoodEvent.Accused);
         }
         if (bot) Out.Bot(alias, text);
         else _humanLinesThisRound++;
@@ -569,7 +572,11 @@ internal sealed class Session
     {
         ChatLine[] mentions = _mentions.Remove(bot.Id, out List<ChatLine>? pending) ? pending.ToArray() : [];
         BotContext ctx = Context(bot);
-        ChatRequest request = new(bot.Alias, _opt.Policy, _round, _chat.TakeLast(ContextLines).ToArray(), mentions, ctx.AlivePlayers, ctx);
+        ChatRequest request = new(bot.Alias, _opt.Policy, _round, _chat.TakeLast(ContextLines).ToArray(), mentions, ctx.AlivePlayers, ctx)
+        {
+            Mood = _moods.Describe(bot.Id)
+        };
+        if (request.Mood is { } mood && print) Out.Note($"{bot.Alias}: {mood}");
 
         Stopwatch watch = Stopwatch.StartNew();
         string? line;
@@ -590,6 +597,7 @@ internal sealed class Session
         }
 
         line = PromptText.NormalizeDashes(line.Trim());
+        _moods.Spoke(bot.Id);
         if (!_own.TryGetValue(bot.Id, out List<string>? own)) _own[bot.Id] = own = [];
         own.Add(line);
         _postedThisRound[bot.Id] = _postedThisRound.GetValueOrDefault(bot.Id) + 1;

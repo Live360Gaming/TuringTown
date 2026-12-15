@@ -79,8 +79,11 @@ public sealed partial class WittyBitsEngine
         {
             if (_opt.BotChatLinesPerStage <= 0 || _random.Next(100) >= _opt.BotChatChancePercent) return;
 
+            // At a matchup's result the screen is up for a few seconds: one quick reaction, or none.
+            bool result = moment == WittyChatMoment.Result;
+            int lines = result ? 1 : _opt.BotChatLinesPerStage;
             long heard = -1;
-            for (int said = 0; said < _opt.BotChatLinesPerStage; said++)
+            for (int said = 0; said < lines; said++)
             {
                 Task spoke;
                 long humans;
@@ -99,7 +102,9 @@ public sealed partial class WittyBitsEngine
                 else
                 {
                     using CancellationTokenSource idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    Task wait = _clock.Delay(GameClock.RandomDelay(_opt.BotChatMinDelayMs, _opt.BotChatMaxDelayMs, _random), idle.Token);
+                    Task wait = _clock.Delay(result
+                        ? GameClock.RandomDelay(ResultReactMinMs, ResultReactMaxMs, _random)
+                        : GameClock.RandomDelay(_opt.BotChatMinDelayMs, _opt.BotChatMaxDelayMs, _random), idle.Token);
                     if (await Task.WhenAny(wait, spoke) == wait) await wait;
                     else
                     {
@@ -109,10 +114,20 @@ public sealed partial class WittyBitsEngine
                     }
                 }
 
+                (string Text, MoodEvent Outcome)? own = null;
                 lock (_gate)
+                {
                     heard = _humanLines;
+                    if (result && _ownResults.TryGetValue(bot.Id, out var how)) own = how;
+                }
+                if (result && own is null) return;
                 WittyChatRequest request = new(new BotKey(_gameId, bot.Id), bot.Alias, moment, prompts, answers, ownMatchup,
-                    RecentLines(), _opt.ChatMaxLength, _room.ContentPolicy, _night?.Snapshot());
+                    RecentLines(), _opt.ChatMaxLength, _room.ContentPolicy, _night?.Snapshot())
+                {
+                    Mood = _moods.Describe(bot.Id),
+                    Result = own?.Text ?? "",
+                    Outcome = own?.Outcome
+                };
                 string? line = await _agent.ChatAsync(request, ct);
                 if (string.IsNullOrWhiteSpace(line) || GivesAwayAnswer(bot.Id, line, moment, ownMatchup)) continue;
 
@@ -124,6 +139,7 @@ public sealed partial class WittyBitsEngine
                     int typingMs = Math.Min(_opt.BotTypingMaxMs, line.Length * _opt.BotTypingMsPerChar);
                     await _clock.Delay(TimeSpan.FromMilliseconds(typingMs * (0.7 + 0.6 * _random.NextDouble())), ct);
                     string? error = await PostChatAsync(bot, line, ct);
+                    if (error is null) _moods.Spoke(bot.Id);
                     if (error is not null) _logger.LogDebug("Room {Room}: a bot's Witty Bits chat line was refused: {Error}", _room.Code, error);
                 }
                 finally
@@ -142,6 +158,10 @@ public sealed partial class WittyBitsEngine
             _logger.LogWarning(ex, "Room {Room}: a bot's Witty Bits chat failed", _room.Code);
         }
     }
+
+    // How soon a bot reacts once a matchup's result shows: the screen is up for MatchupResultSeconds only.
+    private const int ResultReactMinMs = 400;
+    private const int ResultReactMaxMs = 1200;
 
     /// <summary>True when a bot's line would give its own answer away: the answer itself, or "mine" in its own matchup.</summary>
     private bool GivesAwayAnswer(Guid botId, string line, WittyChatMoment moment, bool ownMatchup)

@@ -34,6 +34,9 @@ public sealed record ChatRequest(
 {
     /// <summary>What kind of round this is, written by the server (public information only), or empty.</summary>
     public string RoundNote { get; init; } = "";
+
+    /// <summary>The bot's mood from what just happened (<see cref="BotMoods.Describe"/>), or null for none.</summary>
+    public string? Mood { get; init; }
 }
 
 public sealed record VoteRequest(

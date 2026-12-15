@@ -96,11 +96,17 @@ public sealed class FoundryWittyBotAgent(ILlmClient llm, BotPrompts prompts, IOp
         {
             ["alias"] = request.Alias,
             ["night"] = PromptJson.Night(request.Night),
-            ["moment"] = request.Moment == WittyChatMoment.Writing
-                ? "Everyone is writing their answers on their phones right now. <prompts> are the prompts you are answering."
-                : request.OwnMatchup
+            ["moment"] = request.Moment switch
+            {
+                WittyChatMoment.Writing => "Everyone is writing their answers on their phones right now. <prompts> are the prompts you are answering.",
+                WittyChatMoment.Result => "The votes for the prompt in <prompts> are in, and the TV now shows who wrote each answer, so everyone knows which one was yours. React to how yours did.",
+                _ => request.OwnMatchup
                     ? "The answers to the prompt in <prompts> are on the TV and the others are voting. One of them is YOURS: never say or hint which one, and never ask anyone to vote for it."
                     : "The answers to the prompt in <prompts> are on the TV, with no names, and everyone is voting for the funnier one.",
+            },
+            ["personality"] = PromptJson.Serialize(BotPersonality.For(request.Key).Description),
+            ["mood"] = request.Mood ?? "",
+            ["result"] = request.Result,
             ["prompts"] = PromptJson.Serialize(request.Prompts.Select(p => PromptText.Sanitize(p, 200))),
             ["answers"] = PromptJson.Serialize(request.Answers.Where(a => !a.Missing).Select(a => new { id = a.Id, text = PromptText.Sanitize(a.Text, 100) })),
             ["chat"] = PromptJson.Lines(request.Recent),

@@ -69,11 +69,12 @@ public static partial class BotOutputGuard
 
     // A label in front of the line: "random thought:", "hot take:", "quick debate:", "question for the room:". Models add them
     // (often copied from a small-talk idea, or the line's mood: "distracted:"); people on a phone rarely do. Stripped, so the
-    // line itself is kept. The mood words are BotPrompts.Moods.
+    // line itself is kept. The mood words are BotPrompts.Moods and BotMoods' (BotMoodTests checks they are all here).
     private const string LabelWords =
         @"(?:(?:random|hot|quick|tiny|serious|honest|real|guilty|fun|unpopular|small|little|big|silly|tonight's)\s+){0,2}" +
         @"(?:thought|take|debate|poll|question|confession|pleasure|opinion|fact|pick|promise|update|psa|test|heads[- ]up|icebreaker|quick" +
-        @"|curious|teasing|relaxed|suspicious|joking|impatient|friendly|chatty|distracted|playful|dry|upbeat|mood)" +
+        @"|curious|teasing|relaxed|suspicious|joking|impatient|friendly|chatty|distracted|playful|dry|upbeat|mood" +
+        @"|prickly|rattled|defensive|wired|gloating|pleased|salty|indignant)" +
         @"(?:\s+for\s+(?:the\s+)?(?:room|everyone|you all))?";
 
     [GeneratedRegex("^" + LabelWords + @"\s*:\s*", RegexOptions.IgnoreCase)]

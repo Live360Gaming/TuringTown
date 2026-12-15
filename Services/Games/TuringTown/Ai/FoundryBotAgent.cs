@@ -37,7 +37,7 @@ public sealed class FoundryBotAgent(
         values["mentions"] = PromptJson.Lines(request.Mentions);
         values["max_length"] = ctx.ChatMaxLength.ToString();
         values["target_length"] = TargetLength(request.Recent, ctx).ToString();
-        values["mood"] = BotPrompts.RandomMood();
+        values["mood"] = request.Mood ?? BotPrompts.RandomMood();
         values["round_note"] = request.RoundNote;
         values["personality"] = PromptJson.Serialize(BotPersonality.For(ctx.Key).Description);
         values["since"] = SinceLastLine(request);

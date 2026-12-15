@@ -31,6 +31,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private readonly IRoomBroadcaster _broadcaster;
     private readonly GameClock _clock;
     private readonly ChatLog _chat;
+    private readonly BotMoods _moods;
     private readonly TuringTownOptions _opt;
     private readonly ILogger _logger;
     private readonly NightContext? _night;
@@ -110,6 +111,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         _broadcaster = broadcaster;
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
+        _moods = new BotMoods(() => _clock.UtcNow);
         _stages = new GameStages(room, broadcaster, _clock, TuringTownModule.Id, _cts.Token);
         _tutorial = new TutorialGate(room, broadcaster, TuringTownModule.Id, TuringTownStages.Tutorial);
         _results = new ContinueGate(room, TuringTownStages.Results);
