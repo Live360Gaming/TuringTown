@@ -170,9 +170,11 @@ export class MusicPlayer {
             // A track that starts while someone is speaking starts already low, rather than blaring and then dipping.
             track.duck = this.duckTarget();
             if (!loop) {
-                // A one-shot frees itself when it ends but stays the current key, so it is not played again.
+                // A one-shot frees itself when it ends but stays the current key, so it is not played again. It may
+                // end while fading out, so it leaves the outgoing list too: step() would set a destroyed sound's volume.
                 sound.once('complete', () => {
                     if (this.current === track) this.current = null;
+                    this.outgoing = this.outgoing.filter(t => t !== track);
                     sound.destroy();
                 });
             }

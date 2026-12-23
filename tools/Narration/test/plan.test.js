@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lineHash, lineSettings, lineStatus, sentences, settingsFor, spokenText } from '../src/plan.js';
-import { setDuration } from '../src/manifest-edit.js';
+import { setDuration, setNumber } from '../src/manifest-edit.js';
 import { readLines } from '../src/lists.js';
 
 const settings = { model: 'm', dtype: 'fp32', voice: 'v', speed: 1, audio: {}, pronounce: { Turing: 'Tyooring' } };
@@ -89,4 +89,24 @@ test('a line may set its own exaggeration, over its speaker\'s', () => {
     assert.equal(lineSettings(base, { key: 'k' }).exaggeration, 0.6);
     assert.equal(lineSettings(base, { key: 'k', exaggeration: 0.9 }).exaggeration, 0.9);
     assert.equal(lineSettings(base, { key: 'k', voice: 'z' }).voice, 'm');
+});
+
+test('a tempo of 1 changes no hash; another tempo, from the speaker or the line, regenerates the line', () => {
+    const settings = { model: 'm', voice: 'a', speed: 1, audio: {}, pauses: {} };
+    const base = lineHash('Hi.', settings);
+    assert.equal(lineHash('Hi.', { ...settings, tempo: 1 }), base);
+    assert.notEqual(lineHash('Hi.', { ...settings, tempo: 0.9 }), base);
+    const config = { voice: 'a', cast: { mayor: { voice: 'm', tempo: 0.9 } } };
+    const mayor = settingsFor(config, 'night', 'mayor');
+    assert.equal(lineSettings(mayor, { key: 'k' }).tempo, 0.9);
+    assert.equal(lineSettings(mayor, { key: 'k', tempo: 1.15, cfgWeight: 0.3 }).tempo, 1.15);
+    assert.equal(lineSettings(mayor, { key: 'k', cfgWeight: 0.3 }).cfgWeight, 0.3);
+});
+
+test('setNumber adds a field before durationMs, then changes it in place, and keeps CRLF', () => {
+    const text = '[\r\n  {"key": "a", "transcript": "Hi.", "durationMs": 900},\r\n  {"key": "b", "durationMs": 1}\r\n]\r\n';
+    const added = setNumber(text, 'a', 'seed', 3);
+    assert.equal(added, text.replace('"durationMs": 900', '"seed": 3, "durationMs": 900'));
+    assert.equal(setNumber(added, 'a', 'seed', 4), text.replace('"durationMs": 900', '"seed": 4, "durationMs": 900'));
+    assert.throws(() => setNumber(text, 'zz', 'seed', 1));
 });

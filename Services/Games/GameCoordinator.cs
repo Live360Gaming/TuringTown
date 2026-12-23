@@ -45,6 +45,9 @@ public sealed class GameCoordinator(
             if (nightAi.Lease is not null) _leases[gameNight] = nightAi.Lease;
             _nights[room.Code] = gameNight;
             gameNight.Start();
+            // Closed while this was set up, after RoomCloser's StopGame looked for a night: stop it here instead, or it would
+            // play on in a room nobody can reach.
+            if (room.IsClosed) gameNight.Cancel();
             return RoomStartError.None;
         }
         catch (Exception ex)

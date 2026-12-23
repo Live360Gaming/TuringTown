@@ -66,7 +66,7 @@ internal sealed partial class Boundaries
             "Code", "HostToken", "ContentPolicy", "State", "StageSeq", "Unmasked", "LastGoodbye", "LobbyDisconnectGrace",
             "ClaimHost", "ReleaseHost", "IsHost", "IsHostClaimed", "IsLeader", "IsCurrentConnection", "ConnectionOf",
             "AnyoneConnected", "AwaySeats", "SetConnected", "SetDisconnected", "GetDisconnectCount", "GetLobbyKey",
-            "TryAddPlayer", "TryRemovePlayer", "TryRemoveDisconnected", "TryChangeCharacter", "TrySetReady", "TryStart",
+            "TryAddPlayer", "TryRemovePlayer", "TryRemoveDisconnected", "TryChangeCharacter", "TrySetReady", "TryStart", "Close", "IsClosed",
             "TryUpdateSettings", "TryGetPlayer", "TryGetSeat", "GetPlayerInfo", "GetRoster", "GetSeats",
             "Snapshot", "GetSnapshot", "SetState", "TryUpdateState", "RecordProgress", "ResetToLobby",
             "AssignSaboteur", "Eliminate", "ReviveAll", "GameMemory"

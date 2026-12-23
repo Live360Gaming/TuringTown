@@ -86,8 +86,10 @@ py/.venv/bin/pip install -r py/requirements.txt
 
 | Command | What it does |
 |---|---|
-| `npm run refs` | Makes `refs/<name>.wav` for each cast member from their Kokoro voice (`-- --cast mayor` for one, `--all` to make existing ones again). A new clip marks that character's Chatterbox lines for regeneration. |
+| `npm run refs` | Makes `refs/<name>.wav` for each cast member from their Kokoro voice (`-- --cast mayor` for one, `--all` to make existing ones again). `-- --from <folder>` makes them from recordings instead: a file per character named after it (`mayor.m4a`, any format), trimmed, levelled and cut to 20 s; read 10 to 20 s in character, since the clone copies the pace and energy. A new clip marks that character's Chatterbox lines for regeneration. |
 | `npm run compare` | Renders four lines per cast member in Chatterbox at three exaggeration levels, beside the clip the game has now, into `out/compare/index.html`. `-- --cast mayor,neighbor` and `--levels 0.4,0.7` narrow it down. |
+| `npm run takes` | Renders three takes (seeds) of every Chatterbox line that needs generating, or of `-- --only key,key`, into `out/takes/index.html` (`--count 5` for more). Each take is a different reading; pick the most natural by ear. |
+| `npm run pick -- key=seed ...` | Puts the picked takes in the game: copies the clip, writes `"seed"` on the line (so regenerating gives the same take) and its `durationMs`, and marks it current. A take made with other text or settings is refused. |
 
 Settings, beside the Kokoro ones in `voice.json` (a list or cast block overrides them):
 
@@ -95,7 +97,10 @@ Settings, beside the Kokoro ones in `voice.json` (a list or cast block overrides
 - `exaggeration`: emotion, 0.25 (flat) to about 1 (very animated); 0.5 is Chatterbox's default.
 - `cfgWeight`: pacing; lower is slower and more deliberate, especially with a high exaggeration.
 - `seed`: the same seed gives the same take, so an unchanged line regenerates the same.
-- A single line may set its own `"exaggeration"` in its list entry (the game and the server ignore the field).
+- `tempo` (any provider): the finished line's speed, 0.5 to 2, pitch kept (ffmpeg `atempo`); 1 or unset leaves it as
+  spoken. Set a character's usual pace in its `cast` block and push a single line faster (hype) or slower (a reveal).
+- A single line may set its own `"exaggeration"`, `"cfgWeight"`, `"tempo"` and `"seed"` in its list entry (the game and the
+  server ignore these fields).
 
 A Chatterbox line speaks the whole line in one go (it phrases across sentences by itself), so `pauses` does not apply.
 Its hash also covers these settings and the reference clip; a Kokoro line hashes as it always did. The worker,

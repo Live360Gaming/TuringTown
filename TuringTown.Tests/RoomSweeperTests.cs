@@ -108,4 +108,17 @@ public sealed class RoomSweeperTests : IAsyncDisposable
         Assert.Equal(made.Length, made.Select(r => r.Code).Distinct().Count());
         Assert.All(made, r => Assert.True(_rooms.TryGetRoom(r.Code, out Room? found) && ReferenceEquals(found, r)));
     }
+
+    [Fact]
+    public async Task A_closed_room_never_starts_another_night()
+    {
+        // The hub keeps the room per connection, so a leader still connected after the TV quit holds a closed room.
+        Room room = TestRooms.ReadyLobby(3, out _);
+        GameCoordinator games = _factory.Services.GetRequiredService<GameCoordinator>();
+        await _factory.Services.GetRequiredService<RoomCloser>().CloseAsync(room, "host");
+
+        Assert.Equal(RoomStartError.Closed, games.StartGame(room));
+        Assert.False(games.TryGetNight(room, out _));
+        Assert.Equal(NightStages.Lobby, room.State.Stage);
+    }
 }

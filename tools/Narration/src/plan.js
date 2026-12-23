@@ -49,8 +49,12 @@ export function settingsFor(config, listId, speaker) {
     };
 }
 
-/** The keys a narration entry may set for itself, over its list's and speaker's settings (a line that needs more feeling). */
-export const LINE_SETTINGS = ['exaggeration'];
+/**
+ * The keys a narration entry may set for itself, over its list's and speaker's settings: more or less feeling
+ * (`exaggeration`), Chatterbox's pacing (`cfgWeight`, lower is slower), the finished line's `tempo`, and the `seed` of
+ * the take picked for it (`npm run pick`).
+ */
+export const LINE_SETTINGS = ['exaggeration', 'cfgWeight', 'tempo', 'seed'];
 
 /** A line's settings: `base` (from settingsFor) with what the entry sets for itself. */
 export function lineSettings(base, entry) {
@@ -61,7 +65,8 @@ export function lineSettings(base, entry) {
 /**
  * A hash of everything that changes how a line sounds: its spoken text and the shared settings. A Chatterbox line
  * adds its emotion settings and its reference clip (`refHash`, filled in by the caller); a Kokoro line hashes as it
- * always has, so adding the other provider marks no Kokoro line for regeneration.
+ * always has, so adding the other provider marks no Kokoro line for regeneration. A `tempo` other than 1 is hashed
+ * for every provider.
  */
 export function lineHash(transcript, settings) {
     const { model, dtype, voice, speed, audio, pronounce, pauses } = settings;
@@ -70,6 +75,7 @@ export function lineHash(transcript, settings) {
         const { provider, exaggeration, cfgWeight, temperature, seed, refHash } = settings;
         Object.assign(fields, { provider, exaggeration, cfgWeight, temperature, seed, refHash });
     }
+    if (settings.tempo !== undefined && settings.tempo !== 1) fields.tempo = settings.tempo;
     return createHash('sha256').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
 }
 

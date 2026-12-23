@@ -14,6 +14,10 @@ using TuringTown.Services.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
+Console.WriteLine("Test 1");
+Console.WriteLine("Test 12");
+Console.WriteLine("Test 13");
+
 builder.Services.AddOpenApi();
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));

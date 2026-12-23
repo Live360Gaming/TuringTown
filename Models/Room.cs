@@ -20,7 +20,9 @@ public enum RoomStartError
     NotEnoughPlayers,
     NotAllReady,
     /// <summary>The night could not be set up; the room went back to the lobby.</summary>
-    SetupFailed
+    SetupFailed,
+    /// <summary>The room was closed (the TV quit, or nobody was left): it never starts another night.</summary>
+    Closed
 }
 
 public enum ReadyError
@@ -79,6 +81,7 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
     private GameState _state = GameState.InLobby(GameIds.Night) with { Seq = 1, StageSeq = 1 };
     private readonly HashSet<Guid> _unmasked = [];
     private ProgressInfo? _progress;
+    private bool _closed;
 
     /// <summary>Who is connected: the TV, and each human's connection and drop count.</summary>
     private readonly RoomPresence _presence = new();
@@ -222,6 +225,23 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
     }
 
     /// <summary>
+    /// Marks the room closed, for good: a connection that still holds it (the hub keeps the room per connection) can no
+    /// longer start a night in it. See <see cref="Services.RoomCloser"/>.
+    /// </summary>
+    public void Close()
+    {
+        lock (_gate) _closed = true;
+    }
+
+    public bool IsClosed
+    {
+        get
+        {
+            lock (_gate) return _closed;
+        }
+    }
+
+    /// <summary>
     /// Moves the room out of the lobby once enough humans have joined and all are ready, and seats the bots. The same
     /// seats play every game of the night.
     /// </summary>
@@ -230,6 +250,7 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
     {
         lock (_gate)
         {
+            if (_closed) return RoomStartError.Closed;
             if (_state.Stage != NightStages.Lobby) return RoomStartError.NotInLobby;
 
             int humans = _players.Count;
