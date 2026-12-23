@@ -19,6 +19,7 @@ internal sealed class NightRun : IAsyncDisposable
     public FakeTimeProvider Time { get; } = new();
     public GameModuleContractTests.Recorder Broadcasts { get; } = new();
     public Room Room { get; }
+    public Player[] Players { get; }
     public GameCoordinator Coordinator { get; }
     public GameCatalog Catalog { get; }
 
@@ -34,7 +35,8 @@ internal sealed class NightRun : IAsyncDisposable
         Coordinator = _factory.Services.GetRequiredService<GameCoordinator>();
         GameOptions options = _factory.Services.GetRequiredService<IOptions<GameOptions>>().Value;
 
-        Room = TestRooms.ReadyLobby(humans, out _, options, Catalog.LobbyGames());
+        Room = TestRooms.ReadyLobby(humans, out Player[] players, options, Catalog.LobbyGames());
+        Players = players;
 
         if (games.Count > 0)
             Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, null, games.ToArray(), finalReveal));

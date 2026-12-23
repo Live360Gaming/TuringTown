@@ -10,6 +10,8 @@
     "voices": "node src/cli.js voices",
     "status": "node src/cli.js status",
     "generate": "node src/cli.js generate",
+    "takes": "node src/cli.js takes",
+    "pick": "node src/cli.js pick",
     "refs": "node src/cli.js refs",
     "compare": "node src/cli.js compare",
     "test": "node --test test/",

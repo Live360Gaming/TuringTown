@@ -160,6 +160,7 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
             RoomStartError.NotInLobby => "The game has already started.",
             RoomStartError.NotEnoughPlayers => "Not enough players to start.",
             RoomStartError.NotAllReady => "Waiting for everyone to be ready.",
+            RoomStartError.Closed => "This room has closed.",
             _ => "Could not start the game."
         };
         return error is null ? Task.CompletedTask : throw new HubException(error);
