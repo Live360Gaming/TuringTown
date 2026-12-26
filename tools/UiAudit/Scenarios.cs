@@ -23,6 +23,8 @@ public sealed class Scenarios(Audit audit)
         await Step("create a room, leave before it exists, host again", CreateThenLeaveAsync);
         await Step("reconnects in the lobby, Quit while reconnecting, lobby grace, tabs and devices", LobbyAsync);
         await Step("reconnects during a game", InGameAsync);
+        await Step("a phone and the TV miss a whole round between two Lineups", MissedRoundAsync);
+        await Step("the same stage twice in a row: Planning, and Witty Bits' results", RepeatedStagesAsync);
         await Step("the saboteur: one phone told, kept through a refresh, hidden totals, unmasked at the Finale", SaboteurAsync);
         Audit.Log("not tested here: a server restart ends every room (they live in memory), so phones are told the game has ended");
         Audit.Log("not tested here: a room nobody is connected to closes after Game:AbandonedRoomMinutes (10); RoomSweeperTests covers it on a fake clock");
@@ -31,6 +33,7 @@ public sealed class Scenarios(Audit audit)
 
     private async Task Step(string name, Func<Task> run)
     {
+        if (audit.Options.Only is { } only && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) return;
         Audit.Log($"-- {name}");
         try { await run(); }
         catch (Exception ex)
@@ -42,32 +45,9 @@ public sealed class Scenarios(Audit audit)
 
     // ---------------------------------------------------------------- helpers
 
-    private async Task<(IPage Tv, string Code, HostWatch Watch, RoomApi Api)> NewRoomAsync()
-    {
-        IPage tv = await audit.NewPageAsync(_browser, "tv", 1280, 720, touch: false);
-        await audit.OpenAsync(tv);
-        if (!await Audit.WaitForSceneAsync(tv, "MainMenu", 30000)) throw new Exception("the TV did not reach the menu");
-        Task<IResponse> created = tv.WaitForResponseAsync(r => r.Url.Contains("/api/room/create"));
-        await Night.Tap(tv, "MainMenu", "hostBtn", touch: false);
-        JsonElement room = await (await created).JsonAsync() ?? throw new Exception("no room");
-        string code = room.GetProperty("roomCode").GetString()!;
-        string hostToken = room.GetProperty("hostToken").GetString()!;
-        await Audit.WaitAsync(async () => (await Audit.SessionAsync(tv))?.Joined == true, 15000);
-        return (tv, code, await HostWatch.ConnectAsync(audit.Url, code, hostToken), new RoomApi(audit.Url, code, hostToken));
-    }
+    private Task<(IPage Tv, string Code, HostWatch Watch, RoomApi Api)> NewRoomAsync() => Rooms.HostAsync(audit, _browser);
 
-    private async Task<IPage> NewPlayerAsync(string who, string code, IBrowserContext? context = null)
-    {
-        IPage p = context is null ? await audit.NewPageAsync(_browser, who, 390, 844, touch: true) : await audit.WatchAsync(await context.NewPageAsync(), who);
-        await audit.OpenAsync(p);
-        if (!await Audit.WaitForSceneAsync(p, "MainMenu", 30000)) throw new Exception($"{who} did not reach the menu");
-        await Night.Tap(p, "MainMenu", "playerBtn", touch: true);
-        if (!await Audit.WaitForSceneAsync(p, "Player")) throw new Exception($"{who} did not open the join form");
-        await p.Locator("input").First.FillAsync(code);
-        await p.Keyboard.PressAsync("Enter");
-        if (!await Audit.WaitAsync(async () => (await Audit.SessionAsync(p))?.Joined == true, 15000)) throw new Exception($"{who} did not join");
-        return p;
-    }
+    private Task<IPage> NewPlayerAsync(string who, string code, IBrowserContext? context = null) => Rooms.PlayerAsync(audit, _browser, who, code, context);
 
     private static Task<bool> HasCredentialsAsync(IPage page) =>
         page.EvaluateAsync<bool>($"() => localStorage.getItem('{CredentialsKey}') !== null");
@@ -230,7 +210,7 @@ public sealed class Scenarios(Audit audit)
         // A second tab on the same device: it does not take the seat while the first tab plays.
         IPage p0Tab2 = await audit.WatchAsync(await p0.Context.NewPageAsync(), "p0-tab2");
         await audit.OpenAsync(p0Tab2);
-        await Audit.WaitAsync(async () => (await Audit.ScenesAsync(p0Tab2)).Length > 0 && !(await Audit.ScenesAsync(p0Tab2)).Contains("Preloader"), 30000);
+        await Audit.WaitAsync(async () => (await Audit.ScenesAsync(p0Tab2)).Length > 0 && !(await Audit.ScenesAsync(p0Tab2)).Contains("Preloader"), Rooms.MenuTimeoutMs);
         await Task.Delay(1500);
         string[] tab2Scenes = await Audit.ScenesAsync(p0Tab2);
         audit.Check(tab2Scenes.Contains("MainMenu") && (await Audit.SessionAsync(p0))?.Joined == true,
@@ -248,13 +228,13 @@ public sealed class Scenarios(Audit audit)
         await other.AddInitScriptAsync($"if (!sessionStorage.getItem('seeded')) {{ sessionStorage.setItem('seeded', '1'); localStorage.setItem('{CredentialsKey}', {JsonSerializer.Serialize(copied)}); }}");
         IPage p0Other = await audit.WatchAsync(await other.NewPageAsync(), "p0-other-device");
         await audit.OpenAsync(p0Other);
-        bool otherJoined = await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0Other))?.Joined == true, 30000);
+        bool otherJoined = await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0Other))?.Joined == true, Rooms.MenuTimeoutMs);
         bool firstStopped = await Audit.WaitForSceneAsync(p0, "MainMenu", 10000);
         string takenNotice = firstStopped ? await MenuNoticeAsync(p0) : "";
         await Task.Delay(10000);
         bool noLoop = await OnMenuAsync(p0) && (await Audit.SessionAsync(p0Other))?.Joined == true;
         audit.Check(otherJoined && firstStopped && takenNotice.Contains("another screen") && noLoop && watch.RosterCount == seats && watch.HasSeat(p0Key),
-            $"another device takes the seat: the first stops with a note and does not take it back (note: \"{takenNotice}\", seats {watch.RosterCount})");
+            $"another device takes the seat: the first stops with a note and does not take it back (joined: {otherJoined}, no loop: {noLoop}, note: \"{takenNotice}\", seats {watch.RosterCount})");
 
         await watch.DisposeAsync();
         foreach (var ctx in new[] { tv.Context, p0.Context, p1.Context, p2.Context, p3.Context, other }) await ctx.CloseAsync();
@@ -271,33 +251,33 @@ public sealed class Scenarios(Audit audit)
         foreach (IPage p in new[] { p0, p1 }) await Audit.InvokeAsync(p, "SetReady", true);
         await Task.Delay(800);
         await watch.InvokeAsync("StartGame");
-        bool onboarding = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() == "Onboarding"), 90000);
-        if (!onboarding) throw new Exception("the game never reached Onboarding");
-        long onboardingSeq = watch.StageSeq;
-        await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0))?.StageSeq == onboardingSeq, 10000);
+        bool writing = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() == "Writing"), 90000);
+        if (!writing) throw new Exception("the game never reached Writing");
+        long writingSeq = watch.StageSeq;
+        await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0))?.StageSeq == writingSeq, 10000);
         string p0Id = (await Audit.SessionAsync(p0))!.YouId;
 
-        // Off the network in the middle of filling in the form: the send fails at once; back online it sends once.
+        // Off the network in the middle of writing: the send fails at once; back online it sends once.
         await Audit.DropAsync(p0);
         await Task.Delay(800);
-        JsonElement questions = watch.Latest.GetProperty("data").GetProperty("questions");
-        object[] answers = questions.EnumerateArray().Select(q => (object)(q.GetProperty("kind").GetString() == "Text"
-            ? new { questionId = q.GetProperty("id").GetString(), text = "tacos", optionIds = Array.Empty<string>() }
-            : new { questionId = q.GetProperty("id").GetString(), text = "", optionIds = q.GetProperty("options").EnumerateArray().Take(Math.Max(1, q.GetProperty("minSelect").GetInt32())).Select(o => o.GetProperty("id").GetString()!).ToArray() })).ToArray();
+        object answer = new { text = "tacos" };
         string refusal = "";
-        try { await Audit.ActAsync(p0, "onboarding", new { answers }); }
+        try { await Audit.ActAsync(p0, "answer", answer); }
         catch (PlaywrightException ex) { refusal = ex.Message; }
         audit.Check(refusal.Contains("Reconnecting"), "a submission while offline is refused at once, not queued");
         await Audit.OnlineAsync(p0);
-        bool back = await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0)) is { Joined: true } v && v.StageSeq == onboardingSeq, 20000);
-        await Audit.ActAsync(p0, "onboarding", new { answers });
+        bool back = await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0)) is { Joined: true } v && v.StageSeq == writingSeq, 20000);
+        await Audit.ActAsync(p0, "answer", answer);
         // The reply to a submission can be lost; sending it again (here on purpose) must not count twice.
-        await Audit.ActAsync(p0, "onboarding", new { answers });
-        await Task.Delay(800);
+        await Audit.ActAsync(p0, "answer", answer);
+        // The bots write once half of the humans have; then nothing but the idle phone is missing.
+        await Audit.WaitAsync(() => Task.FromResult(watch.Progress.ValueKind == JsonValueKind.Object
+            && watch.Progress.GetProperty("done").GetInt32() >= watch.Progress.GetProperty("total").GetInt32() - 1), 10000);
+        await Task.Delay(500);
         int done = watch.Progress.ValueKind == JsonValueKind.Object ? watch.Progress.GetProperty("done").GetInt32() : -1;
         int total = watch.Progress.ValueKind == JsonValueKind.Object ? watch.Progress.GetProperty("total").GetInt32() : -1;
         int bots = total - 2;
-        audit.Check(back && done == bots + 1, $"back online: same stage, and a form sent twice counts once (done {done} of {total}, {bots} bots)");
+        audit.Check(back && done == bots + 1, $"back online: same stage, and an answer sent twice counts once (done {done} of {total}, {bots} bots)");
 
         // Dropping again after sending: the rejoined phone shows it already answered (from the server, not memory).
         await Audit.DropAsync(p0);
@@ -305,14 +285,14 @@ public sealed class Scenarios(Audit audit)
         await Audit.OnlineAsync(p0);
         await Audit.WaitAsync(async () => (await Audit.SessionAsync(p0))?.Joined == true, 20000);
         // Held on this stage while the page reloads (joining works while paused).
-        if (watch.StageSeq != onboardingSeq) throw new Exception("Onboarding ended before the refresh check");
+        if (watch.StageSeq != writingSeq) throw new Exception("Writing ended before the refresh check");
         await watch.InvokeAsync("SetPaused", true);
         try
         {
             await p0.ReloadAsync();
             bool waiting = await Audit.WaitAsync(() => p0.EvaluateAsync<bool>(
-                "() => { const s = window.__ttAudit?.game.scene.getScene('TuringTownPlayerOnboarding'); return !!s?.sys.isActive() && s.submitted === true && !s.form; }"), 30000);
-            audit.Check(waiting && watch.StageSeq == onboardingSeq, "a refreshed phone that already sent its form is shown as waiting, not the form again");
+                "() => { const s = window.__ttAudit?.game.scene.getScene('TuringTownPlayerWriting'); return !!s?.sys.isActive() && s.submitted === true && !s.form; }"), 30000);
+            audit.Check(waiting && watch.StageSeq == writingSeq, "a refreshed phone that already sent its answer is shown as waiting, not the form again");
         }
         finally { await watch.InvokeAsync("SetPaused", false); }
 
@@ -426,6 +406,166 @@ public sealed class Scenarios(Audit audit)
         foreach (var ctx in new[] { tv.Context, p0Context, p1.Context }) await ctx.CloseAsync();
     }
 
+    /// <summary>
+    /// A phone and the TV drop in one Lineup and come back in the next. The scene has the same name both times, so only what
+    /// is on the screen tells whether it is this round's: its prompt, no pick left over, and the chat that has opened.
+    /// </summary>
+    private async Task MissedRoundAsync()
+    {
+        var (tv, code, watch, api) = await NewRoomAsync();
+        IPage p0 = await NewPlayerAsync("m0", code);
+        IPage p1 = await NewPlayerAsync("m1", code);
+        await api.PutSettingsAsync(new { games = new[] { "turing-town" }, finalReveal = true });
+        await Rooms.StartAsync(watch, p0, p1);
+
+        await Rooms.WaitForStageAsync(watch, "Writing", 1, 120000);
+        await AnswerAsync(watch, p0, "waffles at midnight");
+        await AnswerAsync(watch, p1, "a nap in the sun");
+        JsonElement first = await Rooms.WaitForStageAsync(watch, "Lineup", 1, 45000);
+        await OnStageAsync(watch, tv, p0, p1);
+        if (!await Screen.TapCardAsync(p1)) throw new Exception("no card to tap in round 1's Lineup");
+        // The same probes must see a pick here, or "no pick" below would prove nothing.
+        bool pickSeen = await Audit.WaitAsync(async () => (await Screen.LineupAsync(p1)).PickShown, 5000);
+        bool firstPrompt = await Screen.ShowsAsync(p1, "TuringTownPlayerLineup", Prompt(first)) && await Screen.ShowsAsync(tv, "TuringTownHostLineup", Prompt(first));
+        audit.Check(pickSeen && firstPrompt, $"round 1's Lineup shows its prompt on both screens and the phone's pick (pick: {pickSeen}, prompt: {firstPrompt})");
+
+        await Audit.DropAsync(p1);
+        await Audit.DropAsync(tv);
+        // Only the phone still here is waited for; without its pick the Lineup just runs its full time.
+        await Screen.TapCardAsync(p0);
+        await Rooms.WaitForStageAsync(watch, "Writing", 2, 60000);
+        await AnswerAsync(watch, p0, "cold pizza");
+        JsonElement second = await Rooms.WaitForStageAsync(watch, "Lineup", 2, 45000);
+        long seq = watch.StageSeq;
+        await OnStageAsync(watch, p0);
+        await Audit.ActAsync(p0, "chat.send", new { text = "anyone back yet" });
+
+        // Held here while they reconnect (joining works while paused).
+        await watch.InvokeAsync("SetPaused", true);
+        try
+        {
+            await Audit.OnlineAsync(p1);
+            await Audit.OnlineAsync(tv);
+            bool back = await Audit.WaitAsync(async () => (await Audit.SessionAsync(p1)) is { Joined: true } a && a.StageSeq == seq
+                && (await Audit.SessionAsync(tv)) is { Joined: true } b && b.StageSeq == seq, 30000);
+            await Task.Delay(1500);
+            string shots = Path.Combine(audit.Out, "missed-round");
+            Directory.CreateDirectory(shots);
+            await p1.ScreenshotAsync(new() { Path = Path.Combine(shots, "phone.png") });
+            await tv.ScreenshotAsync(new() { Path = Path.Combine(shots, "tv.png") });
+
+            LineupView phone = await Screen.LineupAsync(p1);
+            bool phonePrompt = await OnlyShowsAsync(p1, "TuringTownPlayerLineup", Prompt(second), Prompt(first));
+            bool tvPrompt = await OnlyShowsAsync(tv, "TuringTownHostLineup", Prompt(second), Prompt(first));
+            bool tvChat = await Screen.ShowsAsync(tv, "TuringTownHostLineup", "anyone back yet");
+            audit.Check(back && phonePrompt && !phone.PickShown && phone.ChatReachable && watch.StageSeq == seq,
+                $"a phone away from one Lineup to the next shows the new round (back: {back}, new prompt only: {phonePrompt}, a pick it never made: {phone.PickShown}, chat box on screen: {phone.ChatReachable})");
+            audit.Check(back && tvPrompt && tvChat, $"a TV away from one Lineup to the next shows the new round (back: {back}, new prompt only: {tvPrompt}, the chat's line: {tvChat})");
+        }
+        finally { await watch.InvokeAsync("SetPaused", false); }
+
+        await watch.InvokeAsync("CloseRoom");
+        await watch.DisposeAsync();
+        foreach (var ctx in new[] { tv.Context, p0.Context, p1.Context }) await ctx.CloseAsync();
+    }
+
+    /// <summary>
+    /// Stages the server enters twice in a row, with nobody dropping: Planning (choosing, then the chosen games) and Witty
+    /// Bits' MatchupResult (a prompt only one of its two players answered is not voted on). Each entry must be on the screen.
+    /// </summary>
+    private async Task RepeatedStagesAsync()
+    {
+        // The host picks no games, so the night has its Planning.
+        var (tv, code, watch, _) = await NewRoomAsync();
+        IPage p0 = await NewPlayerAsync("n0", code);
+        IPage p1 = await NewPlayerAsync("n1", code);
+        await Rooms.StartAsync(watch, p0, p1);
+        bool chosen = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() == "Planning" && Order(watch.Latest).Length > 0), 30000);
+        if (!chosen) throw new Exception($"the night never showed its plan (it is in {HostWatch.Key(watch.Latest)})");
+        string[] order = Order(watch.Latest);
+        int entries = watch.History.Select(h => h.State).Where(s => s.GetProperty("stage").GetString() == "Planning").Select(s => s.GetProperty("stageSeq").GetInt64()).Distinct().Count();
+        await OnStageAsync(watch, tv, p0, p1);
+        await Task.Delay(1500);
+        string shots = Path.Combine(audit.Out, "repeated-stages");
+        Directory.CreateDirectory(shots);
+        await tv.ScreenshotAsync(new() { Path = Path.Combine(shots, "planning-tv.png") });
+        await p0.ScreenshotAsync(new() { Path = Path.Combine(shots, "planning-phone.png") });
+        var plan = new List<string>();
+        foreach ((string who, IPage page, string scene) in new[] { ("tv", tv, "GameNightHostPlanning"), ("n0", p0, "GameNightPlayerPlanning"), ("n1", p1, "GameNightPlayerPlanning") })
+        {
+            string[] texts = await Screen.TextsAsync(page, scene);
+            if (!order.All(title => texts.Any(t => t.Contains(title))) || texts.Any(t => t.Contains("is choosing"))) plan.Add($"{who} shows: {string.Join(" / ", texts)}");
+        }
+        audit.Check(entries == 2 && plan.Count == 0, $"Planning, entered {entries} times, ends on the chosen games on the TV and both phones ({(plan.Count == 0 ? string.Join(", ", order) : string.Join("; ", plan))})");
+        await CloseAsync(watch, tv, p0, p1);
+
+        // Two idle phones: only the bots answer, so their prompts shared with a human go straight to the result.
+        (tv, code, watch, RoomApi api) = await NewRoomAsync();
+        p0 = await NewPlayerAsync("w0", code);
+        p1 = await NewPlayerAsync("w1", code);
+        await api.PutSettingsAsync(new { games = new[] { "witty-bits" }, finalReveal = false, saboteur = "Off" });
+        await Rooms.StartAsync(watch, p0, p1);
+        var wrong = new List<string>();
+        int results = 0, repeats = 0;
+        string lastStage = "", lastPrompt = "";
+        DateTime until = DateTime.UtcNow.AddMinutes(5);
+        while (DateTime.UtcNow < until)
+        {
+            if (!watch.States.TryTake(out JsonElement state, TimeSpan.FromSeconds(1))) continue;
+            string stage = state.GetProperty("stage").GetString()!;
+            if (stage == "Results") break;
+            if (stage == "MatchupResult")
+            {
+                results++;
+                bool repeat = lastStage == stage;
+                if (repeat) repeats++;
+                await OnStageAsync(watch, tv, p0, p1);
+                string prompt = Prompt(state), key = $"{HostWatch.Key(state)} #{results}";
+                if (!await Screen.ShowsAsync(tv, "WittyBitsHostMatchupResult", prompt)) wrong.Add($"{key}: the TV does not show \"{prompt}\"");
+                if (repeat && await Screen.ShowsAsync(tv, "WittyBitsHostMatchupResult", lastPrompt)) wrong.Add($"{key}: the TV still shows \"{lastPrompt}\"");
+                foreach (IPage page in new[] { p0, p1 })
+                {
+                    string me = (await Audit.SessionAsync(page))!.YouId;
+                    bool mine = state.GetProperty("data").GetProperty("answers").EnumerateArray().Any(a => a.GetProperty("authorId").GetString() == me);
+                    string words = mine ? "You did not answer this one." : "Look at the TV";
+                    if (!await Screen.ShowsAsync(page, "WittyBitsPlayerMatchupResult", words)) wrong.Add($"{key}: a phone does not show \"{words}\"");
+                }
+                if (repeat) await tv.ScreenshotAsync(new() { Path = Path.Combine(shots, $"matchup-result-{results}-tv.png") });
+                lastPrompt = prompt;
+            }
+            lastStage = stage;
+        }
+        audit.Check(repeats > 0 && wrong.Count == 0, $"every Witty Bits result is on the screens, also right after another ({results} results, {repeats} right after another{(wrong.Count == 0 ? "" : "; " + string.Join("; ", wrong))})");
+        await CloseAsync(watch, tv, p0, p1);
+
+        static string[] Order(JsonElement state) => state.GetProperty("data").GetProperty("order").EnumerateArray().Select(g => g.GetProperty("title").GetString()!).ToArray();
+        static async Task CloseAsync(HostWatch watch, params IPage[] pages)
+        {
+            await watch.InvokeAsync("CloseRoom");
+            await watch.DisposeAsync();
+            foreach (IPage page in pages) await page.Context.CloseAsync();
+        }
+    }
+
+    private static string Prompt(JsonElement state) => state.GetProperty("data").GetProperty("prompt").GetString()!;
+
+    private static async Task<bool> OnlyShowsAsync(IPage page, string scene, string words, string not) =>
+        await Screen.ShowsAsync(page, scene, words) && !await Screen.ShowsAsync(page, scene, not);
+
+    /// <summary>Waits until every page is in the server's current stage, and has had a moment to draw it.</summary>
+    private static async Task OnStageAsync(HostWatch watch, params IPage[] pages)
+    {
+        foreach (IPage page in pages)
+            await Audit.WaitAsync(async () => (await Audit.SessionAsync(page))?.StageSeq == watch.StageSeq, 10000);
+        await Task.Delay(1000);
+    }
+
+    private static async Task AnswerAsync(HostWatch watch, IPage page, string text)
+    {
+        await Audit.WaitAsync(async () => (await Audit.SessionAsync(page))?.StageSeq == watch.StageSeq, 10000);
+        await Audit.ActAsync(page, "answer", new { text });
+    }
+
     // ---------------------------------------------------------------- the saboteur
 
     private static Task<string> SecretKindAsync(IPage page) =>
@@ -459,6 +599,32 @@ public sealed class Scenarios(Audit audit)
         if (point is not { ValueKind: JsonValueKind.Object } p) return false;
         await page.Touchscreen.TapAsync(p.GetProperty("x").GetSingle(), p.GetProperty("y").GetSingle());
         return true;
+    }
+
+    /// <summary>
+    /// A phone refreshed in a stage with a form gets its secret card again: the card is really on top (what a finger would
+    /// touch at its title, its centre and all over it), and the form is back once it is dismissed.
+    /// </summary>
+    private async Task SecretOverFormAsync(IPage sab, HostWatch watch, string stage, int round, string form)
+    {
+        await Rooms.WaitForStageAsync(watch, stage, round, 120000);
+        long seq = watch.StageSeq;
+        await watch.InvokeAsync("SetPaused", true);
+        try
+        {
+            await sab.ReloadAsync();
+            bool back = await Audit.WaitAsync(async () => (await Audit.SessionAsync(sab)) is { Joined: true } v && v.StageSeq == seq
+                && (await Audit.ScenesAsync(sab)).Contains($"TuringTownPlayer{stage}"), 40000);
+            bool card = back && await Audit.WaitAsync(async () => await SecretShownAsync(sab) == "card", 10000);
+            await Task.Delay(500);
+            string covered = card ? await Screen.OverSecretCardAsync(sab) : "no card";
+            await sab.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", $"{stage.ToLowerInvariant()}-card.png") });
+            bool dismissed = card && await DismissSecretAsync(sab) && await Audit.WaitAsync(async () => await SecretShownAsync(sab) == "pill", 5000);
+            bool usable = dismissed && await Audit.WaitAsync(() => Screen.ReachableAsync(sab, form), 5000);
+            await sab.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", $"{stage.ToLowerInvariant()}-form.png") });
+            audit.Check(covered == "" && usable, $"the secret card is on top of the form in {stage}, and the form is back after it (over the card: {(covered == "" ? "nothing" : covered)}, dismissed: {dismissed}, form usable: {usable})");
+        }
+        finally { await watch.InvokeAsync("SetPaused", false); }
     }
 
     private async Task SaboteurAsync()
@@ -495,6 +661,12 @@ public sealed class Scenarios(Audit audit)
         string after = await SecretShownAsync(sab);
         await sab.ScreenshotAsync(new() { Path = Path.Combine(audit.Out, "saboteur", "after-refresh.png") });
         audit.Check(pill && rejoined && shownAgain, $"dismissed, the card becomes the pill; a refreshed phone is told again (pill: {pill}, rejoined: {rejoined}, shows: {after})");
+
+        // The card over a screen with an HTML form: a form always draws over the canvas, so it has to step aside.
+        await SecretOverFormAsync(sab, watch, "Writing", 1, "textarea");
+        await Rooms.WaitForStageAsync(watch, "Writing", 2, 90000);
+        for (int i = 0; i < phones.Count; i++) await AnswerAsync(watch, phones[i], $"answer number {i + 1}");
+        await SecretOverFormAsync(sab, watch, "Lineup", 2, Screen.ChatInput);
 
         // No published state names the saboteur or shows team totals before the Finale.
         bool finale = await Audit.WaitAsync(() => Task.FromResult(watch.Latest.GetProperty("stage").GetString() is "Finale" or "Lobby"), 600000);

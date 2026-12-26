@@ -49,24 +49,19 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["TuringTown:TutorialMaxSeconds"] = "30",
-                ["TuringTown:OnboardingSeconds"] = "30",
-                // Long enough for two chat lines to cross the server on a loaded CI runner; the test does not wait it out
-                // before chatting, only after.
-                ["TuringTown:DiscussionSeconds"] = "8",
-                ["TuringTown:VotingSeconds"] = "30",
+                ["TuringTown:Rounds"] = "2",
+                ["TuringTown:WritingSeconds"] = "30",
+                ["TuringTown:QuietLineupSeconds"] = "30",
+                ["TuringTown:LineupSeconds"] = "30",
+                ["TuringTown:FinalLineupSeconds"] = "30",
+                ["TuringTown:LineupMinSeconds"] = "0",
                 ["TuringTown:RevealSeconds"] = "1",
                 ["TuringTown:ResultsSeconds"] = "30",
-                ["TuringTown:RapidFireSeconds"] = "30",
-                ["TuringTown:HotTopicSeconds"] = "30",
-                ["TuringTown:HotSeatSeconds"] = "1",
-                ["TuringTown:TransitionMaxSeconds"] = "1",
-                ["TuringTown:BotRapidMinDelayMs"] = "0",
-                ["TuringTown:BotRapidMaxDelayMs"] = "0",
-                ["TuringTown:BotTopicMinDelayMs"] = "0",
-                ["TuringTown:BotTopicMaxDelayMs"] = "0",
+                ["TuringTown:BotAnswerMinDelayMs"] = "0",
+                ["TuringTown:BotAnswerMaxDelayMs"] = "0",
+                ["TuringTown:BotPickMinDelayMs"] = "0",
+                ["TuringTown:BotPickMaxDelayMs"] = "0",
                 ["TuringTown:BotMessagesPerRound"] = "0",
-                ["TuringTown:BotVoteMinDelayMs"] = "0",
-                ["TuringTown:BotVoteMaxDelayMs"] = "0",
                 ["TuringTown:ChatMinIntervalMs"] = "0",
                 ["GameNight:PlanRevealSeconds"] = "1",
                 ["GameNight:ScoreboardSeconds"] = "30",
@@ -116,6 +111,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         public ConcurrentQueue<string> Errors { get; } = new();
         public ConcurrentQueue<JsonElement> Progress { get; } = new();
         public ConcurrentQueue<JsonElement> Secrets { get; } = new();
+        public ConcurrentQueue<JsonElement> Yours { get; } = new();
         public int SeatTaken;
         public JsonElement Joined { get; set; }
 
@@ -131,18 +127,15 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         /// <inheritdoc cref="GameAsync(string)"/>
         public Task GameAsync(string method, object? arg, object? arg2) => GameCoreAsync(method, [arg, arg2]);
 
-        // Not params: an argument that is itself an array (the onboarding answers) must stay one argument.
+        // Not params: an argument that is itself an array (the voted categories) must stay one argument.
         private async Task GameCoreAsync(string method, object?[] args)
         {
             (string action, object payload) = method switch
             {
-                "SubmitOnboarding" => ("onboarding", (object)new { answers = args[0] }),
-                "SubmitRapidAnswer" => ("rapid-answer", new { questionId = args[0], text = args[1] }),
-                "SubmitHotTopic" => ("hot-topic", new { text = args[0] }),
-                "TransitionDone" => ("transition-done", new { beat = args[0] }),
+                "SubmitTownAnswer" => ("answer", (object)new { text = args[0] }),
+                "PickCard" => ("pick", new { cardId = args[0] }),
                 "SendChat" => ("chat.send", new { text = args[0] }),
                 "SetTyping" => ("chat.typing", new { typing = args[0] }),
-                "CastVote" => ("vote", new { target = args[0] }),
                 "SubmitWittyAnswer" => ("answer", new { promptId = args[0], text = args[1] }),
                 "CastWittyVote" => ("vote", new { answerId = args[0] }),
                 "ShoutOutCategories" => ("categories", new { categoryIds = args[0] }),
@@ -222,6 +215,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         connection.On<string>("GameError", message => client.Errors.Enqueue(message));
         connection.On<JsonElement>("Progress", p => client.Progress.Enqueue(p.Clone()));
         connection.On<JsonElement>("Secret", s => client.Secrets.Enqueue(s.Clone()));
+        connection.On<JsonElement>("YourTurn", y => client.Yours.Enqueue(y.Clone()));
         connection.On("SeatTaken", () => Interlocked.Increment(ref client.SeatTaken));
 
         await connection.StartAsync();
@@ -400,7 +394,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await WaitUntilAsync(() => !host.Errors.IsEmpty && !p1.Errors.IsEmpty && !p2.Errors.IsEmpty);
         Assert.Equal(host.Errors.First(), p1.Errors.First());
         Assert.Equal(host.Errors.First(), p2.Errors.First());
-        Assert.DoesNotContain(p1.States, s => s.GetProperty("stage").GetString() == "Onboarding");
+        Assert.DoesNotContain(p1.States, s => s.GetProperty("stage").GetString() == "Writing");
         await host.Connection.InvokeAsync("CloseRoom");
     }
 
@@ -447,35 +441,6 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
     }
 
     [Fact]
-    public async Task Turning_off_family_friendly_reaches_the_onboarding_form()
-    {
-        HttpClient http = _factory.CreateClient();
-        JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
-        string code = room.GetProperty("roomCode").GetString()!;
-        string hostToken = room.GetProperty("hostToken").GetString()!;
-        http.DefaultRequestHeaders.Add("X-Host-Token", hostToken);
-        HttpResponseMessage changed = await http.PutAsJsonAsync($"/api/room/{code}/settings", new { familyFriendly = false });
-        changed.EnsureSuccessStatusCode();
-        JsonElement state = await changed.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.False(state.GetProperty("settings").GetProperty("familyFriendly").GetBoolean());
-
-        JsonElement p1Join = await (await http.PostAsJsonAsync("/api/room/join", new { roomCode = code })).Content.ReadFromJsonAsync<JsonElement>();
-        JsonElement p2Join = await (await http.PostAsJsonAsync("/api/room/join", new { roomCode = code })).Content.ReadFromJsonAsync<JsonElement>();
-        await using Client host = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsHost", code, hostToken));
-        await using Client p1 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, p1Join.GetProperty("playerId").GetGuid(), p1Join.GetProperty("playerToken").GetString()));
-        await using Client p2 = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, p2Join.GetProperty("playerId").GetGuid(), p2Join.GetProperty("playerToken").GetString()));
-
-        await p1.Connection.InvokeAsync("SetReady", true);
-        await p2.Connection.InvokeAsync("SetReady", true);
-        await host.Connection.InvokeAsync("StartGame");
-        await p1.WaitForStageAsync("Tutorial");
-        await host.Connection.InvokeAsync("TutorialDone");
-        JsonElement form = await p1.WaitForStageAsync("Onboarding");
-        Assert.Contains(form.GetProperty("data").GetProperty("questions").EnumerateArray(), q => q.GetProperty("mature").GetBoolean());
-        await host.Connection.InvokeAsync("CloseRoom");
-    }
-
-    [Fact]
     public async Task A_phone_that_comes_back_on_a_new_connection_gets_its_seat_its_stage_and_what_it_already_did()
     {
         HttpClient http = _factory.CreateClient();
@@ -506,9 +471,9 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await host.Connection.InvokeAsync("StartGame");
         await p1.WaitForStageAsync("Tutorial", gameId: "turing-town");
         await host.Connection.InvokeAsync("TutorialDone");
-        JsonElement onboarding = await p1.WaitForStageAsync("Onboarding");
-        JsonElement questions = onboarding.GetProperty("data").GetProperty("questions");
-        await p1.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "I like pasta"));
+        JsonElement writing = await p1.WaitForStageAsync("Writing");
+        await p1.GameAsync("SubmitTownAnswer", "I like pasta");
+        await WaitUntilAsync(() => p2.Progress.Any(p => p.GetProperty("done").GetInt32() == 3)); // the bots join in once half the room has
 
         // In a game every seat is ready (bots too), so the flag says nothing about who is who.
         await WaitUntilAsync(() => !p2.Rosters.IsEmpty && p2.Rosters.Last().GetArrayLength() == 4);
@@ -517,10 +482,11 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         // The phone comes back on a new connection (a refresh, or a reconnect after the old one was lost).
         await using Client again = await ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[0].PlayerId, joined[0].PlayerToken));
         JsonElement result = again.Joined;
-        Assert.Equal("Onboarding", result.GetProperty("state").GetProperty("stage").GetString());
+        Assert.Equal("Writing", result.GetProperty("state").GetProperty("stage").GetString());
         Assert.Equal(joined[0].Alias, result.GetProperty("you").GetProperty("alias").GetString());
-        // It already sent the form, so it shows "waiting", and the progress counts every seat (bots too).
+        // It already answered, so it shows its answer, and the progress counts every seat (bots too).
         Assert.True(result.GetProperty("yours").GetProperty("submitted").GetBoolean());
+        Assert.Equal("I like pasta", result.GetProperty("yours").GetProperty("answers")[0].GetString());
         Assert.Equal(result.GetProperty("state").GetProperty("stageSeq").GetInt64(), result.GetProperty("yours").GetProperty("stageSeq").GetInt64());
         JsonElement progress = result.GetProperty("progress");
         Assert.Equal(4, progress.GetProperty("total").GetInt32());
@@ -528,12 +494,11 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
 
         // The old connection is told, and can no longer act for the seat.
         await WaitUntilAsync(() => p1.SeatTaken == 1);
-        HubException refused = await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "again")));
+        HubException refused = await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SubmitTownAnswer", "again"));
         Assert.Contains("another screen", refused.Message);
         // Through Act the refusal is a result with its own code, not an error.
         JsonElement taken = await p1.Connection.InvokeAsync<JsonElement>("Act", new ActRequest("turing-town",
-            onboarding.GetProperty("stageSeq").GetInt64(), "onboarding",
-            JsonSerializer.SerializeToElement(new { answers = OnboardingAnswers(questions, "again") }, JsonSerializerOptions.Web)));
+            writing.GetProperty("stageSeq").GetInt64(), "answer", JsonSerializer.SerializeToElement(new { text = "again" })));
         Assert.False(taken.GetProperty("ok").GetBoolean());
         Assert.Equal("SeatTaken", taken.GetProperty("code").GetString());
         Assert.Contains("another screen", taken.GetProperty("message").GetString());
@@ -541,16 +506,105 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         // A connection that never joined the room cannot act at all.
         await using Client stranger = await ConnectAsync(_ => Task.FromResult(default(JsonElement)));
         HubException notJoined = await Assert.ThrowsAnyAsync<HubException>(() => stranger.Connection.InvokeAsync<JsonElement>("Act",
-            new ActRequest("turing-town", 1, "onboarding", JsonSerializer.SerializeToElement(new { }))));
+            new ActRequest("turing-town", 1, "answer", JsonSerializer.SerializeToElement(new { }))));
         Assert.Contains("Join the room first", notJoined.Message);
 
-        // Sending the form again from the new connection is not counted twice.
-        await again.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "I like pasta"));
+        // Answering again from the new connection is not counted twice.
+        await again.GameAsync("SubmitTownAnswer", "I like tacos");
         await WaitUntilAsync(() => again.Progress.Any());
         Assert.All(again.Progress, p => Assert.True(p.GetProperty("done").GetInt32() <= 3));
 
         // Every Progress message names the stage it counts.
         Assert.All(p2.Progress, p => Assert.True(p.GetProperty("stageSeq").GetInt64() > 0));
+    }
+
+    [Fact]
+    public async Task A_phone_refreshed_in_the_lineup_or_the_reveal_gets_its_own_card_and_its_pick_back_and_nobody_elses()
+    {
+        // A Reveal long enough to refresh in.
+        WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["TuringTown:RevealSeconds"] = "60" })));
+        HttpClient http = factory.CreateClient();
+        JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
+        string code = room.GetProperty("roomCode").GetString()!;
+        string hostToken = room.GetProperty("hostToken").GetString()!;
+        Joined[] joined = new Joined[2];
+        for (int i = 0; i < 2; i++)
+        {
+            JsonElement r = await (await http.PostAsJsonAsync("/api/room/join", new { roomCode = code })).Content.ReadFromJsonAsync<JsonElement>();
+            joined[i] = new Joined(r.GetProperty("roomCode").GetString()!, r.GetProperty("playerId").GetGuid(), r.GetProperty("playerToken").GetString()!,
+                r.GetProperty("characterId").GetString()!, r.GetProperty("alias").GetString()!, r.GetProperty("color").GetString()!);
+        }
+
+        Task<Client> HostAsync() => ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsHost", code, hostToken), factory);
+        Task<Client> PlayerAsync(int i) => ConnectAsync(c => c.InvokeAsync<JsonElement>("JoinAsPlayer", code, joined[i].PlayerId, joined[i].PlayerToken), factory);
+
+        await using Client host = await HostAsync();
+        await using Client p1 = await PlayerAsync(0);
+        await using Client p2 = await PlayerAsync(1);
+        await p1.Connection.InvokeAsync("SetReady", true);
+        await p2.Connection.InvokeAsync("SetReady", true);
+        await host.Connection.InvokeAsync("StartGame");
+        await p1.WaitForStageAsync("Tutorial", gameId: "turing-town");
+        await host.Connection.InvokeAsync("TutorialDone");
+        await p1.WaitForStageAsync("Writing", 1);
+        await p2.WaitForStageAsync("Writing", 1);
+        await p1.GameAsync("SubmitTownAnswer", "purple waffles");
+        await p2.GameAsync("SubmitTownAnswer", "grumpy toast");
+        JsonElement lineup = await p1.WaitForStageAsync("Lineup", 1);
+        await p2.WaitForStageAsync("Lineup", 1);
+        string own1 = await OwnCardAsync(p1, lineup, "purple waffles"), own2 = await OwnCardAsync(p2, lineup, "grumpy toast");
+        await p1.GameAsync("PickCard", own2);
+
+        // One of them has picked and the other has not; each gets back what is theirs.
+        await using Client lineup1 = await PlayerAsync(0);
+        await using Client lineup2 = await PlayerAsync(1);
+        AssertBack(lineup1, "Lineup", own1, own2);
+        AssertBack(lineup2, "Lineup", own2, null);
+
+        // The refreshed phone plays on.
+        await lineup2.GameAsync("PickCard", own1);
+        await host.WaitForStageAsync("Reveal", 1);
+        await using Client reveal1 = await PlayerAsync(0);
+        await using Client reveal2 = await PlayerAsync(1);
+        AssertBack(reveal1, "Reveal", own1, own2);
+        AssertBack(reveal2, "Reveal", own2, own1);
+        // Each fooled the other: 500 points each, a shared first place.
+        Assert.All([reveal1, reveal2], c =>
+        {
+            Assert.Equal(500, c.Joined.GetProperty("yours").GetProperty("total").GetInt32());
+            Assert.Equal(1, c.Joined.GetProperty("yours").GetProperty("place").GetInt32());
+        });
+
+        // The TV is never told whose card is whose, not even when it comes back.
+        await using Client hostAgain = await HostAsync();
+        Assert.Equal("Reveal", hostAgain.Joined.GetProperty("state").GetProperty("stage").GetString());
+        Assert.Equal(JsonValueKind.Null, hostAgain.Joined.GetProperty("yours").ValueKind);
+        Assert.Empty(host.Yours);
+        Assert.Empty(hostAgain.Yours);
+        // And no phone was ever told the other's.
+        AssertOnlyTold(own1, p1, lineup1, reveal1);
+        AssertOnlyTold(own2, p2, lineup2, reveal2);
+        await hostAgain.Connection.InvokeAsync("CloseRoom");
+
+        void AssertBack(Client client, string stage, string own, string? pick)
+        {
+            JsonElement state = client.Joined.GetProperty("state"), yours = client.Joined.GetProperty("yours");
+            Assert.Equal(stage, state.GetProperty("stage").GetString());
+            Assert.Equal(state.GetProperty("stageSeq").GetInt64(), yours.GetProperty("stageSeq").GetInt64());
+            Assert.Equal([own], yours.GetProperty("answers").EnumerateArray().Select(a => a.GetString()));
+            Assert.Equal(pick, yours.GetProperty("choice").GetString());
+            Assert.Equal(pick is not null, yours.GetProperty("submitted").GetBoolean());
+            // The state everyone gets names nobody.
+            Assert.All(joined, j =>
+            {
+                Assert.DoesNotContain(j.PlayerId.ToString(), state.GetRawText());
+                Assert.DoesNotContain(j.Alias, state.GetRawText());
+            });
+        }
+
+        static void AssertOnlyTold(string own, params Client[] clients) =>
+            Assert.All(clients.SelectMany(c => c.Yours), y => Assert.Equal([own], y.GetProperty("answers").EnumerateArray().Select(a => a.GetString())));
     }
 
     [Fact]
@@ -635,52 +689,41 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         foreach (JsonElement player in roster.EnumerateArray())
             Assert.Equal(["alias", "alive", "characterId", "color", "connected", "id", "leader", "ready"], player.EnumerateObject().Select(p => p.Name).Order().ToArray());
 
-        // --- onboarding: the leader skips the tutorial from their phone (nobody else can), questions arrive in the state
+        // --- the leader skips the hook from their phone (nobody else can), and the first prompt arrives in the state
         await Assert.ThrowsAnyAsync<HubException>(() => p2.Connection.InvokeAsync("TutorialDone"));
         await Assert.ThrowsAnyAsync<HubException>(() => p1.Connection.InvokeAsync("TutorialStep", 1));
         await p1.Connection.InvokeAsync("TutorialDone");
-        JsonElement onboarding = await p1.WaitForStageAsync("Onboarding");
-        JsonElement questions = onboarding.GetProperty("data").GetProperty("questions");
-        Assert.Equal(4, questions.GetArrayLength()); // 1 text, 1 single, 1 multi and 1 era question
-        Assert.All(questions.EnumerateArray(), q => Assert.False(string.IsNullOrWhiteSpace(q.GetProperty("text").GetString())));
-        // Which decade an option points to stays on the server.
-        Assert.DoesNotContain("era", questions.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        JsonElement writing = await p1.WaitForStageAsync("Writing", 1);
+        Assert.False(string.IsNullOrWhiteSpace(writing.GetProperty("data").GetProperty("prompt").GetString()));
+        await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SubmitTownAnswer", "mail me at me@example.com"));
+        await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("PickCard", "1"));
+        await p1.GameAsync("SubmitTownAnswer", "purple waffles");
+        await p2.GameAsync("SubmitTownAnswer", "grumpy toast");
 
-        // The form has one question of each kind (the era question is a single choice on the wire), and the wire format
-        // carries text or option ids per question.
-        Assert.Equal(["MultiChoice", "SingleChoice", "SingleChoice", "Text"], questions.EnumerateArray().Select(q => q.GetProperty("kind").GetString()!).Order().ToArray());
-        Assert.All(questions.EnumerateArray().Where(q => q.GetProperty("kind").GetString() != "Text"),
-            q => Assert.InRange(q.GetProperty("options").GetArrayLength(), 2, 6));
+        // --- the lineup: three cards with no names (of the two bots one writes each round), each phone told its own alone, and no chat in the first round
+        JsonElement lineup = await p1.WaitForStageAsync("Lineup", 1);
+        Assert.Equal(["1", "2", "3"], lineup.GetProperty("data").GetProperty("cards").EnumerateArray().Select(c => c.GetProperty("id").GetString()!));
+        Assert.All(lineup.GetProperty("data").GetProperty("cards").EnumerateArray(), c => Assert.Equal(["id", "text"], c.EnumerateObject().Select(x => x.Name).Order()));
+        await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SendChat", "too early"));
+        string own1 = await OwnCardAsync(p1, lineup, "purple waffles"), own2 = await OwnCardAsync(p2, lineup, "grumpy toast");
+        Assert.Empty(host.Yours);
+        await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("PickCard", own1));
+        await p1.GameAsync("PickCard", own2);
+        await p2.GameAsync("PickCard", own1);
 
-        await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "mail me at me@example.com")));
-        // A choice question cannot take free text, and an option that does not exist is refused.
-        await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "fine", textOnChoice: true)));
-        await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "fine", unknownOption: true)));
-        await p1.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "I like pasta"));
-        await p2.GameAsync("SubmitOnboarding", OnboardingAnswers(questions, "Tacos"));
+        // The reveal says which cards were an AI's, and names nobody.
+        JsonElement reveal = await p1.WaitForStageAsync("Reveal", 1);
+        Assert.Single(reveal.GetProperty("data").GetProperty("cards").EnumerateArray(), c => c.GetProperty("wasAi").GetBoolean());
+        Assert.DoesNotContain(joined[0].PlayerId.ToString(), reveal.GetRawText());
+        Assert.DoesNotContain(joined[0].Alias, reveal.GetRawText());
 
-        // --- five questions: everyone answers, and the answers are shown at the first vote
-        JsonElement rapid = await p1.WaitForStageAsync("RapidFire", 1);
-        Assert.Equal(5, rapid.GetProperty("data").GetProperty("questions").GetArrayLength());
-        for (int i = 1; i <= 5; i++)
-        {
-            await p1.GameAsync("SubmitRapidAnswer", $"q{i}", $"purple waffles {i}");
-            await p2.GameAsync("SubmitRapidAnswer", $"q{i}", $"grumpy toast {i}");
-        }
-
-        JsonElement tap = await p1.WaitForStageAsync("Voting", 1);
-        Assert.Equal(4, tap.GetProperty("data").GetProperty("answers").GetArrayLength());
-        await VoteForSomeoneElseAsync(p1, joined[0].PlayerId);
-        await VoteForSomeoneElseAsync(p2, joined[1].PlayerId);
-
-        // --- the hot topic and the hot seat
-        await p1.WaitForStageAsync("HotTopic", 2);
-        await p1.GameAsync("SubmitHotTopic", "cold pizza");
-        await p2.GameAsync("SubmitHotTopic", "warm soda");
-        await WaitUntilAsync(() => p1.States.Any(s => s.GetProperty("stage").GetString() == "Discussion" && s.GetProperty("round").GetInt32() == 2));
-
-        // --- the big discussion: chat shows aliases, and a name leak is refused
-        await p1.WaitForStageAsync("Discussion", 3);
+        // --- the second round has a chat: it shows aliases, and a name leak is refused
+        await p1.WaitForStageAsync("Writing", 2);
+        await p2.WaitForStageAsync("Writing", 2);
+        await p1.GameAsync("SubmitTownAnswer", "cold pizza");
+        await p2.GameAsync("SubmitTownAnswer", "warm soda");
+        lineup = await p1.WaitForStageAsync("Lineup", 2);
+        await p2.WaitForStageAsync("Lineup", 2);
         await Assert.ThrowsAnyAsync<HubException>(() => p1.GameAsync("SendChat", "my name is Sam"));
         await p1.GameAsync("SendChat", "hello everyone");
 
@@ -698,17 +741,18 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         Assert.Equal(joined[1].Alias, reply.GetProperty("alias").GetString());
         Assert.Equal([joined[0].PlayerId], reply.GetProperty("mentions").EnumerateArray().Select(m => m.GetGuid()).ToArray());
 
-        // --- the one deciding vote
-        await p1.WaitForStageAsync("Voting", 3);
-        await VoteForSomeoneElseAsync(p1, joined[0].PlayerId);
-        await VoteForSomeoneElseAsync(p2, joined[1].PlayerId);
-        JsonElement reveal = await p1.WaitForStageAsync("Reveal", 3);
-        Assert.Equal(JsonValueKind.Array, reveal.GetProperty("data").GetProperty("tally").ValueKind);
+        // --- the last round decides the game
+        own1 = await OwnCardAsync(p1, lineup, "cold pizza");
+        own2 = await OwnCardAsync(p2, lineup, "warm soda");
+        string aiCard = new[] { "1", "2", "3" }.First(id => id != own1 && id != own2);
+        await p1.GameAsync("PickCard", aiCard);
+        await p2.GameAsync("PickCard", aiCard);
         JsonElement results = await p1.WaitForStageAsync("Results");
 
         // --- results are the first place roles appear: two bots among four seats
         string? winner = results.GetProperty("data").GetProperty("winner").GetString();
-        Assert.Contains(winner, new[] { "Humans", "Bots" });
+        Assert.Equal("Humans", winner);
+        Assert.Equal(2, results.GetProperty("data").GetProperty("rounds").GetArrayLength());
         JsonElement roles = results.GetProperty("data").GetProperty("roles");
         Assert.Equal(4, roles.GetArrayLength());
         Assert.Equal(2, roles.EnumerateArray().Count(r => r.GetProperty("wasBot").GetBoolean()));
@@ -719,10 +763,9 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await host.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         JsonElement board = await p1.WaitForStageAsync("Scoreboard");
         JsonElement boardTeams = board.GetProperty("data").GetProperty("teams");
-        // Round points (100, 200, 400 ...) come on top of the bonus, so the winner has at least the bonus.
-        int humanTotal = boardTeams.GetProperty("humans").GetInt32(), aiTotal = boardTeams.GetProperty("ai").GetInt32();
-        Assert.True((winner == "Humans" ? humanTotal : aiTotal) >= 1000);
-        Assert.True((winner == "Humans" ? aiTotal : humanTotal) < 1000);
+        // Round 1 (500): each fooled the other, and both missed the AI. Round 2 (750): both found it, plus the bonus.
+        Assert.Equal(1000 + 500 + 750, boardTeams.GetProperty("humans").GetInt32());
+        Assert.Equal(500 * 2, boardTeams.GetProperty("ai").GetInt32());
         Assert.Equal("witty-bits", board.GetProperty("data").GetProperty("next").GetProperty("gameId").GetString());
 
         // --- Witty Bits on the same seats: everyone is back in, and players write and vote over the hub
@@ -762,20 +805,15 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await WaitUntilAsync(() => host.Rosters.Last().GetArrayLength() == 2);
     }
 
-    /// <summary>
-    /// A submission for the questions the server sent, in the shape the hub takes: written text for a text question
-    /// and the ids of the chosen options for a choice question.
-    /// </summary>
-    private static object[] OnboardingAnswers(JsonElement questions, string text, bool textOnChoice = false, bool unknownOption = false) =>
-        questions.EnumerateArray().Select(q =>
-        {
-            string id = q.GetProperty("id").GetString()!;
-            if (q.GetProperty("kind").GetString() == "Text")
-                return (object)new { questionId = id, text, optionIds = Array.Empty<string>() };
-
-            string option = unknownOption ? "z" : q.GetProperty("options")[0].GetProperty("id").GetString()!;
-            return new { questionId = id, text = textOnChoice ? text : "", optionIds = new[] { option } };
-        }).ToArray();
+    /// <summary>The card a phone is told is its own in this Lineup, checked against what its player wrote.</summary>
+    private static async Task<string> OwnCardAsync(Client client, JsonElement lineup, string wrote)
+    {
+        long stageSeq = lineup.GetProperty("stageSeq").GetInt64();
+        await WaitUntilAsync(() => client.Yours.Any(y => y.GetProperty("stageSeq").GetInt64() == stageSeq));
+        string id = client.Yours.First(y => y.GetProperty("stageSeq").GetInt64() == stageSeq).GetProperty("answers")[0].GetString()!;
+        Assert.Equal(wrote, lineup.GetProperty("data").GetProperty("cards").EnumerateArray().Single(c => c.GetProperty("id").GetString() == id).GetProperty("text").GetString());
+        return id;
+    }
 
     /// <summary>
     /// Plays Witty Bits the way the phones do, from the states alone: answer your own prompts in each Writing stage,
@@ -869,22 +907,6 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
             await Task.Delay(25);
         }
         throw new TimeoutException("Shout Out never reached its results.");
-    }
-
-    private static async Task VoteForSomeoneElseAsync(Client client, Guid myId)
-    {
-        // Vote the way the real client does: only from what the roster says. Any refusal is a failure, because it
-        // means the server and the client disagree about who is still in.
-        JsonElement roster = client.Rosters.Last();
-        JsonElement me = roster.EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == myId);
-        if (!me.GetProperty("alive").GetBoolean()) return; // voted out: watching only
-
-        Guid target = roster.EnumerateArray()
-            .Where(p => p.GetProperty("alive").GetBoolean() && p.GetProperty("id").GetGuid() != myId)
-            .Select(p => p.GetProperty("id").GetGuid())
-            .First();
-
-        await client.GameAsync("CastVote", target);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

@@ -20,7 +20,7 @@ public static class GameIds
 /// <param name="GameId">Which game is running (lets the client pick the right scenes).</param>
 /// <param name="Stage">The stage, one of the night's (<see cref="NightStages"/>) or one the game declares in its own
 /// stages class. Clients pick the scene <c>&lt;GameId&gt;&lt;Role&gt;&lt;Stage&gt;</c>.</param>
-/// <param name="Round">Discussion/vote round, starting at 1. 0 before the first round.</param>
+/// <param name="Round">The game's round, starting at 1. 0 before the first round.</param>
 /// <param name="Step">Free-form step within a stage (e.g. the tutorial step).</param>
 /// <param name="EndsAtUtcMs">Unix milliseconds when the stage ends, or null if it has no deadline.</param>
 /// <param name="PausedAtUtcMs">
@@ -56,10 +56,15 @@ public readonly record struct ProgressInfo(long StageSeq, int Done, int Total);
 
 /// <summary>
 /// What this player already did in the current stage, sent only to them when they (re)join, so a refreshed phone shows
-/// "waiting" instead of an empty form. <paramref name="Choice"/> is a vote or a pick; <paramref name="Answers"/> are
+/// "waiting" instead of an empty form. A game that must tell a player something as the stage starts (which card is
+/// theirs) sends it then too. <paramref name="Choice"/> is a vote or a pick; <paramref name="Answers"/> are
 /// their own written answers (or picked ids), in the order the stage asks for them.
 /// </summary>
-public sealed record YourTurn(long StageSeq, bool Submitted, string? Choice = null, IReadOnlyList<string?>? Answers = null);
+/// <param name="Total">The player's own points so far in this game, in a stage that shows them; otherwise null.</param>
+/// <param name="Place">Their place among the human players by those points (1 is first, equal points share a place). Sent
+/// with <paramref name="Total"/>. It is private because bots have no points, so a public table would give them away.</param>
+public sealed record YourTurn(long StageSeq, bool Submitted, string? Choice = null, IReadOnlyList<string?>? Answers = null,
+    int? Total = null, int? Place = null);
 
 /// <summary>
 /// The public view of a player. Deliberately has no token and no role.
@@ -92,7 +97,9 @@ internal readonly record struct PlayerSeat(Guid Id, string Alias, string Color, 
 }
 
 /// <param name="Mentions">Ids of the players this message @mentions (only real, seated players; never the sender).</param>
-public readonly record struct ChatMessage(Guid Id, Guid PlayerId, string Alias, string Color, string CharacterId, string Text, long SentAtUtcMs, IReadOnlyList<Guid> Mentions);
+/// <param name="Round">The round it was said in. Turing Town's cards get new numbers every round, so a line about "number 2"
+/// only means something next to its own round's cards.</param>
+public readonly record struct ChatMessage(Guid Id, Guid PlayerId, string Alias, string Color, string CharacterId, string Text, long SentAtUtcMs, IReadOnlyList<Guid> Mentions, int Round = 0);
 
 /// <summary>
 /// The decades an era question's options can point to. An era question ("Which cartoon did you grow up with?") is a

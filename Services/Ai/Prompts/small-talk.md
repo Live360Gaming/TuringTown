@@ -1,4 +1,4 @@
-version: 4
+version: 5
 
 - a food you are craving right now
 - something small that annoyed you today
@@ -8,7 +8,6 @@ version: 4
 - another player's alias
 - a food opinion you hold for no good reason
 - what you would rather be doing right now
-- one of your own form answers
 - the music on the TV
 - how the game night is going for you
 - something harmless you secretly enjoy

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The UI audit driver (see README.md). In TuringTown.slnx, so CI builds it, but CI never runs it. -->
+  <!-- The UI audit driver (see README.md). In TuringTown.slnx, so CI builds it; CI runs only its smoke mode. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>

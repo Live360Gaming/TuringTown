@@ -3,16 +3,16 @@
   "schemaVersion": 1,
   "enabled": true,
   "name": "Turing Town",
-  "description": "A social-deduction party game. One or two AI bots hide among the human players. Everyone answers an onboarding form, then chats anonymously (only an alias like \"Purple Mango\", never real names or personal details) for a timed discussion, then votes someone out. Humans win by voting out every bot. The bots win by surviving until they match the humans.",
-  "planner": "Social deduction. The AI players hide among the humans, everyone chats anonymously, then votes someone out. The humans win by voting out every AI; the AI wins by surviving. The winning side gets a flat bonus.",
+  "description": "Spot the AI's answer. Each round everyone answers the same short prompt, and so do one or two AI players. The answers go up as anonymous cards and everyone picks the one they think the AI wrote. Spotting the AI scores, and so does writing a card that fools somebody. The most-picked card of the last round decides whether the humans or the AI win.",
+  "planner": "Bluffing and deduction. Everyone answers a short prompt, the AI too, and the room picks which anonymous answer the AI wrote. Points for spotting it and for fooling other people. The last round decides which side gets a flat bonus.",
   "players": { "min": 2, "max": 4 },
   "content": {
-    "itemsPerRound": 3,
-    "rounds": 1,
-    "itemSchema": "onboarding question: { id, text, mature }",
+    "itemsPerRound": 1,
+    "rounds": 4,
+    "itemSchema": "prompt: { text, mature }",
     "constraints": [
-      "Each item is an onboarding-form question, shown on a phone.",
-      "Keep each question under 120 characters.",
+      "Each item is a prompt everyone can answer in a few words, shown on the TV and the phones.",
+      "Keep each prompt under 120 characters.",
       "Never ask for a name, age, location, school, workplace, contact detail or social handle."
     ]
   },

@@ -21,7 +21,7 @@ public sealed class BlobStorageOptions
 }
 
 /// <summary>
-/// The "Storage" section. Bot memory is always in memory (rooms are, too). Only the opt-in transcript archive can go to
+/// The "Storage" section. It covers the opt-in transcript archive, which can go to
 /// Azure Blob or local files, and it is off by default.
 /// </summary>
 public sealed class StorageOptions

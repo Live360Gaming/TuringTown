@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { AUDIO_ROOT, TOOL_ROOT, lists, readLines, transitionMaxSeconds } from './lists.js';
+import { AUDIO_ROOT, TOOL_ROOT, lists, readLines } from './lists.js';
 import { setDuration, setNumber } from './manifest-edit.js';
 import { mp3DurationMs } from './mp3.js';
 import { lineHash, lineSettings, lineStatus, sentences, settingsFor, spokenText } from './plan.js';
@@ -22,7 +22,7 @@ const CONFIG_PATH = join(TOOL_ROOT, 'voice.json');
 const GENERATED_PATH = join(TOOL_ROOT, 'generated.json');
 const OUT = join(TOOL_ROOT, 'out');
 const TMP = join(OUT, 'tmp');
-const TRANSITION_MARGIN_MS = 3000; // NarrationTests keeps this gap below TransitionMaxSeconds
+const CUE_MAX_MS = 4000; // game/test/cues.test.js keeps every cue this short
 
 const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback);
 const config = () => readJson(CONFIG_PATH);
@@ -116,7 +116,6 @@ async function generate(args) {
         return;
     }
 
-    const limitMs = transitionMaxSeconds() * 1000 - TRANSITION_MARGIN_MS;
     const rows = [];
     const tooLong = [];
     for (const [i, { listId, listPath, entry }] of todo.entries()) {
@@ -130,9 +129,9 @@ async function generate(args) {
         generated[entry.key] = { transcript: entry.transcript, hash: lineHash(entry.transcript, s) };
         writeGenerated(generated, lines);
 
-        const long = entry.category === 'transition' && durationMs > limitMs;
+        const long = entry.category === 'cue' && durationMs > CUE_MAX_MS;
         if (long) tooLong.push(entry.key);
-        console.log(`${seconds(durationMs)}${long ? '  TOO LONG for a transition' : ''}`);
+        console.log(`${seconds(durationMs)}${long ? '  TOO LONG for a cue' : ''}`);
         rows.push(`<tr><td><b>${html(entry.key)}</b><br>${html(listId)}, ${html(entry.category)}<br>${html(describe(s))}</td>` +
             `<td>${html(entry.transcript)}</td>` +
             `<td>${seconds(before)} &rarr; <span class="${long ? 'warn' : ''}">${seconds(durationMs)}</span></td>` +
@@ -145,7 +144,7 @@ async function generate(args) {
         `<table><tr><th>Line</th><th>Transcript</th><th>Length</th><th>Clip</th></tr>${rows.join('')}</table>`));
     console.log(`\nListen: ${review}`);
     if (tooLong.length) {
-        console.error(`\nA transition line must last at most ${seconds(limitMs)} (TransitionMaxSeconds minus 3 s): ` +
+        console.error(`\nA cue must last at most ${seconds(CUE_MAX_MS)}: ` +
             `${tooLong.join(', ')}. Shorten the transcript or raise that list's "speed" in voice.json, then generate again.`);
         process.exitCode = 1;
     }

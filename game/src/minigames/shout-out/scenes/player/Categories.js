@@ -4,7 +4,7 @@ import {gridColumns} from '../../../../core/stage/playerMetrics.js';
 import {COLORS} from '../../../../core/theme.js';
 import {chooseCategories} from '../../api.js';
 
-const GOT_IT = 'Got it! You can change your picks until time is up.';
+const GOT_IT = 'Got it! You can change your picks until everyone is done.';
 
 // Pick up to two categories. Each tap toggles one; the picks are sent as they change.
 export class ShoutOutPlayerCategories extends PlayerStage {

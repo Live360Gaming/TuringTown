@@ -377,3 +377,55 @@ public class TriviaTests
         Assert.Equal("Which band sang Hey Jude?", Assert.Single(kept).Text);
     }
 }
+
+/// <summary>A slow AI never holds the room up after the short opening (see GameClock.ContentReadyAsync).</summary>
+public class ShoutOutSlowTriviaTests
+{
+    private sealed class SlowTrivia : ITriviaGenerator
+    {
+        public TaskCompletionSource<IReadOnlyList<TriviaCategory>> Categories { get; } = new();
+        public TaskCompletionSource Questions { get; } = new();
+        public List<TriviaRequest> Requests { get; } = [];
+
+        public Task<IReadOnlyList<TriviaCategory>> CategoriesAsync(CategoryRequest request, CancellationToken ct) => Categories.Task.WaitAsync(ct);
+
+        public async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(TriviaRequest request, CancellationToken ct)
+        {
+            lock (Requests) Requests.Add(request);
+            await Questions.Task.WaitAsync(ct);
+            return await new FixedTrivia(request.Count).GenerateAsync(request, ct);
+        }
+    }
+
+    [Fact]
+    public async Task The_vote_and_the_first_question_are_built_in_and_the_generated_questions_take_over()
+    {
+        SlowTrivia slow = new();
+        ShoutOutHarness h = new(humans: 2, trivia: slow);
+        await h.ToFirstQuestionAsync();
+        Assert.DoesNotContain("Test question", h.Question.Text);
+        // The questions are written for the categories the room voted on, not for the ones that came too late.
+        TriviaRequest request;
+        lock (slow.Requests) request = Assert.Single(slow.Requests);
+        Assert.All(request.Categories, c => Assert.NotNull(TriviaCategories.Find(c.Id)));
+
+        slow.Categories.SetResult([new TriviaCategory("x1", "Too Late", "movies")]);
+        slow.Questions.SetResult();
+        await h.ToAsync(ShoutOutStages.Question, 3);
+        Assert.StartsWith("Test question", h.Question.Text);
+        lock (slow.Requests) Assert.Single(slow.Requests);
+        h.Engine.Cancel();
+    }
+
+    [Fact]
+    public async Task Questions_that_never_come_leave_a_whole_game_of_built_in_ones()
+    {
+        ShoutOutHarness h = new(humans: 2, trivia: new SlowTrivia());
+        await h.ToFirstQuestionAsync();
+        await h.ToAsync(ShoutOutStages.Results);
+        string[] asked;
+        lock (h.States) asked = h.States.Where(s => s.Stage == ShoutOutStages.AnswerReveal).Select(s => ((AnswerRevealData)s.Data!).Text).ToArray();
+        Assert.Equal(h.Options.Questions, asked.Distinct().Count());
+        h.Engine.Cancel();
+    }
+}

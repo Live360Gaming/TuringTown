@@ -28,7 +28,7 @@ export class ShoutOutHostQuestion extends HostStage {
         }), {padY: 5});
         if (out.size) {
             const names = this.session.roster.filter(p => out.has(p.id)).map(p => p.alias);
-            this.outText.setText(`Already tried: ${names.join(', ')}`);
+            this.outText.setText(`Wrong costs points. Already tried: ${names.join(', ')}`);
         }
 
         this.time.addEvent({delay: 100, loop: true, callback: () => this.tick()});
@@ -38,7 +38,9 @@ export class ShoutOutHostQuestion extends HostStage {
     tick() {
         const opensAt = this.session.state.data?.buzzOpensAtUtcMs ?? 0;
         const open = this.session.serverNow() >= opensAt;
-        const label = open ? 'BUZZ IN!' : this.session.state.data?.speech ? 'Listen...' : 'Get ready...';
+        // The first question teaches the buzzer, in writing: the question itself is being read aloud.
+        const label = open ? 'BUZZ IN!' : this.session.state.data?.index === 0 ? 'Wait for the answers, then buzz'
+            : this.session.state.data?.speech ? 'Listen...' : 'Get ready...';
         // Ticks ten times a second; only a change of words redraws the text and its plate.
         if (this.status.text === label) return;
         const opening = open && this.status.text !== '';

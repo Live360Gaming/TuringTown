@@ -1,7 +1,7 @@
-version: 1
+version: 2
 
 Plan one game. Variety seed: {{seed}}.
 
-Write exactly five questions, one hot topic (a question with more bite than the five, where people will happily disagree), and one line for each of these beats: {{beats}}.
+Write exactly {{count}} prompts, the easiest to answer first and the one with the most bite last.
 
 Reply with JSON only.

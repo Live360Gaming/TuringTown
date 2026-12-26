@@ -24,20 +24,19 @@ public class ConcurrencyBaselineTests
     }
 
     [Fact]
-    public async Task A_form_sent_many_times_at_once_counts_once()
+    public async Task An_answer_sent_many_times_at_once_counts_once()
     {
         Harness h = new(3);
-        Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(TuringTownStages.Onboarding);
+        await h.StartAsync();
         long stageSeq = h.Room.StageSeq;
         Player first = h.Humans[0];
 
-        string?[] answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => h.Engine.SubmitOnboardingAsync(first.Id, h.Answers()))));
+        string?[] answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => h.Engine.SubmitAnswerAsync(first.Id, "tacos forever"))));
         await h.SettleAsync();
 
         Assert.All(answers, Assert.Null);
-        // Still the form: two other humans have not answered.
-        Assert.Equal(TuringTownStages.Onboarding, h.Stage);
+        // Still writing: two other humans have not answered.
+        Assert.Equal(TuringTownStages.Writing, h.Stage);
         Assert.Equal(stageSeq, h.Room.StageSeq);
         // Only this one human (and the bots) counted as done.
         int bots = h.BotIds.Count();

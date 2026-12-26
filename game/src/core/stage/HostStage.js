@@ -17,9 +17,23 @@ import {speechOccurrence} from '../narration/scopes.js';
 import {keysIn, narrationEntry} from '../../narration/registry.js';
 import {showCaption} from '../ui/Caption.js';
 import {GagPicker} from '../narration/banter.js';
+import {createCueBook} from '../cues.js';
 
 // One deck of gags for the whole TV, so a gag does not come back until its pool has been heard.
 const gags = new GagPicker();
+
+// The cues this TV has already said out loud, opened on first use.
+let cueBook = null;
+function cuesSaid() {
+    if (cueBook) return cueBook;
+    let storage = null;
+    try {
+        storage = window.localStorage;
+    } catch {
+        // Storage is off: cues are said once per visit.
+    }
+    return cueBook = createCueBook(storage);
+}
 
 // The header plate spans the TV between these x positions; the timer needs about this much room on the right.
 const HEADER_LEFT = 40;
@@ -114,6 +128,19 @@ export class HostStage extends Scene {
     setInstruction(text) {
         this.instructionText.setText(text);
         this.drawHeader();
+    }
+
+    /**
+     * Teaches a rule at the moment it matters (see core/cues.js): the cue's words go in the header, and are said out loud
+     * until this TV has said them once. They stay up for the whole screen, so nothing waits for the voice.
+     */
+    teach(cue) {
+        this.setInstruction(cue.tv);
+        if (!cue.voice || cuesSaid().heard(cue.voice)) return;
+        getNarration(this.game).play(cue.voice, {occurrence: speechOccurrence(cue.voice, this.session.state.round)})
+            .then(result => {
+                if (result === 'completed' || result === 'timeout') cuesSaid().markHeard(cue.voice);
+            });
     }
 
     /**

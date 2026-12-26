@@ -10,7 +10,7 @@ namespace TuringTown.Hubs;
 /// Each room is a SignalR group named after its room code.
 ///
 /// Server to client: the events of <see cref="IRoomBroadcaster"/> (StateChanged, RosterChanged, RoomChanged, ChatMessage, Typing,
-/// Progress, Secret, SeatTaken, GameError) and RoomClosed.
+/// Progress, Secret, YourTurn, SeatTaken, GameError) and RoomClosed.
 /// Calls every game shares (pause, tutorial, continue) go through the room's <see cref="GameNight"/>; a game's own
 /// actions go through <see cref="Act"/> (checked by <see cref="GameActionRouter"/>).
 /// Client to server: the methods below. See docs/hub-contract.md.

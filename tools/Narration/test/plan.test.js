@@ -52,7 +52,7 @@ test('setDuration changes only the number on that key\'s line and keeps CRLF', (
 
 test('the lists are found and every key is unique', () => {
     const keys = readLines().map(l => l.entry.key);
-    assert.ok(keys.includes('goodbye_thanks') && keys.includes('welcome'));
+    assert.ok(keys.includes('goodbye_thanks') && keys.includes('tt_hook'));
     assert.equal(new Set(keys).size, keys.length);
 });
 

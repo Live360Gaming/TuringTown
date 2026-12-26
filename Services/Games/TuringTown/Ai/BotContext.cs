@@ -1,155 +1,69 @@
 using System.Globalization;
-using System.Text.Json.Serialization;
 using TuringTown.Models;
 
 namespace TuringTown.Services.Ai;
 
+/// <summary>One of the bot's own cards: the prompt, and what it wrote.</summary>
+public sealed record OwnAnswer(string Prompt, string Text);
+
 /// <summary>
-/// One of the bot's own onboarding answers, written out so a prompt can read it ("picked: Pizza, Tacos").
+/// What a finished round looked like, copied from the public Reveal, so it holds no more than every player saw: the cards,
+/// how often each was picked and which were an AI's. Never who wrote one.
 /// </summary>
-public sealed record PersonaAnswer(string Question, QuestionKind Kind, string? Text, IReadOnlyList<string> ChosenOptions)
+public sealed record RoundOutcome(int Round, string Prompt, IReadOnlyList<RevealedCard> Cards);
+
+/// <summary>
+/// How the humans in the room write, as numbers only, so a bot can blend in. The answers themselves reach a prompt
+/// separately, as quoted data.
+/// </summary>
+public sealed record StyleProfile(int MedianLength, double LowercaseShare, double PunctuationRate, double EmojiShare)
 {
-    /// <summary>For an era question, the decade of the option picked (roughly when this persona grew up).</summary>
-    public string? Era { get; init; }
-}
+    public static StyleProfile Empty { get; } = new(0, 0, 0, 0);
 
-/// <summary>
-/// What a finished round looked like, copied from the public Reveal (so it holds no more than every player saw).
-/// <paramref name="WasBot"/> is the role of the player who was voted out, which the Reveal announces to everyone.
-/// </summary>
-public sealed record RoundOutcome(int Round, string? EliminatedAlias, bool? WasBot, IReadOnlyList<VoteCount> Tally);
-
-/// <param name="Counts">How many humans picked each option.</param>
-/// <param name="MedianPicked">The typical number of options picked (1 for a single choice).</param>
-public sealed record ChoiceStyle(string Question, IReadOnlyList<OptionCount> Counts, int MedianPicked);
-
-/// <summary>What the humans wrote for one free-text question: sanitised, capped quoted samples (untrusted player text).</summary>
-public sealed record QuestionSamples(string Question, IReadOnlyList<string> Answers);
-
-/// <summary>
-/// How the humans wrote and what they picked on the onboarding form, as numbers plus a few short quoted samples,
-/// so a bot can blend in. The samples are untrusted player text: they are sanitised and capped, and must only ever
-/// reach a prompt as quoted data.
-/// </summary>
-public sealed record StyleProfile(
-    int MedianLength,
-    double LowercaseShare,
-    double PunctuationRate,
-    double EmojiShare,
-    IReadOnlyList<string> Samples,
-    IReadOnlyList<ChoiceStyle> Choices)
-{
-    public const int MaxSamples = 5;
-    public const int MaxSampleLength = 120;
-
-    /// <summary>
-    /// The humans' answers to each free-text question, so a bot answers "the same question the way people here did".
-    /// Left out of the style JSON (the onboarding prompt carries it on its own) so chat prompts stay short.
-    /// </summary>
-    [JsonIgnore]
-    public IReadOnlyList<QuestionSamples> TextAnswers { get; init; } = [];
-
-    /// <summary>
-    /// Roughly when the humans grew up: how many era answers point to each decade, most first. An anonymous count, so
-    /// <see cref="WithoutAnswers"/> keeps it: the bots keep their references in the room's era all game.
-    /// </summary>
-    public IReadOnlyList<EraCount> Eras { get; init; } = [];
-
-    public static StyleProfile Empty { get; } = new(0, 0, 0, 0, [], []);
-
-    /// <summary>
-    /// The writing-style numbers only: no human text and no picks. Answers are private, so this is all a bot gets once
-    /// the form is over, and it can never quote or count anyone else's answers in the chat. The era counts stay.
-    /// </summary>
-    public StyleProfile WithoutAnswers() => this with { Samples = [], Choices = [], TextAnswers = [] };
-
-    /// <summary>
-    /// Summarises the humans' answers. Carries no ids and no names.
-    /// </summary>
-    public static StyleProfile From(IReadOnlyList<OnboardingQuestion> questions, IReadOnlyList<OnboardingAnswer> humanAnswers)
+    /// <summary>Summarises what the humans wrote. Carries no ids, no names and none of the text.</summary>
+    public static StyleProfile From(IEnumerable<string> humanTexts)
     {
-        Dictionary<string, OnboardingQuestion> byId = questions.ToDictionary(q => q.Id);
-
-        string[] texts = humanAnswers
-            .Where(a => byId.TryGetValue(a.QuestionId, out OnboardingQuestion? q) && q.Kind == QuestionKind.Text)
-            .Select(a => PromptText.Sanitize(a.Text, MaxSampleLength))
-            .Where(t => t.Length > 0)
-            .ToArray();
-
-        int totalChars = texts.Sum(t => t.Length);
-        double lowercase = texts.Length == 0 ? 0 : texts.Count(t => !t.Any(char.IsUpper)) / (double)texts.Length;
-        double punctuation = totalChars == 0 ? 0 : texts.Sum(t => t.Count(char.IsPunctuation)) / (double)totalChars;
-        double emoji = texts.Length == 0 ? 0 : texts.Count(HasEmoji) / (double)texts.Length;
-
-        List<ChoiceStyle> choices = [];
-        foreach (OnboardingQuestion q in questions.Where(q => q.Kind != QuestionKind.Text))
-        {
-            List<string[]> picks = humanAnswers
-                .Where(a => a.QuestionId == q.Id && a.OptionIds is { Count: > 0 })
-                .Select(a => a.OptionIds!.ToArray())
-                .ToList();
-
-            OptionCount[] counts = q.Options
-                .Select(o => new OptionCount(o.Text, picks.Count(p => p.Contains(o.Id))))
-                .ToArray();
-            choices.Add(new ChoiceStyle(q.Text, counts, Median(picks.Select(p => p.Length).ToArray())));
-        }
-
-        QuestionSamples[] perQuestion = questions
-            .Where(q => q.Kind == QuestionKind.Text)
-            .Select(q => new QuestionSamples(q.Text, humanAnswers
-                .Where(a => a.QuestionId == q.Id)
-                .Select(a => PromptText.Sanitize(a.Text, MaxSampleLength))
-                .Where(t => t.Length > 0)
-                .Distinct()
-                .Take(MaxSamples)
-                .ToArray()))
-            .ToArray();
-
-        EraCount[] eras = humanAnswers
-            .Select(a => byId.TryGetValue(a.QuestionId, out OnboardingQuestion? q) ? q.EraOf(a.OptionIds) : null)
-            .OfType<string>()
-            .GroupBy(e => e)
-            .Select(g => new EraCount(g.Key, g.Count()))
-            .OrderByDescending(e => e.Count).ThenBy(e => e.Era)
-            .ToArray();
+        string[] texts = humanTexts.Select(t => PromptText.Sanitize(t, 200)).Where(t => t.Length > 0).ToArray();
+        if (texts.Length == 0) return Empty;
 
         return new StyleProfile(
-            Median(texts.Select(t => t.Length).ToArray()),
-            lowercase,
-            punctuation,
-            emoji,
-            texts.Distinct().Take(MaxSamples).ToArray(),
-            choices)
-        {
-            TextAnswers = perQuestion,
-            Eras = eras
-        };
+            Typical(texts.Select(t => t.Length)),
+            texts.Count(t => !t.Any(char.IsUpper)) / (double)texts.Length,
+            texts.Sum(t => t.Count(char.IsPunctuation)) / (double)texts.Sum(t => t.Length),
+            texts.Count(HasEmoji) / (double)texts.Length);
     }
 
-    private static int Median(int[] values) => values.Length == 0 ? 0 : values.Order().ElementAt(values.Length / 2);
+    /// <summary>
+    /// The middle length, or 0 for none. Of an even number the shorter middle one: between "kale" and a whole sentence the
+    /// short answer is the one that does not stand out.
+    /// </summary>
+    public static int Typical(IEnumerable<int> lengths)
+    {
+        int[] sorted = lengths.Order().ToArray();
+        return sorted.Length == 0 ? 0 : sorted[(sorted.Length - 1) / 2];
+    }
 
     private static bool HasEmoji(string text) =>
         text.Any(c => char.IsSurrogate(c) || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.OtherSymbol);
 }
 
 /// <summary>
-/// Everything one bot is given on a call, and nothing else: its own role (implied by being asked), its own persona and
-/// lines, and what every player can see. <b>No field says whether any other player is a bot, or how many bots there
-/// are.</b> Each bot plays as if it were the only AI in the room, so it never looks for, protects or talks about a
-/// teammate.
+/// Everything one bot is given on a call, and nothing else: its own cards and lines, and what every player can see.
+/// <b>No field says whether any other player is a bot, or how many bots there are.</b> Each bot plays as if it were the only
+/// AI in the room, so it never looks for, protects or talks about a teammate.
 /// </summary>
-/// <param name="AlivePlayers">Aliases of the other living players (never this bot's own alias).</param>
+/// <param name="OtherPlayers">Aliases of the other players (never this bot's own alias).</param>
 /// <param name="History">The finished rounds, as the Reveal showed them.</param>
+/// <param name="OwnAnswers">This bot's own cards so far, oldest first.</param>
 /// <param name="OwnLines">This bot's own latest lines, so it stays consistent.</param>
 /// <param name="ChatMaxLength">The longest chat line the game accepts.</param>
 public sealed record BotContext(
     BotKey Key,
     string BotAlias,
-    IReadOnlyList<PersonaAnswer> Persona,
     int Round,
-    IReadOnlyList<string> AlivePlayers,
+    IReadOnlyList<string> OtherPlayers,
     IReadOnlyList<RoundOutcome> History,
+    IReadOnlyList<OwnAnswer> OwnAnswers,
     IReadOnlyList<ChatLine> OwnLines,
     StyleProfile Style,
     int ChatMaxLength = 200)

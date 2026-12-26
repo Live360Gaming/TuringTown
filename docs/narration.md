@@ -1,12 +1,12 @@
 # Narration
 
-113 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
+104 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
 `tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_puck` voice at
 speed 1.1 for the night and every game. Each list (the night's, each game's) can have its own voice and speed in
 `tools/Narration/voice.json`. Each sentence is spoken on its own and joined with a pause (400 ms, 500 ms after `?` or
 `!`), so lines do not run sentence into sentence. The town cast's gags (below) are voiced with Chatterbox instead, an
 emotive model (MIT) with an `exaggeration` setting, cloned from each character's Kokoro voice (`tools/Narration/refs/`),
-so they keep their voices and gain feeling; see the tool's README. Turing Town, Witty Bits and Shout Out have spoken intros; Close Call has
+so they keep their voices and gain feeling; see the tool's README. Turing Town, Witty Bits and Shout Out open with one spoken line; Close Call has
 no intro stage.
 
 The **gags** are said by a town cast, each its own voice (`cast` in `voice.json`): the Announcer (`am_puck`), the Mayor
@@ -34,7 +34,7 @@ Where they speak (a pool per moment, one line per character at least):
 | `scoreboard` | Between games | game-night Scoreboard |
 | `highlights` | The night's awards come up | game-night Highlights |
 | `game_end` | A game's final scores (each game its own pool) | `drawFinalScores` (Witty Bits, Shout Out, Close Call) |
-| `bot_caught`, `bots_escaped` | Turing Town's result, after the truth line | Turing Town Results |
+| `bot_caught`, `bots_escaped` | Turing Town's result, after the ending line | Turing Town Results |
 | `sweep`, `close_matchup` | A matchup won by every vote (after the crash), or by one vote (half the time) | Witty Bits MatchupResult |
 | `writing_hurry` | Answers still coming in | Witty Bits Writing |
 | `nobody_buzzed`, `buzz_right`, `buzz_wrong` | Nobody buzzed; or, 40% of the time, after a buzz | Shout Out AnswerReveal |
@@ -52,35 +52,30 @@ where every role is public).
 | Client lookup | `game/src/narration/registry.js` |
 | Playback queue, timeouts, de-duplication | `game/src/core/narration/service.js` |
 | Phaser wiring and ducking | `game/src/core/narration/index.js` |
-| Which line goes with which server state | `game/src/core/narration/scopes.js`, with Turing Town's own rule (`narrationScope`, `endingKey`, `truthKey`) in `game/src/minigames/turing-town/narration.js` |
-| How each transition looks | `game/src/minigames/turing-town/data/transitions.js` |
+| Which line goes with which server state | `game/src/core/narration/scopes.js`, with Turing Town's own rule (`narrationScope`, `endingKey`) in `game/src/minigames/turing-town/narration.js` |
+| The cues | `game/src/minigames/<game>/data/cues.js` |
 
 ## Sequence
 
 ```mermaid
 flowchart TD
-    W[welcome] --> I[infiltration] --> S[survey] --> R[rapid] --> T[tap] --> M[meter] --> P[topic]
-    P --> H[hotseat] --> A[answer] --> D[discussion] --> F[final] --> V[verdict]
-    V --> E{Reveal result}
-    E -->|bot caught| HW[humans_win]
-    E -->|human out| BW[bots_win]
-    E -->|nobody out| NV[no_verdict]
-    HW & BW & NV --> Q{Hot seat answer}
-    Q -->|theirs| TT[truth_theirs]
-    Q -->|swapped| TN[truth_not_theirs]
-    Q -->|none| G[goodbye_thanks]
-    TT & TN --> G --> X[one random goodbye line]
+    H[tt_hook] --> W[tt_cue_write] --> P{Cards by an AI}
+    P -->|one| P1[tt_cue_pick]
+    P -->|two| P2[tt_cue_pick_two]
+    P1 & P2 --> B[tt_cue_bluff] --> D[tt_cue_double] --> L[tt_cue_last]
+    L --> E{The accused card}
+    E -->|an AI's| HW[humans_win]
+    E -->|a human's| BW[bots_win]
+    E -->|none| NV[no_verdict]
+    HW & BW & NV --> R[a gag at Results] --> G[goodbye_thanks] --> X[one random goodbye line]
 ```
 
 | Lines | Played on |
 |---|---|
-| `welcome`, `infiltration` | the Tutorial stage's two steps |
-| `survey`, `rapid`, `topic`, `hotseat`, `answer`, `verdict` | the `Transition` stage with that `beat` |
-| `tap`, `meter`, `discussion`, `final` | said over their own screen (the first Voting, the meter Reveal, the final Discussion and Voting), with a caption (`HostStage.speak`) |
 | the ending line | the final `Reveal` |
-| the truth line | `Results` (`hotSeatWasTheirs`), queued behind the ending line |
 | goodbye lines | the night's `Finale` |
-| `wb_*`, `so_*` | the five steps of Witty Bits' and Shout Out's Tutorial stage (`data/tutorial.js`; each caption is its line's transcript) |
+| `tt_hook`, `wb_welcome`, `so_hook` | the one step of each game's Tutorial stage (`data/tutorial.js`) |
+| `tt_cue_*`, `wb_cue_*`, `so_cue_*`, `night_cue_*` | the cues (see "Cues" below) |
 | `join_*` | the TV lobby, when someone joins (at most one every 7 s; only people are in the lobby, so it says nothing about bots) |
 | `wait_*` | the TV lobby, 15 s after it opens and then every 30-45 s of quiet |
 | `ready_*` | the TV lobby, when everyone has just readied up and Start can be pressed |
@@ -90,7 +85,20 @@ flowchart TD
 | `so_nobody_*` | Shout Out's answer, when nobody buzzed at all |
 | `wb_hurry_*` | Witty Bits' writing, 20 s before the time runs out (the stage ends early once everyone has written) |
 
-A beat that is switched off by its timing option is not announced.
+## Cues
+
+The games teach by playing: a one-line opening, then each rule as a **cue** at the moment it first matters
+(`HostStage.teach`, data in each `minigames/<id>/data/cues.js`, rules in `core/cues.js`).
+
+- One rule per cue, verb first, twelve words and 4 s at most. Nothing about points before the first points are shown.
+- The words sit in the TV's header for the whole screen, so they cover nothing and need no caption. The voice says
+  exactly those words, once per TV (remembered in `localStorage`); after that they are only shown.
+- Nothing waits for a cue, and a gag is skipped while one is being said.
+- Shout Out's questions are read aloud, so how to buzz is written on the question instead of said.
+- A cue comes while it can still be used: Turing Town's bluffing is taught in the second Writing, not over the cards.
+- Phones have no cues of their own: each screen's title or status line says what to do.
+
+`game/test/cues.test.js` checks the lengths, and that the voice and the words match.
 
 ## Architecture
 
@@ -110,16 +118,12 @@ flowchart LR
 
 ## Timing
 
-- The six transitions come **before** an input or a reveal. The other four lines are said over the screen they
-  describe, so they cost no extra time; they do overlap the first seconds of those votes and the final discussion.
-- The TV sends `transition-done` when the line ends. The server also moves on after `TransitionMaxSeconds` (15), which
-  `NarrationTests` keeps at least 3 seconds above the longest transition line (`rapid`, 8.1 s); `tools/Narration` reports a line that breaks this when it generates it.
-- A spoken intro step or transition lasts as long as its line plus `AUDIO_MIX.narrationGapMs` (650 ms), and at least
-  `AUDIO_MIX.spokenStepMinMs` (3.5 s), so every line gets the same breathing room and a short one does not flash past.
-  Its `durationMs` is used only when the line cannot be played (`TutorialPlayer`). Lines queued back to back (the
-  ending and truth lines, the two goodbyes) get the same 650 ms between them.
+- A spoken intro step lasts as long as its line plus `AUDIO_MIX.narrationGapMs` (650 ms), and at least
+  `AUDIO_MIX.spokenStepMinMs` (3.5 s), so a short line does not flash past. Its `durationMs` is used only when the line
+  cannot be played (`TutorialPlayer`). Lines queued back to back (the two goodbyes) get the same 650 ms between them.
+- Cues are said over the screen they describe, so they cost no time. `tools/Narration` reports a cue over 4 s.
 - Nothing else waits for audio. A missing, blocked (autoplay) or silent line leaves the caption and the usual timing.
-- The ending line can outlast the 8 s Reveal; it carries on into Results. Leaving Results, the Finale or the room cuts it.
+- The ending line can outlast the 12 s Reveal; it carries on into Results. Leaving Results, the Finale or the room cuts it.
 
 ## Goodbye
 
@@ -148,11 +152,11 @@ changed after its clip was generated.
 
 Build (`npm run build` in `game/`), `dotnet run`, open the TV and at least two phones, and click on the TV once.
 
-- [ ] Both opening lines, then the survey line once.
-- [ ] Each transition line matches its screen; phones stay silent.
+- [ ] The opening line, then each cue once: writing, picking, bluffing, double points, the last round. Phones stay silent.
+- [ ] A second game on the same TV shows the cues without saying them.
 - [ ] Music dips under each line and comes back; the volume slider affects the voice.
 - [ ] Skip from the first phone mid-line: the voice stops.
-- [ ] Final reveal: one ending line (try catching a bot, voting out a human, and a tie), then the truth line.
+- [ ] Final reveal: one ending line (try accusing an AI's card, a human's card, and a tie), then a gag at Results.
 - [ ] Finale: "Thanks for playing!" then one line that matches the text. Play again: a different line.
 - [ ] Return to the lobby mid-line: silence. Start another game without refreshing.
 - [ ] Block `localcdn.t3.tigrisfiles.io`: everything still plays.

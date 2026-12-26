@@ -1,19 +1,11 @@
 import {TuringTownHostTutorial} from './scenes/host/Tutorial.js';
-import {TuringTownHostOnboarding} from './scenes/host/Onboarding.js';
-import {TuringTownHostTransition} from './scenes/host/Transition.js';
-import {TuringTownHostRapidFire} from './scenes/host/RapidFire.js';
-import {TuringTownHostHotTopic} from './scenes/host/HotTopic.js';
-import {TuringTownHostDiscussion} from './scenes/host/Discussion.js';
-import {TuringTownHostVoting} from './scenes/host/Voting.js';
+import {TuringTownHostWriting} from './scenes/host/Writing.js';
+import {TuringTownHostLineup} from './scenes/host/Lineup.js';
 import {TuringTownHostReveal} from './scenes/host/Reveal.js';
 import {TuringTownHostResults} from './scenes/host/Results.js';
 import {TuringTownPlayerTutorial} from './scenes/player/Tutorial.js';
-import {TuringTownPlayerOnboarding} from './scenes/player/Onboarding.js';
-import {TuringTownPlayerTransition} from './scenes/player/Transition.js';
-import {TuringTownPlayerRapidFire} from './scenes/player/RapidFire.js';
-import {TuringTownPlayerHotTopic} from './scenes/player/HotTopic.js';
-import {TuringTownPlayerDiscussion} from './scenes/player/Discussion.js';
-import {TuringTownPlayerVoting} from './scenes/player/Voting.js';
+import {TuringTownPlayerWriting} from './scenes/player/Writing.js';
+import {TuringTownPlayerLineup} from './scenes/player/Lineup.js';
 import {TuringTownPlayerReveal} from './scenes/player/Reveal.js';
 import {TuringTownPlayerResults} from './scenes/player/Results.js';
 
@@ -22,21 +14,13 @@ import {TuringTownPlayerResults} from './scenes/player/Results.js';
 // the Phaser config.
 export const SCENES = [
     TuringTownHostTutorial,
-    TuringTownHostOnboarding,
-    TuringTownHostTransition,
-    TuringTownHostRapidFire,
-    TuringTownHostHotTopic,
-    TuringTownHostDiscussion,
-    TuringTownHostVoting,
+    TuringTownHostWriting,
+    TuringTownHostLineup,
     TuringTownHostReveal,
     TuringTownHostResults,
     TuringTownPlayerTutorial,
-    TuringTownPlayerOnboarding,
-    TuringTownPlayerTransition,
-    TuringTownPlayerRapidFire,
-    TuringTownPlayerHotTopic,
-    TuringTownPlayerDiscussion,
-    TuringTownPlayerVoting,
+    TuringTownPlayerWriting,
+    TuringTownPlayerLineup,
     TuringTownPlayerReveal,
     TuringTownPlayerResults,
 ];

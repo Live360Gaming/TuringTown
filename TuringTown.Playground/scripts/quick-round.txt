@@ -1,10 +1,9 @@
-# A short discussion: opening, a mention, a vote and a round end.
-/bots
+# A whole round: an answer, the cards, a short chat, the reveal.
+/answer cold pizza, no contest
+/deal
 hey all
 lol this timer
 /as 2
 honestly I have no clue yet
 /players
-/vote
-/round
-/persona
+/reveal

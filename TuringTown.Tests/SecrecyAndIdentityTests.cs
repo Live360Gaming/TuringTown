@@ -20,25 +20,20 @@ public class SecrecyAndIdentityTests
     {
         Harness h = new(humans: 3, o => o.BotMessagesPerRound = 2);
         h.Agent.Chat = _ => "a perfectly human line";
-        Player a = h.Humans[0], b = h.Humans[1], c = h.Humans[2];
-
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         await h.UntilAsync(() => h.Engine.GetTranscript().Count > 0, "bot chat");
-        await h.ToAsync(TuringTownStages.Voting, 1);
-        await h.VoteAsync(a, b.Id);
-        await h.VoteAsync(b, c.Id);
-        await h.VoteAsync(c, a.Id);
+        await h.SpotAsync();
         await h.ToAsync(TuringTownStages.Reveal, 1);
 
-        // Everything broadcast up to and including the tutorial, onboarding, discussion and voting (a snapshot under the
+        // Everything broadcast up to and including the hook, the writing and the picking (a snapshot under the
         // harness's lock: the engine may still be broadcasting).
         Harness.Sent[] all;
         lock (h.Messages) all = h.Messages.ToArray();
-        var beforeReveal = all.Where(m => m.StageAtSend is NightStages.Lobby or NightStages.Planning or TuringTownStages.Tutorial or TuringTownStages.Onboarding or TuringTownStages.Discussion or TuringTownStages.Voting).ToList();
+        var beforeReveal = all.Where(m => m.StageAtSend is NightStages.Lobby or NightStages.Planning or TuringTownStages.Tutorial or TuringTownStages.Writing or TuringTownStages.Lineup).ToList();
         Assert.NotEmpty(beforeReveal);
         foreach (var message in beforeReveal)
         {
-            // Whole words and keys ("bot", "bots", "isBot", "wasBot", "role"), so a form answer such as "Both in one trip"
+            // Whole words and keys ("bot", "bots", "isBot", "wasBot", "role"), so an answer such as "Both in one trip"
             // does not count.
             Assert.DoesNotMatch(@"(?i)\b(?:is|was)?bots?\b", message.Json);
             Assert.DoesNotMatch(@"(?i)\broles?\b", message.Json);
@@ -50,7 +45,7 @@ public class SecrecyAndIdentityTests
     {
         Harness h = new(humans: 2, o => o.BotMessagesPerRound = 1);
         h.Agent.Chat = _ => "hello from the table";
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         await h.UntilAsync(() => h.Engine.GetTranscript().Count > 0, "bot chat");
 
         JoinResult result = new(h.Room.State, h.Room.GetRoster(), h.Room.GetRoster()[0], h.Engine.GetTranscript(), h.Time.GetUtcNow().ToUnixTimeMilliseconds(), h.Engine.GetUnmasked(), h.Room.GetSnapshot());
@@ -77,10 +72,7 @@ public class SecrecyAndIdentityTests
     public async Task Every_role_is_revealed_with_the_results()
     {
         Harness h = new(humans: 2);
-        await h.ThroughOnboardingAsync();
-        await h.ToAsync(TuringTownStages.Voting, 1);
-        foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(TuringTownStages.Results);
+        await h.FinishAsync(h.SpotAsync);
 
         ResultsData results = h.Results();
         Assert.Equal(3, results.Roles.Count);
@@ -109,42 +101,22 @@ public class SecrecyAndIdentityTests
         Assert.DoesNotContain(Characters.All, key => key.Contains("robot"));
     }
 
-    [Fact]
-    public async Task A_bot_is_only_unmasked_once_its_reveal_has_been_announced()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public async Task No_bot_is_unmasked_before_the_results_even_when_every_card_of_its_is_spotted(int humans)
     {
-        Harness h = new(humans: 2);
-        await h.ThroughOnboardingAsync();
-        await h.ToAsync(TuringTownStages.Voting, 1);
-
-        // Nobody has been found yet.
+        Harness h = new(humans);
+        await h.ToLineupAsync(h.Options.Rounds, h.SpotAsync);
+        await h.SpotAsync();
+        await h.RevealAsync(h.Options.Rounds);
         Assert.Empty(h.Engine.GetUnmasked());
+        Assert.Empty(h.Room.Snapshot().Unmasked);
 
-        foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(TuringTownStages.Reveal, 1);
-
-        Assert.Equal([h.BotId], h.Engine.GetUnmasked());
-    }
-
-    [Fact]
-    public async Task A_human_who_is_voted_out_is_never_unmasked_and_the_results_unmask_the_bots()
-    {
-        Harness h = new(humans: 3, o => o.DiscussionSeconds = 10);
-        Player a = h.Humans[0], b = h.Humans[1], c = h.Humans[2];
-        h.Agent.Vote = _ => a.Id;
-
-        await h.ThroughOnboardingAsync();
-        await h.ToAsync(TuringTownStages.Voting, 1);
-        await h.VoteAsync(a, b.Id);
-        await h.VoteAsync(b, a.Id);
-        await h.VoteAsync(c, a.Id);
-        await h.ToAsync(TuringTownStages.Reveal, 1);
-
-        // A is out, but A is human, so nothing is unmasked.
-        Assert.Empty(h.Engine.GetUnmasked());
-
-        // The round limit ends the game; now every bot is public.
         await h.ToAsync(TuringTownStages.Results);
-        Assert.Equal(h.BotIds.OrderBy(id => id), h.Engine.GetUnmasked().OrderBy(id => id));
+        await h.SettleAsync();
+        Assert.Equal(h.BotIds.Order(), h.Engine.GetUnmasked().Order());
+        Assert.Equal(h.BotIds.Order(), h.Room.Snapshot().Unmasked.Order());
     }
 
     [Fact]
@@ -336,60 +308,25 @@ public class SecrecyAndIdentityTests
 
     private sealed class BrokenAgent : IBotAgent
     {
-        public Task<IReadOnlyList<OnboardingAnswer>> AnswerOnboardingAsync(OnboardingAnswerRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
+        public Task<string?> WriteAnswerAsync(AnswerRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
         public Task<string?> NextChatMessageAsync(ChatRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
-        public Task<Guid?> CastVoteAsync(VoteRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
-        public Task EndRoundAsync(RoundEndRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
     }
 
-    private sealed class BrokenGenerator : IQuestionGenerator
+    private sealed class HangingAgent : IBotAgent
     {
-        public Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest r, CancellationToken ct) => throw new InvalidOperationException("down");
+        public async Task<string?> WriteAnswerAsync(AnswerRequest r, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return null; }
+        public async Task<string?> NextChatMessageAsync(ChatRequest r, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return null; }
     }
 
-    private sealed class HangingGenerator : IQuestionGenerator
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_broken_or_hanging_agent_cannot_stop_the_game_and_the_ai_still_has_a_card(bool hangs)
     {
-        public async Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest r, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return []; }
-    }
-
-    [Fact]
-    public async Task An_erroring_question_generator_is_answered_by_the_built_in_questions()
-    {
-        FallbackQuestionGenerator generator = new(new BrokenGenerator(), new BuiltInQuestionGenerator(), TimeSpan.FromSeconds(5));
-        QuestionMix mix = new(1, 1, 1);
-        ContentPolicy policy = new(true);
-
-        IReadOnlyList<OnboardingQuestion> questions = await generator.GenerateAsync(new QuestionRequest(policy, mix), default);
-        Assert.True(QuestionValidator.IsValid(questions, policy, mix));
-    }
-
-    [Fact]
-    public async Task A_hanging_question_generator_times_out_into_the_built_in_questions()
-    {
-        FallbackQuestionGenerator generator = new(new HangingGenerator(), new BuiltInQuestionGenerator(), TimeSpan.FromMilliseconds(50));
-
-        IReadOnlyList<OnboardingQuestion> questions = await generator
-            .GenerateAsync(new QuestionRequest(new ContentPolicy(true), new QuestionMix(1, 1, 1)), default)
-            .WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.Equal(3, questions.Count);
-    }
-
-    [Fact]
-    public async Task A_broken_agent_cannot_stop_the_game_from_finishing()
-    {
-        // An agent that throws on everything: the questions fall back to the built-in ones and the bots just abstain.
-        Harness h = new(humans: 2, o => o.BotMessagesPerRound = 2, agent: new BrokenAgent());
-
-        await h.ThroughOnboardingAsync();
-        await h.ToAsync(TuringTownStages.Voting, 1);
-
-        // The bot's failed vote counts as an abstention, so the vote ends as soon as the humans are done.
-        DateTimeOffset before = h.Time.GetUtcNow();
-        foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(TuringTownStages.Results);
+        Harness h = new(humans: 2, o => o.BotMessagesPerRound = 2, agent: hangs ? new HangingAgent() : new BrokenAgent());
+        await h.FinishAsync(h.SpotAsync);
 
         Assert.Equal("Humans", h.Results().Winner);
-        Assert.True((h.Time.GetUtcNow() - before).TotalSeconds < h.Options.VotingSeconds + h.Options.RevealSeconds + 2);
+        Assert.All(h.Results().Rounds, r => Assert.Single(r.Cards, c => c.WasAi));
     }
 }

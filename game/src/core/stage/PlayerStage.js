@@ -18,7 +18,7 @@ import {gameFor, NIGHT_ID} from '../../minigames/games.js';
 import {hubErrorMessage} from '../gameHub.js';
 
 /** What a phone says after an answer or a vote that may still be changed. */
-export const CAN_CHANGE = 'You can change it until time is up.';
+export const CAN_CHANGE = 'You can change it until everyone is done.';
 
 /**
  * Base for a screen on a player's phone, tablet or laptop during a game. It fills the window and draws the card every
@@ -241,6 +241,9 @@ export class PlayerStage extends Scene {
     }
 
     layoutSecret(m) {
+        // HTML (a form, a chat box) is always drawn over the canvas, so it is put away while the card is up. By
+        // visibility: the form's own `display` is !important in style.css, which Phaser's setVisible cannot override.
+        this.children.list.forEach(obj => { if (obj.node) obj.node.style.visibility = this.secretCard ? 'hidden' : ''; });
         if (this.secretPill?.visible) {
             this.secretPill.setFontSize(m.type.small).setPosition(m.cx, this.secretBottom ?? m.bottom - m.pad);
         }

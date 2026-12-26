@@ -52,8 +52,8 @@ public sealed partial class GameNight : IDisposable
     /// <summary>What the Saboteur's phone is told, for the whole night (a client shows it in every game).</summary>
     internal static readonly SecretInfo SaboteurSecret = new("saboteur", "You are the Saboteur!",
         "You are secretly playing for the AI tonight. Every point you score counts for the AI team, and you win if the AI " +
-        "wins. You do not know who the AI players are, and they do not know you. In Turing Town, get the room to vote you " +
-        "out. Keep it secret until the end of the night.", GameIds.Night);
+        "wins. You do not know who the AI players are, and they do not know you. In Turing Town, write like an AI and get " +
+        "the room to pick your card. Keep it secret until the end of the night.", GameIds.Night);
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();

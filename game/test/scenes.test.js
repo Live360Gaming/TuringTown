@@ -55,3 +55,13 @@ test('no two scenes share a key', () => {
     const twice = keys.filter((key, i) => keys.indexOf(key) !== i);
     assert.deepEqual(twice, []);
 });
+
+test('no scene overwrites one of Phaser\'s own properties', () => {
+    // `this.input = <a text box>` works until the scene closes, then throws and takes the next screen down with it.
+    const own = /\bthis\.(input|events|time|scale|add|make|load|data|cameras|tweens|sound|scene|sys|cache|textures|registry|anims|children|game|renderer)\s*=[^=]/;
+    const clashes = filesUnder(src)
+        .map(file => [file, readFileSync(file, 'utf8')])
+        .filter(([, text]) => /extends (Scene|\w*Stage|\w*Screen)\b/.test(text) && own.test(text))
+        .map(([file, text]) => `${file.slice(src.length + 1)}: ${text.match(own)[0]}`);
+    assert.deepEqual(clashes, []);
+});

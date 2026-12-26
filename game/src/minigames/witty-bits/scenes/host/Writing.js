@@ -1,7 +1,8 @@
 import {HOST_CENTER_X, HOST_HEIGHT} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
-import {createTvChat} from './chat.js';
+import {writingCue} from '../../data/cues.js';
+import {createTvChat} from '../../../../core/ui/TvChat.js';
 
 // When the "hurry up" gag plays: this long before the writing time runs out.
 const HURRY_MS = 20000;
@@ -16,14 +17,16 @@ export class WittyBitsHostWriting extends HostStage {
     build() {
         const {round, lastBit} = this.session.state.data ?? {};
         this.setTitle(lastBit ? 'The Last Bit' : `Round ${round}`);
-        this.setInstruction(lastBit ? 'Everyone answers the same prompt on their phone' : 'Write something funny on your phone');
+        const cue = writingCue({round, lastBit});
+        if (cue) this.teach(cue);
+        else this.setInstruction('Write something funny on your phone');
         // With 20 s left and someone still writing (the stage ends once everyone has), the town cast hurries them along.
         const left = this.session.msLeft();
         if (left != null && left > HURRY_MS) this.sayGag('writing_hurry', 'witty-bits', left - HURRY_MS);
 
         const hint = lastBit
             ? 'Every vote you get is worth points.'
-            : round > 1 ? 'Points are doubled this round!' : 'Two prompts each. Make them laugh.';
+            : 'Answer on your phone. No real names or personal details.';
         let top = this.headerBottom + 34;
         this.platedText(HOST_CENTER_X, top, hint, textStyle('bodyOnArt', {fontSize: '30px', color: COLORS.gold}));
         top += 40;
@@ -41,7 +44,7 @@ export class WittyBitsHostWriting extends HostStage {
         // The players along the bottom, and the chat between.
         const rosterY = HOST_HEIGHT - 84;
         this.createRosterRow(rosterY, {size: 72});
-        createTvChat(this, {x: 190, y: top, w: 900, h: rosterY - 52 - top});
+        createTvChat(this, {x: 190, y: top, w: 900, h: rosterY - 52 - top}, 'Chat from your phone once your answers are in!');
         // The hurry gag goes over the end of the chat, never over the roster that shows who is still writing.
         this.gagBottom = rosterY - 56;
 

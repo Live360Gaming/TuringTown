@@ -10,13 +10,14 @@ Server to client:
 
 | Event | Payload |
 |---|---|
-| `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq, unmasked?}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
-| `RosterChanged` | `PlayerInfo[]` (also changes when someone connects, disconnects or is voted out). Anonymous seats in the lobby. Not sent for a call that changes nothing: a join retry from the connection that already holds the seat, or `SetReady` / `ChangeCharacter` with what the seat already has |
+| `StateChanged` | `{gameId, stage, round, step, endsAtUtcMs, data, seq, stageSeq, unmasked?, pausedAtUtcMs?}`. Always a **full snapshot**, never a delta. `seq` goes up with every publication and `stageSeq` with every new stage (see below) |
+| `RosterChanged` | `PlayerInfo[]` (also changes when someone connects or disconnects). Anonymous seats in the lobby. Not sent for a call that changes nothing: a join retry from the connection that already holds the seat, or `SetReady` / `ChangeCharacter` with what the seat already has |
 | `RoomChanged` | The room snapshot (settings, limits, phase, player count) when settings or limits change, and right after every `RosterChanged` (the count follows the roster). `StateChanged` never carries its own: back in the lobby after a night, the roster that follows brings it |
-| `ChatMessage` | `{id, playerId, alias, color, characterId, text, sentAtUtcMs, mentions}` (`mentions` = ids of the players it @mentions) |
+| `ChatMessage` | `{id, playerId, alias, color, characterId, text, sentAtUtcMs, mentions, round}` (`mentions` = ids of the players it @mentions, `round` = the round it was said in) |
 | `Secret` | `{kind, title, text, gameId}` (the card shows only while that game runs; `gameId` `game-night` is the whole night), sent to **one** player's connection only (the night's Saboteur). Never to the group |
-| `Typing` | `{playerId, typing}`: a player started or stopped typing in the Discussion. Humans and bots look identical, and the client drops the flag when that player's message arrives, the stage changes, or 30 s pass |
-| `Progress` | `{stageSeq, done, total}`: how many seats are done with the stage `stageSeq` (answers or votes). Only sent while that stage is on |
+| `Typing` | `{playerId, typing}`: a player started or stopped typing in a game's chat. Humans and bots look identical, and the client drops the flag when that player's message arrives, the stage changes, or 30 s pass |
+| `Progress` | `{stageSeq, done, total}`: how many seats are done with the stage `stageSeq` (answers, votes or picks). Only sent while that stage is on |
+| `YourTurn` | What this player already did, or privately needs to know, in the current stage: the same shape as `yours` in the join result (below). Sent to **one** player's connection only, never to the group. Turing Town uses it for which card is the player's own and, at its Reveal, for `total` and `place`: their points so far and their place among the humans (bots have no points, so this is never public) |
 | `SeatTaken` | Sent to the old connection when the same seat joins from a new one. That connection is out of the group, and its calls are refused |
 | `GameError` | A generic message when a game fails (for example no acceptable content could be prepared). The night skips that game and goes on, see [game-night.md](game-night.md) |
 | `RoomClosed` | `reason` (`host` when the TV closed it, `abandoned` when `RoomSweeper` did). The room's code stops working |
@@ -53,7 +54,8 @@ Client to server (a refused call throws a `HubException` with a readable message
 | `SetReady(bool ready)` | player | Lobby. Shown on the TV as a green ring and badge |
 | `ChangeCharacter(characterId)` | player | Lobby. Faces may repeat. Returns the caller's own `PlayerInfo` (the lobby roster is anonymous, so it does not carry the face) |
 | `CloseRoom()` | host | Any time. Ends the room for everyone (`RoomClosed`) |
-| `SetPaused(bool paused)` | host | A game that can pause (`IHasPause`). The stage clock stops and nobody can chat or vote until it resumes |
+| `SetPaused(bool paused)` | host | A game that can pause (`IHasPause`). The stage clock stops and nobody can chat or vote until it resumes; the state then carries `pausedAtUtcMs`. Server only for now: no screen has a pause button or shows a pause |
+| `TutorialStep(int step)` | host | Tutorial: shows that step on every screen |
 | `TutorialDone()` | host, or the leader player (to skip the intro) | Tutorial |
 | `Act(request)` | the host or a player | see above |
 | `ContinueNight(stageSeq)` | host or leader | Results: on to the night's Scoreboard, Highlights or Finale; also past the Scoreboard, the Highlights and the Finale. `stageSeq` names the screen the button was on: a press for a screen that is over is refused ("That part is already over."), and a second press for the same screen does nothing, so the night never skips a screen |

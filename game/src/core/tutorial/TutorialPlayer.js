@@ -41,9 +41,9 @@ export class TutorialPlayer {
             fontSize: '27px', align: 'center', wordWrap: {width: CAPTION_WIDTH, useAdvancedWrap: true},
         })).setOrigin(0.5, 0);
 
-        // One dot per step, the current one lit.
+        // One dot per step, the current one lit. A single step needs none.
         const gap = 26;
-        this.dots = steps.map((_, i) => scene.add.circle(HOST_CENTER_X + (i - (steps.length - 1) / 2) * gap, 504, 6, HEX.border));
+        this.dots = (steps.length > 1 ? steps : []).map((_, i) => scene.add.circle(HOST_CENTER_X + (i - (steps.length - 1) / 2) * gap, 504, 6, HEX.border));
 
         this.index = -1;
         this.finished = false;
@@ -184,12 +184,6 @@ export class TutorialPlayer {
     /** Stops everything without reporting the end (the scene is closing, e.g. the leader skipped from a phone). */
     destroy() {
         this.stop();
-    }
-
-    /** Stops and removes everything it drew, so the same screen can start another player (see Transition). */
-    dispose() {
-        this.stop();
-        [this.layer, this.title, this.caption, this.plate, ...this.dots].forEach(item => item?.destroy());
     }
 
     // The words and their plate stay on screen until the scene moves on, so the last step can still be read.

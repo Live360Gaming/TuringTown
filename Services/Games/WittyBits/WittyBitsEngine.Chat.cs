@@ -54,7 +54,7 @@ public sealed partial class WittyBitsEngine
         {
             if (!ChatOpen) return "Chat is closed right now.";
             message = new ChatMessage(Guid.NewGuid(), sender.Id, sender.Alias, sender.Color, sender.CharacterId, cleaned,
-                _clock.ToUnixMs(_clock.UtcNow), []);
+                _clock.ToUnixMs(_clock.UtcNow), [], _room.State.Round);
             _chat.Add(message);
             if (!sender.IsBot)
             {
@@ -131,6 +131,8 @@ public sealed partial class WittyBitsEngine
                 string? line = await _agent.ChatAsync(request, ct);
                 if (string.IsNullOrWhiteSpace(line) || GivesAwayAnswer(bot.Id, line, moment, ownMatchup)) continue;
 
+                // Nobody can type while the game is paused, so a name that starts to would be a bot's.
+                await _clock.WhenRunning(ct);
                 bool typingShown = false;
                 try
                 {

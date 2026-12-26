@@ -14,7 +14,7 @@ Tutorial → Writing (round 1) → Matchup ⇄ MatchupResult (one per prompt) �
 
 | Stage | What happens | Ends when | `data` |
 |---|---|---|---|
-| Tutorial | The TV plays the how-to-play while the prompts are written | host calls `TutorialDone` or the leader skips (or the safety limit) | none |
+| Tutorial | A one-line opening while the prompts are written; the rules are taught as they come up ([narration.md](narration.md#cues)) | host calls `TutorialDone` or the leader skips (or the safety limit) | none |
 | Writing | Each player answers their prompts on their phone | everyone connected (and every bot) has answered, or time runs out | `{round, lastBit, assignments: [{promptId, text, playerIds}]}` (never the answers) |
 | Matchup | One prompt's answers, with no authors; everyone else votes | everyone required has voted, or time runs out | `{round, lastBit, index, count, prompt, answers: [{id, text, missing}], authors}` |
 | MatchupResult | Who wrote what, the votes and the points | timer | `{round, lastBit, index, count, prompt, answers: [{id, text, missing, authorId, alias, votes, points, sweep}]}` |
@@ -74,7 +74,9 @@ as in Turing Town. Offline, the scripted bot picks a reaction from a short pool 
 
 ## Prompts
 
-`IWittyPromptGenerator` writes `PairRounds × N + 1` prompts during the tutorial. `WittyPromptValidator` checks them (the
+`IWittyPromptGenerator` writes `PairRounds × N + 1` prompts during the tutorial. That is only a few seconds, so after it the
+game waits at most `GameClock.ContentWait` (4 s): a round whose prompts are not ready is played on built-in ones, and the
+generated ones come in from the next round. `WittyPromptValidator` checks them (the
 count, 8-140 characters, no duplicates, no personal details, nothing mature in a family room) and every prompt passes
 `IContentFilter`; otherwise the built-in prompts (`BuiltInWittyPrompts`, with a few answers each for the scripted bots)
 are used. If not even those pass the content filter, the game reports `GameError` and the night skips it.
@@ -97,7 +99,7 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 
 | Key | Default | Meaning |
 |---|---|---|
-| `TutorialMaxSeconds` | 120 | |
+| `TutorialMaxSeconds` | 30 | |
 | `WritingSeconds` / `LastBitWritingSeconds` | 75 / 50 | |
 | `MatchupSeconds` / `MatchupResultSeconds` / `ResultsSeconds` | 25 / 5 / 15 | |
 | `PairRounds` | 2 | paired rounds before the Last Bit |
@@ -115,9 +117,9 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 
 ## Client
 
-- Phones: the Writing form is a real HTML form (like Turing Town's onboarding); each answer is sent on its own. The phone
+- Phones: the Writing form is a real HTML form (like Turing Town's); each answer is sent on its own. The phone
   remembers what it wrote so it can mark "(yours)" in the Last Bit; the server enforces it anyway.
 - TV: the prompt on a plate, answer cards (two side by side, or a grid for the Last Bit), then authors, votes and points.
-  The chat runs in a box under the cards and on the Writing screen (`scenes/host/chat.js`); the phones use the
-  shared phone chat, `core/ui/PhoneChat.js`, like Turing Town's Discussion.
+  The chat runs in a box under the cards and on the Writing screen (`core/ui/TvChat.js`); the phones use the
+  shared phone chat, `core/ui/PhoneChat.js`, like Turing Town's Lineup. The cards are `core/ui/AnswerCards.js`.
 - Music uses the shared tracks (`core/music.js`) for now (`minigames/witty-bits/music.js`).

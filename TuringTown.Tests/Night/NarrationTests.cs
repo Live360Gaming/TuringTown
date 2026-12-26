@@ -15,14 +15,14 @@ public class NarrationTests
     private static string AudioRoot() => Path.Combine(RepoRoot(), "game", "public", "audio");
 
     [Fact]
-    public void The_lists_have_113_unique_lines_in_nineteen_categories()
+    public void The_lists_have_the_expected_unique_lines_in_each_category()
     {
         IReadOnlyList<NarrationEntry> entries = NarrationManifest.Entries;
 
-        Assert.Equal(113, entries.Select(e => e.Key).Distinct().Count());
-        Assert.Equal(113, entries.Count);
-        Assert.Equal([12, 10, 5, 9, 8, 10, 4, 4, 12, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4], new[] { "introduction", "transition", "ending", "goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "game_end", "scoreboard", "nobody_buzzed", "writing_hurry",
-            "bot_caught", "bots_escaped", "sweep", "close_matchup", "buzz_right", "buzz_wrong", "highlights" }.Select(c => entries.Count(e => e.Category == c)));
+        Assert.Equal(104, entries.Select(e => e.Key).Distinct().Count());
+        Assert.Equal(104, entries.Count);
+        Assert.Equal([3, 3, 9, 8, 10, 4, 4, 12, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 12], new[] { "introduction", "ending", "goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "game_end", "scoreboard", "nobody_buzzed", "writing_hurry",
+            "bot_caught", "bots_escaped", "sweep", "close_matchup", "buzz_right", "buzz_wrong", "highlights", "cue" }.Select(c => entries.Count(e => e.Category == c)));
         Assert.All(entries, e => Assert.Matches($@"^[a-z-]+/narration/{e.Key}\.mp3$", e.File));
         Assert.All(entries, e => Assert.False(string.IsNullOrWhiteSpace(e.Transcript)));
     }
@@ -54,11 +54,8 @@ public class NarrationTests
     }
 
     [Fact]
-    public void A_transition_line_finishes_well_before_the_server_gives_up_on_it()
-    {
-        int limit = new TuringTownOptions().TransitionMaxSeconds * 1000;
-        Assert.All(NarrationManifest.Entries.Where(e => e.Category == "transition"), e => Assert.True(e.DurationMs + 3000 <= limit, e.Key));
-    }
+    public void A_cue_is_over_before_the_players_need_to_act_on_it() =>
+        Assert.All(NarrationManifest.Entries.Where(e => e.Category == "cue"), e => Assert.True(e.DurationMs <= 5000, $"{e.Key} lasts {e.DurationMs} ms"));
 
     [Fact]
     public void Every_other_goodbye_can_be_picked_and_the_last_one_is_not_repeated()

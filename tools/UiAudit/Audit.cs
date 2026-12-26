@@ -7,7 +7,7 @@ using Microsoft.Playwright;
 
 namespace UiAudit;
 
-public sealed record Options(string Mode, string Url, bool StartServer, string? Out, string? Channel, string? Before)
+public sealed record Options(string Mode, string Url, bool StartServer, string? Out, string? Channel, string? Before, string Configuration = "Release", string? Only = null)
 {
     public static Options? Parse(string[] args)
     {
@@ -15,6 +15,8 @@ public sealed record Options(string Mode, string Url, bool StartServer, string? 
         string url = "http://localhost:5299";
         bool start = false;
         string? outDir = null, channel = null, before = null;
+        string configuration = "Release";
+        string? only = null;
         for (int i = 1; i < args.Length; i++)
         {
             switch (args[i])
@@ -24,10 +26,12 @@ public sealed record Options(string Mode, string Url, bool StartServer, string? 
                 case "--out": outDir = args[++i]; break;
                 case "--channel": channel = args[++i]; break;
                 case "--before": before = args[++i]; break;
+                case "--only": only = args[++i]; break;
+                case "--configuration": configuration = args[++i]; break;
                 default: return null;
             }
         }
-        return new Options(args[0], url.TrimEnd('/'), start, outDir, channel, before);
+        return new Options(args[0], url.TrimEnd('/'), start, outDir, channel, before, configuration, only);
     }
 
     public static string FindRepoRoot()
@@ -42,7 +46,7 @@ public sealed record Options(string Mode, string Url, bool StartServer, string? 
 public static class AuditServer
 {
     /// <summary>
-    /// Short stages so a night fits in a few minutes, scripted bots (no AI calls), and short grace periods so the
+    /// Short stages so a night fits in a few minutes (the night's own screens cannot be paused, so they last as long as their captures take), scripted bots (no AI calls), and short grace periods so the
     /// scenarios can watch abandoned seats and rooms being cleared.
     /// </summary>
     public static readonly Dictionary<string, string> Settings = new()
@@ -56,10 +60,9 @@ public static class AuditServer
         ["Game__LobbyDisconnectGraceSeconds"] = "10",
         ["Game__JoinConnectGraceSeconds"] = "8",
         ["Game__HostClaimGraceSeconds"] = "8",
-        ["TuringTown__TutorialMaxSeconds"] = "20", ["TuringTown__OnboardingSeconds"] = "20", ["TuringTown__RapidFireSeconds"] = "22",
-        ["TuringTown__HotTopicSeconds"] = "20", ["TuringTown__HotSeatSeconds"] = "22", ["TuringTown__DiscussionSeconds"] = "22",
-        ["TuringTown__VotingSeconds"] = "18", ["TuringTown__RevealSeconds"] = "15", ["TuringTown__ResultsSeconds"] = "15",
-        ["TuringTown__TransitionMaxSeconds"] = "15",
+        ["TuringTown__TutorialMaxSeconds"] = "20", ["TuringTown__WritingSeconds"] = "30", ["TuringTown__QuietLineupSeconds"] = "22",
+        ["TuringTown__LineupSeconds"] = "22", ["TuringTown__FinalLineupSeconds"] = "22", ["TuringTown__LineupMinSeconds"] = "20",
+        ["TuringTown__RevealSeconds"] = "15", ["TuringTown__ResultsSeconds"] = "15",
         ["WittyBits__TutorialMaxSeconds"] = "15", ["WittyBits__PairRounds"] = "1", ["WittyBits__WritingSeconds"] = "22",
         ["WittyBits__LastBitWritingSeconds"] = "22", ["WittyBits__MatchupSeconds"] = "15", ["WittyBits__MatchupResultSeconds"] = "15",
         ["WittyBits__ResultsSeconds"] = "15",
@@ -67,19 +70,32 @@ public static class AuditServer
         ["ShoutOut__DoubleQuestions"] = "1", ["ShoutOut__ReadSeconds"] = "12", ["ShoutOut__BuzzSeconds"] = "15",
         ["ShoutOut__RebuzzSeconds"] = "12", ["ShoutOut__AnswerSeconds"] = "12", ["ShoutOut__RevealSeconds"] = "15",
         ["ShoutOut__ResultsSeconds"] = "15",
-        ["GameNight__PlanningMaxSeconds"] = "5", ["GameNight__PlanRevealSeconds"] = "15", ["GameNight__ScoreboardSeconds"] = "15",
-        ["GameNight__HighlightsSeconds"] = "15", ["GameNight__FinaleSeconds"] = "20",
+        ["GameNight__PlanningMaxSeconds"] = "5", ["GameNight__PlanRevealSeconds"] = "40", ["GameNight__ScoreboardSeconds"] = "40",
+        ["GameNight__HighlightsSeconds"] = "40", ["GameNight__FinaleSeconds"] = "40",
     };
 
-    public static async Task<Process> StartAsync(string repo, string url, string logPath)
+    /// <summary>
+    /// Shorter still, for <c>smoke</c>: one game in about a minute and a half. Its phones answer and pick at once, so most of
+    /// these are only caps.
+    /// </summary>
+    public static readonly Dictionary<string, string> SmokeSettings = new(Settings)
     {
-        string dll = Path.Combine(repo, "bin", "Release", "net11.0", "TuringTown.dll");
-        if (!File.Exists(dll)) throw new FileNotFoundException("Build the server first: dotnet build TuringTown.csproj -c Release", dll);
+        ["TuringTown__WritingSeconds"] = "20", ["TuringTown__QuietLineupSeconds"] = "15", ["TuringTown__LineupSeconds"] = "15",
+        ["TuringTown__FinalLineupSeconds"] = "15", ["TuringTown__LineupMinSeconds"] = "4", ["TuringTown__RevealSeconds"] = "5",
+        ["TuringTown__ResultsSeconds"] = "6", ["GameNight__PlanRevealSeconds"] = "6", ["GameNight__ScoreboardSeconds"] = "5",
+        ["GameNight__HighlightsSeconds"] = "5", ["GameNight__FinaleSeconds"] = "5",
+    };
+
+    public static async Task<Process> StartAsync(string repo, string url, string logPath, string configuration = "Release",
+        IReadOnlyDictionary<string, string>? settings = null)
+    {
+        string dll = Path.Combine(repo, "bin", configuration, "net11.0", "TuringTown.dll");
+        if (!File.Exists(dll)) throw new FileNotFoundException($"Build the server first: dotnet build TuringTown.csproj -c {configuration}", dll);
         if (!File.Exists(Path.Combine(repo, "wwwroot", "index.html"))) throw new FileNotFoundException("Build the game first: cd game && npm run build");
         Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
 
         var info = new ProcessStartInfo("dotnet", $"\"{dll}\"") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var (key, value) in Settings) info.Environment[key] = value;
+        foreach (var (key, value) in settings ?? Settings) info.Environment[key] = value;
         info.Environment["ASPNETCORE_URLS"] = url;
         var process = Process.Start(info) ?? throw new InvalidOperationException("could not start the server");
         var log = new StreamWriter(logPath) { AutoFlush = true };
@@ -463,9 +479,7 @@ public sealed class HostWatch : IAsyncDisposable
     public static string Key(JsonElement s)
     {
         string game = s.GetProperty("gameId").GetString()!, stage = s.GetProperty("stage").GetString()!;
-        string beat = stage == "Transition" && s.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object
-            && d.TryGetProperty("beat", out var b) ? "-" + b.GetString() : "";
-        return $"{game}-{stage}{beat}-r{s.GetProperty("round").GetInt32()}";
+        return $"{game}-{stage}-r{s.GetProperty("round").GetInt32()}";
     }
 }
 

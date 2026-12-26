@@ -9,12 +9,8 @@ import {stageTracks, TRACK} from '../../core/musicTracks.js';
 export const trackFor = stageTracks({
     Lobby: TRACK.lobby,
     Tutorial: TRACK.lobby,
-    Onboarding: TRACK.questions,
-    RapidFire: TRACK.questions,
-    HotTopic: TRACK.questions,
-    Transition: TRACK.chat,
-    Discussion: TRACK.chat,
-    Voting: TRACK.chat,
+    Writing: TRACK.questions,
+    Lineup: TRACK.chat,
     Reveal: TRACK.chat,
     Results: state => ({Humans: TRACK.victory, Bots: TRACK.defeat})[state.data?.winner] ?? null,
 });

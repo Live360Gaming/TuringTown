@@ -1,5 +1,6 @@
 import {HOST_CENTER_X} from '../../../../constants.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
+import {CUES} from '../../data/cues.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 
 const EDGES = [HEX.cyan, HEX.pink, HEX.gold, HEX.green];
@@ -13,7 +14,8 @@ export class ShoutOutHostCategories extends HostStage {
     build() {
         const {categories = [], maxPicks = 2} = this.session.state.data ?? {};
         this.setTitle('Pick your categories');
-        this.setInstruction(`Choose up to ${maxPicks} on your phone`);
+        if (maxPicks === 2) this.teach(CUES.pick);
+        else this.setInstruction(`Choose up to ${maxPicks} on your phone`);
 
         const w = 360, h = 110, gapX = 30, gapY = 30, cols = 3;
         categories.forEach((category, i) => {

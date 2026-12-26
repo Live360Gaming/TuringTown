@@ -335,15 +335,14 @@ public class AiInfrastructureTests
         GuardedLlmClient guarded = new(new FakeLlmClient(), budget, NullLogger<GuardedLlmClient>.Instance);
 
         // A model-backed agent on the guarded client: the first call works, then the game's call limit is reached.
-        FoundryBotAgent real = new(guarded, new TuringTown.Services.Storage.InMemoryBotMemoryStore(), new BotPrompts(), AiKit.Options(), NullLogger<FoundryBotAgent>.Instance);
-        FallbackBotAgent wrapped = new(real, new ScriptedBotAgent(), TimeSpan.FromSeconds(5));
+        FoundryBotAgent real = new(guarded, new BotPrompts(), AiKit.Options(), NullLogger<FoundryBotAgent>.Instance);
+        FallbackBotAgent wrapped = new(real, new AgentTimeouts(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)));
         BotContext ctx = AiKit.Ctx();
 
         Assert.NotNull(await wrapped.NextChatMessageAsync(AiKit.Chat(ctx), default));
         Assert.Null(await wrapped.NextChatMessageAsync(AiKit.Chat(ctx), default));
-        // Votes still get an answer from the scripted agent.
-        Guid? vote = await wrapped.CastVoteAsync(AiKit.Vote(ctx), default);
-        Assert.NotNull(vote);
+        // So does its card, which the engine then writes itself.
+        Assert.Null(await wrapped.WriteAnswerAsync(AiKit.Answer(ctx), default));
     }
 
     // ---------------------------------------------------------------- choosing the agents for a game
@@ -383,7 +382,7 @@ public class AiInfrastructureTests
         AiAgent<IBotAgent> agent = new(scripted, () =>
         {
             made++;
-            return new FallbackBotAgent(scripted, scripted, TimeSpan.FromSeconds(1));
+            return new FallbackBotAgent(scripted, new AgentTimeouts(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)));
         });
 
         Assert.Same(scripted, agent.For(NightAi.Scripted));
@@ -432,13 +431,13 @@ public class AiInfrastructureTests
     {
         AiOptions o = new();
         o.Calls["Chat"] = new AiCallOptions { MaxOutputTokens = 0 };
-        o.Calls["Vote"] = new AiCallOptions { TimeoutMs = -1 };
+        o.Calls["Answer"] = new AiCallOptions { TimeoutMs = -1 };
         o.Limits.MaxAiGames = 0;
 
         ValidateOptionsResult result = Validator().Validate(null, o);
 
         Assert.Contains(result.Failures!, f => f.Contains("Ai:Calls:Chat:MaxOutputTokens"));
-        Assert.Contains(result.Failures!, f => f.Contains("Ai:Calls:Vote:TimeoutMs"));
+        Assert.Contains(result.Failures!, f => f.Contains("Ai:Calls:Answer:TimeoutMs"));
         Assert.Contains(result.Failures!, f => f.Contains("Ai:Limits:MaxAiGames"));
     }
 
@@ -466,7 +465,7 @@ public class AiInfrastructureTests
         Assert.Equal(("low", 123, 8000), (ai.Calls["Chat"].ReasoningEffort, ai.Calls["Chat"].MaxOutputTokens, ai.Calls["Chat"].TimeoutMs));
         Assert.Equal(3, ai.Limits.MaxAiGames);
         // The defaults of what was not set are kept.
-        Assert.Equal(8000, ai.Calls["Vote"].TimeoutMs);
+        Assert.Equal(8000, ai.Calls["Answer"].TimeoutMs);
         Assert.Equal(("https://res.openai.azure.com", "some-deployment", "k"), (foundry.Endpoint, foundry.Deployment, foundry.ApiKey));
     }
 

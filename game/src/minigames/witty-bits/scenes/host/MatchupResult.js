@@ -2,7 +2,7 @@ import {createAvatar} from '../../../../core/characters.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
-import {cardSlots, drawAnswerCard, drawCardFooter, drawPrompt} from './cards.js';
+import {cardSlots, drawAnswerCard, drawCardFooter, drawPrompt} from '../../../../core/ui/AnswerCards.js';
 import {countUp, fadeIn, knockOut} from '../../../../core/ui/motion.js';
 
 // An answer that wins every vote crashes into the others and knocks them off the screen, once the votes have counted up.

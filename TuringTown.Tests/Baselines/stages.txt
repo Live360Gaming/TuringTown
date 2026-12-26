@@ -2,6 +2,7 @@
 # nobody acts; regenerate with TURINGTOWN_UPDATE_BASELINES=1, which keeps every line already here.
 # witty-bits Matchup is added by hand: it needs two players to answer one prompt, which a night where nobody acts never has.
 # game-night Highlights too: it shows only when the games gave a highlight or an award, and nobody scoring gives none.
+# turing-town Lineup and Reveal too: a round nobody wrote in is skipped.
 close-call Guess CloseCallGuessData
 close-call Podium CloseCallPodiumData
 close-call Spread CloseCallSpreadData
@@ -16,15 +17,11 @@ shout-out Categories CategoriesData
 shout-out Question TriviaQuestionData
 shout-out Results ShoutOutResultsData
 shout-out Tutorial none
-turing-town Discussion RoundData
-turing-town HotTopic RoundData
-turing-town Onboarding OnboardingData
-turing-town RapidFire RoundData
+turing-town Lineup LineupData
 turing-town Results ResultsData
-turing-town Reveal RevealData
-turing-town Transition TransitionData
+turing-town Reveal LineupRevealData
 turing-town Tutorial none
-turing-town Voting RoundData
+turing-town Writing TownWritingData
 witty-bits Matchup MatchupData
 witty-bits MatchupResult MatchupResultData
 witty-bits Results WittyResultsData

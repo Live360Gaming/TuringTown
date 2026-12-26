@@ -33,7 +33,7 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         this.sending = false;
         this.chat = null;
 
-        this.title = this.addText(lastBit ? 'The Last Bit' : 'Be funny!', {fontStyle: '800'});
+        this.title = this.addText(lastBit ? 'The Last Bit' : round === 2 ? 'Double points!' : 'Write something funny', {fontStyle: '800'});
         this.statusText = this.addText('', {align: 'center'});
 
         if (this.prompts.length === 0) {
@@ -43,6 +43,7 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         }
 
         this.buildForm();
+        this.setStatus('No real names or personal details.');
         this.listen(this.session, 'progress', () => this.showWaiting());
 
         // Back after a reconnect or a refresh: answers already sent (in the order of this player's prompts) are done.

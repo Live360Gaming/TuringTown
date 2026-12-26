@@ -13,12 +13,16 @@ if (options is null)
                    plain       a night with no pauses: stage timings, console errors, one TV shot per stage
                    scenarios   screen lifecycle and reconnect scenarios
                    background  the TV in a headed browser, unfocused, in a background tab, minimised and hidden
-                   all         capture, plain and scenarios (background needs a desktop session, so run it on its own)
+                   sizes       Turing Town with 4 players and 1 bot, and with 2 players and 2 bots: screenshots and coverage
+                   smoke       one short Turing Town game: every screen comes up, no console errors (CI runs this)
+                   all         capture, sizes, plain and scenarios (background needs a desktop session, so run it on its own)
                    serve       only start the server with the audit settings, until Ctrl+C (to look around by hand)
           options: --url http://localhost:5299   a running server (for example one started with: serve)
                    --start-server                start (and stop) the built server with the audit settings
+                   --configuration Debug         start the server's Debug build instead of its Release build
                    --out <dir>                   default tools/UiAudit/out/<mode>
                    --channel msedge|chrome       use an installed browser instead of Playwright's pinned Chromium
+                   --only <words>                with scenarios: only the steps whose name contains these words
                    --before <dir>                with capture: side-by-side sheets against an earlier capture run
         """);
     return 2;
@@ -29,7 +33,8 @@ Process? server = null;
 int failures = 0;
 try
 {
-    if (options.StartServer || options.Mode == "serve") server = await AuditServer.StartAsync(repo, options.Url, Path.Combine(repo, "tools", "UiAudit", "out", "server.log"));
+    if (options.StartServer || options.Mode == "serve") server = await AuditServer.StartAsync(repo, options.Url, Path.Combine(repo, "tools", "UiAudit", "out", "server.log"),
+        options.Configuration, options.Mode == "smoke" ? AuditServer.SmokeSettings : null);
     if (options.Mode == "serve")
     {
         var stop = new TaskCompletionSource();
@@ -40,7 +45,7 @@ try
     }
 
     using IPlaywright playwright = await Playwright.CreateAsync();
-    foreach (string mode in options.Mode == "all" ? ["capture", "plain", "scenarios"] : new[] { options.Mode })
+    foreach (string mode in options.Mode == "all" ? ["capture", "sizes", "plain", "scenarios"] : new[] { options.Mode })
     {
         string outDir = Path.GetFullPath(options.Out ?? Path.Combine(repo, "tools", "UiAudit", "out", mode));
         if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
@@ -52,6 +57,8 @@ try
             "capture" => await new Night(audit, capture: true).RunAsync(),
             "plain" => await new Night(audit, capture: false).RunAsync(),
             "scenarios" => await new Scenarios(audit).RunAsync(),
+            "sizes" => await new RoomSizes(audit).RunAsync(),
+            "smoke" => await new Smoke(audit).RunAsync(),
             "background" => await new Background(audit).RunAsync(),
             _ => throw new ArgumentException($"unknown mode {mode}")
         };

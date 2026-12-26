@@ -18,14 +18,6 @@ public sealed partial class BotPrompts
     [GeneratedRegex(@"\{\{([a-z_]+)\}\}")]
     private static partial Regex Placeholder { get; }
 
-    private static readonly string[] Moods =
-    [
-        "Mood for this line: curious.", "Mood for this line: a bit teasing.", "Mood for this line: relaxed.",
-        "Mood for this line: suspicious.", "Mood for this line: joking.", "Mood for this line: matter-of-fact.",
-        "Mood for this line: a little impatient.", "Mood for this line: friendly.", "Mood for this line: chatty.",
-        "Mood for this line: distracted.", "Mood for this line: playful.", "Mood for this line: dry.", "Mood for this line: upbeat."
-    ];
-
     private readonly Dictionary<string, Template> _templates;
     private readonly string[] _smallTalk;
 
@@ -88,8 +80,6 @@ public sealed partial class BotPrompts
 
     /// <summary>The tone text for the room's Family Friendly setting.</summary>
     public string Tone(ContentPolicy policy) => Get(policy.FamilyFriendly ? "tone-family" : "tone-mature").Text;
-
-    public static string RandomMood() => Moods[RandomNumberGenerator.GetInt32(Moods.Length)];
 
     private static Template Parse(string name, string raw)
     {

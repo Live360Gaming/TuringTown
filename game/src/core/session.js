@@ -11,7 +11,7 @@ import {hostSeat} from './hostSeat.js';
 import {leaveSession} from './leave.js';
 import {hideLinkBanner, showLinkBanner} from './ui/LinkBanner.js';
 import {keepRunning} from './background.js';
-import {acceptsProgress, acceptsState, mergeYou, presenceChanges, robotFor} from './sessionState.js';
+import {acceptsProgress, acceptsState, mergeYou, newerYours, presenceChanges, robotFor} from './sessionState.js';
 
 const REGISTRY_KEY = 'session';
 /** A typing indicator with no update for this long is dropped (a phone that went away mid-sentence). */
@@ -29,7 +29,7 @@ const CONNECTING = 'Connecting...';
  *
  * Events: 'state' (state), 'roster' (roster), 'room' (the lobby's settings and limits), 'chat' (message), 'transcript'
  * (the whole chat again, after a reconnect), 'typing' (Set of player ids), 'progress' ({stageSeq, done, total}),
- * 'link' ('connecting' | 'online' | 'reconnecting'), 'secret' (what only this player was told), 'gameError' (message:
+ * 'yours' (what yours() returns changed), 'link' ('connecting' | 'online' | 'reconnecting'), 'secret' (what only this player was told), 'gameError' (message:
  * the night could not start its game, shown in the lobby), and
  * 'presence' ({player, status}) with status 'disconnected' | 'reconnected' | 'removed' when someone drops, comes
  * back, or is cleared from the lobby.
@@ -70,12 +70,14 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.you = null;
         // This player's anonymous seat in the lobby roster (lobby seats carry no name, face or game id).
         this.youKey = null;
-        // What this player already did in the current stage, from the last join result (see yours()).
+        // What is this player's own in the current stage, from the last join or the server's YourTurn (see yours()).
         this.joinYours = null;
         this.progress = {stageSeq: 0, done: 0, total: 0};
         // Why the last game could not start, until the room leaves the lobby again.
         this.gameError = null;
         this.clockOffsetMs = 0;
+        // When the stage on show began (our clock), or null when this client came in while it was already on.
+        this.stageSeenAt = null;
         // Ids of players who have been revealed as bots. Empty until a bot is found.
         this.unmasked = new Set();
         // The order seats were first seen in, so everyone keeps their place (see seatedRoster).
@@ -185,6 +187,7 @@ export class GameSession extends Phaser.Events.EventEmitter {
                     this.emit('gameError', message);
                 },
                 Progress: progress => this.setProgress(progress),
+                YourTurn: yours => this.setYours(yours),
             },
         });
         return connection;
@@ -322,7 +325,7 @@ Thanks for playing. Goodbye!`);
         const fresh = !this.state || (result.state?.seq ?? 0) >= (this.state.seq ?? 0);
         this.you = result.you;
         this.youKey = result.youKey ?? null;
-        this.joinYours = result.yours ?? null;
+        this.joinYours = newerYours(this.joinYours, result.yours, result.state?.stageSeq);
         const hadChat = this.transcript.length > 0;
         this.transcript = result.transcript ?? [];
         // The server sends the chat of the game it is playing now.
@@ -339,6 +342,8 @@ Thanks for playing. Goodbye!`);
         if (result.room) this.setRoom(result.room);
         if (fresh && (!this.state || result.state.seq > this.state.seq)) this.setState(result.state);
         if (result.progress) this.setProgress(result.progress);
+        // The screen that stayed open through a reconnect hears it here.
+        if (this.joinYours) this.emit('yours', this.joinYours);
         // A refreshed phone is told its secret again; the card is not shown twice.
         this.setSecret(result.secret ?? null, {seen: !!result.secret && this.secret?.kind === result.secret.kind && this.secretSeen});
     }
@@ -347,6 +352,12 @@ Thanks for playing. Goodbye!`);
     yours() {
         const mine = this.joinYours;
         return mine && this.state && mine.stageSeq === this.state.stageSeq ? mine : null;
+    }
+
+    /** The server told only this player what is theirs in the stage that just began (it sends the state first). */
+    setYours(yours) {
+        this.joinYours = yours;
+        this.emit('yours', yours);
     }
 
     /** How many have answered, for the current stage only (a count for another stage is never shown). */
@@ -396,6 +407,7 @@ Thanks for playing. Goodbye!`);
         if (state.stage !== 'Lobby') this.gameError = null;
         const newStage = this.state?.stageSeq !== state.stageSeq;
         this.state = state;
+        if (newStage) this.stageSeenAt = this.joined ? Date.now() : null;
         // A count that arrived for this stage before the state did is kept.
         if (newStage && this.progress.stageSeq !== state.stageSeq) this.progress = {stageSeq: state.stageSeq, done: 0, total: 0};
 
@@ -499,6 +511,11 @@ Thanks for playing. Goodbye!`);
     msLeft() {
         const ends = this.state?.endsAtUtcMs;
         return ends == null ? null : Math.max(0, ends - this.serverNow());
+    }
+
+    /** Milliseconds since the current stage began, or null when this client joined in the middle and cannot know. */
+    msIntoStage() {
+        return this.stageSeenAt === null ? null : Math.max(0, Date.now() - this.stageSeenAt);
     }
 
     /** True when this player has been voted out and can only watch. */

@@ -134,6 +134,8 @@ cancellation; `GuardedLlmClient` now stops waiting at the deadline (`Task.WaitAs
 
 ## The bots seemed to know who to vote for (vote-task v7, bot-system v13)
 
+History: Turing Town has no votes any more, so its commands and tables cannot be rerun. The pair-defend tell still applies.
+
 From a real game (2 humans, 2 bots). A human wrote "You two are sus"; both bots answered as a pair and both voted the
 accuser:
 

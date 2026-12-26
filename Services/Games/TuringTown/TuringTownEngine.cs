@@ -6,24 +6,24 @@ using TuringTown.Services.Storage;
 namespace TuringTown.Services.Games;
 
 /// <summary>
-/// Runs one Turing Town game for a room: Tutorial, Onboarding, then the show (five public questions and a suspicion
-/// tap, the hot seat, the big discussion), one deciding vote, then Results. The show beats are in
-/// <c>TuringTownEngine.Show.cs</c>. The server is the only source of truth; clients just render the state and send their
-/// answers, chat lines and votes.
+/// Runs one Turing Town game for a room: a short hook, then every round everyone answers one prompt (Writing), the answers
+/// go up with no names and each player picks the one the AI wrote (Lineup, with a chat from the second round on), and the
+/// room sees which were the AI's (Reveal). Spotting an AI's card and getting your own picked are worth the same. The last
+/// round's most-picked card decides who wins; Results then shows who wrote what. The rounds are in
+/// <c>TuringTownEngine.Rounds.cs</c> and the points in <see cref="CardScoring"/>.
 ///
-/// Roles live only in the room's seats and never leave the server before the reveal.
+/// Two secrets never leave the server before Results: who is a bot, and who wrote which card. A player is told their own
+/// card alone (<see cref="YourTurn"/>).
 /// Lock order is always engine gate first, then the room's lock (the room never calls back into the engine).
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
 public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasChat, IRevealsSeats
 {
-    internal sealed class ContentUnavailableException : Exception { }
+    private sealed class ContentUnavailableException : Exception { }
 
     private readonly Room _room;
     private readonly IBotAgent _agent;
-    private readonly OnboardingFormBuilder _form;
     private readonly IShowHost _host;
-    private readonly IBotMemoryStore _memory;
     private readonly IGameArchive _archive;
     private readonly IRandomSource _random;
     private readonly Guid _gameId = Guid.NewGuid();
@@ -41,54 +41,18 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     // Writes stages to the room and pauses or resumes the game, never out of order.
     private readonly GameStages _stages;
 
-    // Everything below is guarded by _gate.
-    private readonly object _gate = new();
-    private readonly Dictionary<Guid, OnboardingAnswer[]> _answers = [];
-    private readonly Dictionary<Guid, PersonaAnswer[]> _personas = [];
-    private readonly Dictionary<Guid, OnboardingAnswer[]> _botAnswers = [];
-    private readonly List<RoundOutcome> _history = [];
-    private readonly List<ArchivedLine> _archiveChat = [];
-    private readonly Dictionary<Guid, List<string>> _ownLines = [];
-    private readonly Dictionary<Guid, double> _latencyMs = [];
-    private StyleProfile _style = StyleProfile.Empty;
-    private long _roundStartedMs;
-    private int _humanPoints, _aiPoints;
-
-    // What the night's Saboteur (a human playing for the AI, PlayerSeat.IsSaboteur) earned the AI here by being
-    // suspected and voted out. A side award, so no one's standings point at them.
-    private int _saboteurPoints;
-    private readonly Dictionary<Guid, Guid?> _votes = [];
-    private readonly Dictionary<Guid, int> _suspicion = [];
-    private RoundKind _roundKind;
-    private readonly HashSet<Guid> _unmasked = [];
-
-    // Lines that @mentioned a bot and that it has not answered yet, and a signal that wakes the bot when one arrives.
-    private readonly Dictionary<Guid, List<ChatLine>> _pendingMentions = [];
-    private readonly Dictionary<Guid, TaskCompletionSource> _mentionSignals = [];
-
-    // Bots that were mentioned and should answer soon (a mention the bot "ignores" stays in _pendingMentions only).
-    private readonly HashSet<Guid> _wake = [];
-
-    // Every chat line posted this game (guarded by _gate). The log itself is capped, so its length cannot tell a bot
-    // whether anything new was said; this count can.
-    private long _chatLines;
-    private IReadOnlyList<OnboardingQuestion> _questions = [];
-    private readonly StageSignal _stageDone = new();
-
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
     private Task _archiveTask = Task.CompletedTask;
 
-    // The bots' round notes run in the background (RecordRound). The game stops and waits for them before it clears
-    // the bots' memory, so a late note is never written after the clear.
-    private readonly List<Task> _roundNotes = [];
-    private CancellationTokenSource? _roundNotesStop;
+    // Everything the partials keep about the game is guarded by _gate.
+    private readonly object _gate = new();
+    private readonly HashSet<Guid> _unmasked = [];
 
     public TuringTownEngine(
         Room room,
         IBotAgent agent,
-        IQuestionGenerator questionGenerator,
-        IBotMemoryStore memory,
+        IShowHost host,
         IGameArchive archive,
         IContentFilter contentFilter,
         IRoomBroadcaster broadcaster,
@@ -96,16 +60,13 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         TuringTownOptions options,
         ILogger logger,
         NightContext? night = null,
-        IShowHost? host = null,
         IRandomSource? random = null)
     {
         _random = random ?? CryptoRandomSource.Instance;
-        _host = host ?? new ScriptedShowHost();
+        _host = host;
         _room = room;
         _kit = new EngineKit(room, broadcaster);
         _agent = agent;
-        _form = new OnboardingFormBuilder(questionGenerator, contentFilter, options.Mix, _random, logger, room.Code);
-        _memory = memory;
         _archive = archive;
         _contentFilter = contentFilter;
         _broadcaster = broadcaster;
@@ -118,6 +79,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         _chat = new ChatLog(options.TranscriptLimit, options.ChatMinIntervalMs);
         _logger = logger;
         _night = night;
+        _present = ConnectedHumans();
     }
 
     /// <summary>
@@ -125,22 +87,10 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     /// </summary>
     public static int BotCountFor(int humans) => humans <= 4 ? 1 : 2;
 
-    /// <summary>Identifies this game in the bot memory store.</summary>
+    /// <summary>Identifies this game in the bots' keys, for tests.</summary>
     internal Guid GameId => _gameId;
 
     public string GameKey => TuringTownModule.Id;
-
-    /// <summary>What the rounds have earned each side so far (see <see cref="TuringTownOptions.RoundPoints"/>).</summary>
-    internal TeamTotals RoundPointTotals => new(_humanPoints, _aiPoints);
-
-    /// <summary>What the Saboteur has earned the AI so far (see <see cref="TuringTownOptions.SaboteurSuspectPoints"/>), for tests.</summary>
-    internal int SaboteurPoints
-    {
-        get
-        {
-            lock (_gate) return _saboteurPoints;
-        }
-    }
 
     /// <summary>
     /// Stops the game early (the host closed the room). <see cref="PlayAsync"/> winds down and returns a failed result.
@@ -158,49 +108,28 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         {
             await _broadcaster.RosterChanged(_room);
 
-            // Question generation runs during the tutorial so the AI's latency is hidden.
-            Task<IReadOnlyList<OnboardingQuestion>> questions = _form.BuildAsync(_room.ContentPolicy, _cts.Token);
-
-            Task<RunSheet> sheet = PlanShowAsync();
-
+            // The prompts are written during the hook. That is short, so a slow AI does not hold the room up: a round whose
+            // prompt is not ready is played on a built-in one, and the AI's come in from the next round.
+            Task<IReadOnlyList<string>> planned = PlanPromptsAsync();
+            Task<string?> last = Task.FromResult<string?>(null);
             await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
-            _sheet = await sheet;
-            await TransitionAsync(ShowBeats.Survey, 0);
-            await RunOnboardingAsync(await questions);
+            await _clock.ContentReadyAsync(planned);
 
-            int round = 0;
-            Task<string>? topic = null;
-
-            if (_opt.RapidFireSeconds > 0)
+            Side winner = Side.Ai;
+            bool skipped = false;
+            for (int round = 1; round <= _opt.Rounds; round++)
             {
-                round++;
-                await RunRapidFireAsync(round);
+                await RunWritingAsync(round, await NextPromptAsync(planned, round == _opt.Rounds ? last : null), skipped);
 
-                // The host writes the hot topic from these answers while the room is busy judging them.
-                if (_opt.HotTopicSeconds > 0)
-                {
-                    ChatLine[] answers;
-                    lock (_gate)
-                        answers = RapidLines();
-                    topic = LiveTopicAsync(answers);
-                }
+                // The host writes the last prompt from everything the room wrote, while it plays the round before.
+                if (round == _opt.Rounds - 1) last = LastPromptAsync();
 
-                await RunVotingAndRevealAsync(round, final: false);
+                // Too few people wrote anything for a pick to mean something, so the round is over.
+                skipped = !DealCards(round);
+                if (skipped) continue;
+                await RunLineupAsync(round);
+                winner = await RunRevealAsync(round);
             }
-
-            if (_opt.HotTopicSeconds > 0)
-            {
-                round++;
-                await RunHotTopicAsync(round, topic);
-                await RunDiscussionAsync(round, _opt.HotSeatSeconds);
-            }
-
-            round++;
-            lock (_gate)
-                _roundKind = RoundKind.Final;
-            // The tap, meter, discussion and final lines play over their own screens, so they need no stage of their own.
-            await RunDiscussionAsync(round, _opt.DiscussionSeconds);
-            Side winner = await RunVotingAndRevealAsync(round, final: true) ?? Side.Ai;
 
             await RunResultsAsync(winner);
             won = winner;
@@ -221,208 +150,152 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         finally
         {
             await _archiveTask;
-            await StopRoundNotesAsync();
-            await ClearMemoryAsync();
         }
 
         if (won is null) return GameResult.Failed;
         lock (_gate)
         {
-            // The winning side's bonus, what each side earned in the votes, and what the Saboteur earned the AI.
-            List<Award> awards = [Award.ForTeam(won.Value, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town")];
-            if (_humanPoints != 0) awards.Add(Award.ForTeam(Side.Humans, _humanPoints, "the votes"));
-            if (_aiPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _aiPoints, "the votes"));
+            // The winning side's bonus, what each player earned, and what the AI team earned from the misses. What the
+            // Saboteur earned the AI is a side award too, so no one's standings point at them.
+            List<Award> awards = [Award.ForTeam(won.Value, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town"), .. _points.Awards("spotting and fooling")];
+            if (_aiPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _aiPoints, "blending in"));
             if (_saboteurPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _saboteurPoints, "the Saboteur"));
             return new GameResult(true, awards, GetUnmasked()) { Highlights = FinaleHighlights(), Accolades = FinaleAccolades() };
         }
     }
 
-    /// <summary>The hot seat's moment, for the Finale (under the lock): the answer shown, and whose it really was.</summary>
-    private Highlight[] FinaleHighlights() => _hotSeat is { } id && _shownAnswer is { } shown
-        ? [new Highlight("The hot seat", $"“{shown}”",
-            $"{(_shownWasTheirs == true ? "Really their answer to" : "Not their answer to")} “{_topic}”", id)]
-        : [];
+    private static string Picks(int n) => n == 1 ? "1 pick" : $"{n} picks";
+
+    /// <summary>The human answer the room most took for the AI's, for the Finale (under the lock).</summary>
+    private Highlight[] FinaleHighlights() =>
+        _played.SelectMany(r => r.Cards.Where(c => !c.WasAi).Select(c => (r.Prompt, Card: c, Picks: r.Score.Picks[c.Id])))
+            .Where(x => x.Picks > 0)
+            .OrderByDescending(x => x.Picks)
+            .Take(1)
+            .Select(x => new Highlight("Framed", $"“{x.Card.Text}”", $"A real person's answer to “{x.Prompt}” ({Picks(x.Picks)} as the AI's)", x.Card.Author))
+            .ToArray();
 
     /// <summary>
-    /// The Finale's awards from this game (under the lock): who drew the most votes, and the bot that drew the fewest.
-    /// Roles are public by the Finale, which is the only place they are shown.
+    /// The Finale's awards from this game (under the lock): whose cards were picked most, and the bot whose were picked
+    /// least. Roles are public by the Finale, which is the only place they are shown.
     /// </summary>
     private Accolade[] FinaleAccolades()
     {
-        static string Votes(int n) => n == 1 ? "1 vote" : $"{n} votes";
-        IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
+        if (_played.Count == 0) return [];
         IEnumerable<Accolade> suspected = _suspicion.Where(s => s.Value > 0)
-            .Select(s => new Accolade("Most suspected", s.Key, s.Value, $"{Votes(s.Value)} against them"));
-        IEnumerable<Accolade> disguised = seats.Where(s => s.IsBot)
-            .Select(s => (s.Id, Votes: _suspicion.GetValueOrDefault(s.Id)))
-            .Select(b => new Accolade("Master of disguise", b.Id, -b.Votes, $"An AI that drew only {Votes(b.Votes)}"));
+            .Select(s => new Accolade("Most suspected", s.Key, s.Value, $"{Picks(s.Value)} against their answers"));
+        IEnumerable<Accolade> disguised = _room.GetSeats().Where(s => s.IsBot)
+            .Select(s => new Accolade("Master of disguise", s.Id, -_suspicion[s.Id], $"An AI whose answers drew only {Picks(_suspicion[s.Id])}"));
         return [.. suspected, .. disguised];
     }
 
-    // A bot's memory only lives for one game.
-    private async Task ClearMemoryAsync()
+    // ---------------------------------------------------------------- the prompts
+
+    /// <summary>The host's prompts that pass the checks, or none when it could not write any.</summary>
+    private async Task<IReadOnlyList<string>> PlanPromptsAsync()
     {
         try
         {
-            await _memory.DeleteGameAsync(_gameId, CancellationToken.None);
+            IReadOnlyList<string> written = await _host.PlanAsync(new ShowRequest(_room.ContentPolicy, _opt.Rounds), _cts.Token);
+            List<string> usable = [];
+            foreach (string prompt in written)
+                if (await UsablePromptAsync(prompt)) usable.Add(prompt);
+            return usable;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Could not clear the bot memory of room {Room}", _room.Code);
+            _logger.LogWarning(ex, "Room {Room}: the prompts could not be written, using built-in ones", _room.Code);
+            return [];
         }
     }
 
-    private async Task RunOnboardingAsync(IReadOnlyList<OnboardingQuestion> questions)
+    /// <summary>A last prompt that follows from what the room wrote so far, or null.</summary>
+    private async Task<string?> LastPromptAsync()
     {
-        TimeSpan duration = TimeSpan.FromSeconds(_opt.OnboardingSeconds);
+        string[] answers;
         lock (_gate)
+            answers = _random.Shuffled(_played.SelectMany(r => r.Cards.Select(c => c.Text)).Concat(_answers.Values));
+        try
         {
-            _questions = questions;
-            _answers.Clear();
-            _stageDone.Reset();
+            string? prompt = await _host.TopicAsync(new TopicRequest(_room.ContentPolicy, answers), _cts.Token);
+            return prompt is not null && await UsablePromptAsync(prompt) ? prompt : null;
         }
-
-        await EnterStageAsync(TuringTownStages.Onboarding, 0, 0, duration, new OnboardingData(questions));
-        await UpdateProgressAsync();
-        await _clock.WaitAsync(duration, _stageDone.Task);
-
-        // The bots answer last, so they can match how the humans actually wrote.
-        // Answers stay private for the whole game: they only feed the bots' personas and style, and are never
-        // sent to any client.
-        await BotOnboardingAsync(questions);
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Room {Room}: the last prompt could not be written", _room.Code);
+            return null;
+        }
     }
 
-    private async Task RunDiscussionAsync(int round, int seconds)
+    private async Task<bool> UsablePromptAsync(string prompt)
     {
-        TimeSpan duration = TimeSpan.FromSeconds(seconds);
-
-        // Mentions from an earlier round are old news.
-        lock (_gate)
+        if (TownPrompts.Problem(prompt) is { } problem)
         {
-            _pendingMentions.Clear();
-            _mentionSignals.Clear();
-            _wake.Clear();
-            _roundStartedMs = _clock.ToUnixMs(_clock.UtcNow);
+            AiFallback.Count("town_prompt_validation");
+            _logger.LogWarning("Room {Room}: a Turing Town prompt was rejected: {Problem}", _room.Code, problem);
+            return false;
         }
-
-        await EnterStageAsync(TuringTownStages.Discussion, round, 0, duration, CurrentRoundData(_roundKind == RoundKind.Final ? ShowBeats.Discussion : null));
-
-        await _clock.RunStageAsync(duration, null, ct => BotSeats().Select(b => BotChatLoopAsync(b, round, ct)));
-    }
-
-    /// <summary>Stops the round notes still running (the game is over, nobody will read them) and waits for them.</summary>
-    private async Task StopRoundNotesAsync()
-    {
-        Task[] notes;
-        CancellationTokenSource? stop;
-        lock (_gate)
-        {
-            notes = _roundNotes.ToArray();
-            stop = _roundNotesStop;
-            _roundNotesStop = null;
-        }
-
-        if (stop is null) return;
-        stop.Cancel();
-        await Task.WhenAll(notes);
-        stop.Dispose();
+        return await _contentFilter.IsGameContentAllowedAsync(prompt, _room.ContentPolicy, _cts.Token);
     }
 
     /// <summary>
-    /// Hands the finished game to the (opt-in) transcript archive. Aliases and game text only: no onboarding answers, no
-    /// ids, no tokens. It runs in the background so a slow store never holds up the Results screen.
+    /// The next prompt nobody has seen this game: <paramref name="preferred"/> when it is ready, else the next planned one,
+    /// else a built-in one. If not even one of those is allowed, the game cannot be played.
     /// </summary>
-    private void ArchiveInBackground(string winner, IReadOnlyList<RoleReveal> roles)
+    private async Task<string> NextPromptAsync(Task<IReadOnlyList<string>> planned, Task<string?>? preferred)
     {
-        GameArchive archive;
-        lock (_gate)
+        List<string> choices = [];
+        if (preferred is { IsCompletedSuccessfully: true } && await preferred is { } written) choices.Add(written);
+        if (planned.IsCompletedSuccessfully) choices.AddRange(await planned);
+        if (choices.FirstOrDefault(p => !_usedPrompts.Contains(p)) is { } next)
         {
-            archive = new GameArchive(
-                _gameId,
-                _clock.UtcNow,
-                winner,
-                roles.Select(r => new ArchivedPlayer(r.Alias, r.WasBot ? "Bot" : "Human")).ToArray(),
-                _questions.Select(q => new ArchivedQuestion(q.Text, q.Kind, q.Options.Select(o => o.Text).ToArray())).ToArray(),
-                _history.ToArray(),
-                _archiveChat.ToArray());
+            _usedPrompts.Add(next);
+            return next;
         }
 
-        _archiveTask = Task.Run(async () =>
+        string[] builtIn = TownPrompts.Shuffled(_room.ContentPolicy, _random);
+        // More rounds than prompts: repeat one rather than stop the game.
+        foreach (string prompt in builtIn.Where(p => !_usedPrompts.Contains(p)).Concat(builtIn))
         {
-            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
-            try
-            {
-                await _archive.ArchiveAsync(archive, timeout.Token);
-            }
-            catch (OperationCanceledException ex)
-            {
-                _logger.LogWarning(ex, "Room {Room}: archiving the finished game was canceled or timed out", _room.Code);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Room {Room}: could not archive the finished game", _room.Code);
-            }
-        });
+            if (!await _contentFilter.IsGameContentAllowedAsync(prompt, _room.ContentPolicy, _cts.Token)) continue;
+            _usedPrompts.Add(prompt);
+            return prompt;
+        }
+
+        throw new ContentUnavailableException();
     }
-
-    private async Task RunResultsAsync(Side side)
-    {
-        // The word the clients and the archive use for the winning side (the wire says "Bots", not "Ai").
-        string winner = side == Side.Humans ? "Humans" : "Bots";
-        // Every bot is shown; the night's Saboteur stays a human here until the Finale.
-        IReadOnlyList<RoleReveal> roles = _room.GetSeats().Select(s => new RoleReveal(s.Id, s.Alias, s.IsBot)).ToArray();
-        Guid[] bots = roles.Where(r => r.WasBot).Select(r => r.PlayerId).ToArray();
-
-        ArchiveInBackground(winner, roles);
-
-        TimeSpan duration = TimeSpan.FromSeconds(_opt.ResultsSeconds);
-        await EnterStageAsync(TuringTownStages.Results, 0, 0, duration, new ResultsData(winner, roles) { HotSeatWasTheirs = _shownWasTheirs }, bots);
-        lock (_gate)
-            _unmasked.UnionWith(bots);
-        await _clock.WaitAsync(duration, _results.Done);
-    }
-
-    // ---------------------------------------------------------------- stage helpers
-
-    private Task EnterStageAsync(string stage, int round, int step, TimeSpan? duration, object? data, IEnumerable<Guid>? unmask = null) =>
-        _stages.EnterAsync(stage, round, step, duration, data, unmask);
 
     // ---------------------------------------------------------------- progress
 
-    private (string Stage, int Done, int Total) ComputeProgress()
+    /// <summary>
+    /// How many seats are done with the stage, and which signals that sets off. Call with the gate held. Bots count like
+    /// everyone else: a total of only the humans would tell everyone how many bots there are.
+    /// </summary>
+    private (int Done, int Total)? ComputeProgress()
     {
-        string stage = _room.State.Stage;
-        IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
-
-        switch (stage)
+        PlayerSeat[] required = _kit.RequiredSeats();
+        PlayerSeat[] humans = required.Where(s => !s.IsBot).ToArray();
+        switch (_room.State.Stage)
         {
-            case TuringTownStages.RapidFire:
+            // The flags as well as the stage: between two stages the room still shows the one that is over, and its count must
+            // not end the next one.
+            case TuringTownStages.Writing when _writing:
             {
-                PlayerSeat[] required = seats.Where(x => x.Alive && (x.IsBot || x.Connected)).ToArray();
-                return (stage, required.Count(x => _rapid.TryGetValue(x.Id, out string?[]? a) && a.All(v => v is not null)), required.Length);
+                int written = humans.Count(s => _answers.ContainsKey(s.Id));
+                if (written > 0 && written * 2 >= humans.Length) _halfWritten.Current.TrySetResult();
+                if (written == humans.Length) _allWritten.Current.TrySetResult();
+                // A bot that has no card this round counts as done together with the ones that do.
+                bool bots = WritingBots(_room.State.Round).All(s => _answers.ContainsKey(s.Id));
+                return (written + required.Count(s => s.IsBot && (bots || _answers.ContainsKey(s.Id))), required.Length);
             }
-            case TuringTownStages.HotTopic:
+            case TuringTownStages.Lineup when _picking:
             {
-                PlayerSeat[] required = seats.Where(x => x.Alive && (x.IsBot || x.Connected)).ToArray();
-                return (stage, required.Count(x => _topicAnswers.ContainsKey(x.Id)), required.Length);
-            }
-            case TuringTownStages.Onboarding:
-            {
-                // Bots fill in their form after the stage, so they count as done from the start: the total is every
-                // seat, like every other stage. A total of only the humans would tell everyone how many bots there are
-                // and, with the roster, the early end would too.
-                PlayerSeat[] humans = seats.Where(s => !s.IsBot && s.Connected).ToArray();
-                int bots = seats.Count(s => s.IsBot);
-                return (stage, humans.Count(s => _answers.ContainsKey(s.Id)) + bots, humans.Length + bots);
-            }
-            case TuringTownStages.Voting:
-            {
-                // Bots count too, otherwise the vote could end before they have voted.
-                PlayerSeat[] required = seats.Where(s => s.Alive && (s.IsBot || s.Connected)).ToArray();
-                return (stage, required.Count(s => _votes.ContainsKey(s.Id)), required.Length);
+                // A bot's pick is only for show, so nobody waits for it: when the last human has picked, the bots have too.
+                bool all = humans.All(s => _picks.ContainsKey(s.Id));
+                return (required.Count(s => s.IsBot ? all || _botsPicked.Contains(s.Id) : _picks.ContainsKey(s.Id)), required.Length);
             }
             default:
-                return (stage, 0, 0);
+                return null;
         }
     }
 
@@ -432,31 +305,72 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     /// </summary>
     private async Task UpdateProgressAsync()
     {
-        (string Stage, int Done, int Total) progress;
+        (int Done, int Total)? progress;
         TaskCompletionSource signal;
         long stageSeq;
         lock (_gate)
         {
             stageSeq = _room.StageSeq;
             progress = ComputeProgress();
-            signal = _stageDone.Current;
+            // While a chat still has its minimum time, or someone has only just dropped, "everyone is done" does
+            // not end the stage: they may yet come back.
+            signal = _heldOpen || _graces > 0 ? GameClock.NewSignal() : _stageDone.Current;
         }
 
-        if (progress.Stage is not (TuringTownStages.Onboarding or TuringTownStages.RapidFire or TuringTownStages.HotTopic or TuringTownStages.Voting)) return;
-
-        await _kit.ReportProgressAsync(stageSeq, progress.Done, progress.Total, signal);
+        if (progress is { } p) await _kit.ReportProgressAsync(stageSeq, p.Done, p.Total, signal);
     }
 
     /// <summary>
-    /// Call when someone connects or drops, so a vote or form is not held up by a player who left.
+    /// Call when someone connects or drops, so a stage is not held up by a player who left.
     /// </summary>
-    public Task NotifyPresenceChangedAsync() => UpdateProgressAsync();
+    /// <remarks>Someone who drops gets <see cref="TuringTownOptions.DropGraceSeconds"/> to come back (a refresh, a locked
+    /// screen) before the stage goes on without them.</remarks>
+    public Task NotifyPresenceChangedAsync()
+    {
+        lock (_gate)
+        {
+            HashSet<Guid> now = ConnectedHumans();
+            if (_present.Except(now).Any())
+            {
+                _graces++;
+                _ = EndGraceAsync();
+            }
+            _present = now;
+        }
+        return UpdateProgressAsync();
+    }
+
+    // Guarded by _gate: the humans who were connected when presence last changed, and how many drops are still being waited out.
+    private HashSet<Guid> _present;
+    private int _graces;
+
+    private HashSet<Guid> ConnectedHumans() => _room.GetSeats().Where(s => !s.IsBot && s.Connected).Select(s => s.Id).ToHashSet();
+
+    private async Task EndGraceAsync()
+    {
+        try
+        {
+            // Never run on inside the caller's lock.
+            await Task.Yield();
+            await _clock.Delay(TimeSpan.FromSeconds(_opt.DropGraceSeconds), _cts.Token);
+            lock (_gate)
+                _graces--;
+            await UpdateProgressAsync();
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The game ended first.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Room {Room}: could not end a dropped player's grace", _room.Code);
+        }
+    }
 
     // ---------------------------------------------------------------- calls from the hub (return an error message, or null)
 
     /// <summary>
-    /// Bots that have already been revealed (voted out and announced, or the game is over). A client that joins
-    /// late uses this to show them as robots. Never includes a bot whose reveal has not happened yet.
+    /// Bots that have already been revealed (from Results on). A client that joins late uses this to show them as robots.
     /// </summary>
     public IReadOnlyList<Guid> GetUnmasked()
     {
@@ -464,31 +378,45 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             return _unmasked.ToArray();
     }
 
+    /// <remarks>
+    /// Writing: <see cref="Models.YourTurn.Answers"/> is the player's answer. Lineup and Reveal:
+    /// <see cref="Models.YourTurn.Answers"/> is the number of the player's own card (null when they wrote none), and
+    /// <see cref="Models.YourTurn.Choice"/> the card they picked; the Reveal adds their points and place. It goes to that player alone.
+    /// </remarks>
     public YourTurn? YourTurn(Guid playerId, long stageSeq)
     {
         lock (_gate)
         {
-            return _room.State.Stage switch
+            switch (_room.State.Stage)
             {
-                TuringTownStages.Onboarding => new YourTurn(stageSeq, _answers.ContainsKey(playerId)),
-                TuringTownStages.RapidFire => _rapid.TryGetValue(playerId, out string?[]? mine)
-                    ? new YourTurn(stageSeq, mine.All(a => a is not null), Answers: mine.ToArray())
-                    : new YourTurn(stageSeq, false),
-                TuringTownStages.HotTopic => _topicAnswers.TryGetValue(playerId, out string? topic)
-                    ? new YourTurn(stageSeq, true, Answers: [topic])
-                    : new YourTurn(stageSeq, false),
-                TuringTownStages.Voting => _votes.TryGetValue(playerId, out Guid? vote)
-                    ? new YourTurn(stageSeq, true, vote?.ToString())
-                    : new YourTurn(stageSeq, false),
-                _ => null
-            };
+                case TuringTownStages.Writing:
+                    return _answers.TryGetValue(playerId, out string? answer)
+                        ? new YourTurn(stageSeq, true, Answers: [answer])
+                        : new YourTurn(stageSeq, false);
+                case TuringTownStages.Lineup or TuringTownStages.Reveal:
+                    string? pick = _picks.GetValueOrDefault(playerId);
+                    YourTurn yours = new(stageSeq, pick is not null, pick, [_cards.FirstOrDefault(c => c.Author == playerId)?.Id]);
+                    if (_room.State.Stage != TuringTownStages.Reveal) return yours;
+                    int total = _points[playerId];
+                    return yours with { Total = total, Place = 1 + _room.GetSeats().Count(s => !s.IsBot && _points[s.Id] > total) };
+                default:
+                    return null;
+            }
         }
+    }
+
+    /// <summary>Tells every phone, each on its own, which card is theirs in the stage that just started.</summary>
+    private Task TellOwnCardsAsync()
+    {
+        long stageSeq = _room.StageSeq;
+        return Task.WhenAll(_room.GetSeats().Where(s => !s.IsBot && s.Connected)
+            .Select(s => YourTurn(s.Id, stageSeq) is { } yours ? _broadcaster.YourTurn(_room, s.Id, yours) : Task.CompletedTask));
     }
 
     /// <summary>
     /// The host pauses (or resumes) the game. While paused the stage clock stands still, the bots stay quiet and
-    /// players cannot chat or vote. The state carries <see cref="GameState.PausedAtUtcMs"/> so every screen can show it,
-    /// and on resume the deadline moves back by however long the pause lasted.
+    /// players cannot write, pick or chat. The state carries <see cref="GameState.PausedAtUtcMs"/> so every screen can show
+    /// it, and on resume the deadline moves back by however long the pause lasted.
     /// </summary>
     public Task<string?> SetPausedAsync(bool paused) => _stages.SetPausedAsync(paused);
 
@@ -504,34 +432,4 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     public string? AwaitingContinue => _results.Awaiting;
 
     string? IAwaitsContinue.Continue() => EndResults();
-
-    public async Task<string?> SubmitOnboardingAsync(Guid playerId, IReadOnlyList<OnboardingAnswer?>? answers)
-    {
-        if (!_kit.TryGetHuman(playerId, out PlayerSeat seat)) return EngineKit.UnknownPlayer;
-        if (_room.State.Stage != TuringTownStages.Onboarding) return "The form is closed.";
-
-        IReadOnlyList<OnboardingQuestion> questions;
-        lock (_gate)
-            questions = _questions;
-
-        // Checked against the questions that were asked: unknown or missing questions, wrong option counts and
-        // unknown options, free text on a choice question, over-long or leaky text.
-        string? error = OnboardingAnswerValidator.Validate(questions, answers, _opt.AnswerMaxLength, out OnboardingAnswer[] cleaned);
-        if (error is not null) return error;
-
-        // Only free text can carry anything unwanted; a choice is just option ids from the server's own list. The texts are
-        // checked together, so the phone waits for one round trip rather than one per answer.
-        string[] texts = [.. cleaned.Select(a => a.Text).OfType<string>().Where(t => t.Length > 0)];
-        if ((await _contentFilter.CheckAllAsync(texts, _room.ContentPolicy, _cts.Token)).Contains(false))
-            return "That answer is not allowed.";
-
-        lock (_gate)
-        {
-            if (_room.State.Stage != TuringTownStages.Onboarding) return "The form is closed.";
-            _answers[playerId] = cleaned;
-        }
-
-        await UpdateProgressAsync();
-        return null;
-    }
 }

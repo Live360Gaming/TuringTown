@@ -93,12 +93,12 @@ knows no game's rules.
 
 - **A side award** counts for that side. Turing Town gives its winning side a flat bonus (`TuringTown:WinPoints`, 1000;
   the older `GameNight:TuringTownWinPoints` is still read when it is not set).
-- Turing Town also pays **per round**, doubling each round (`TuringTown:RoundPoints`: 100 for the first vote in round 1,
-  400 for the final vote in round 3; the hot seat round has no vote): the humans earn the round's value when its top
-  suspect is a bot, the AI team when it is a human (side awards too). When the night has a Saboteur, the AI also earns
-  `TuringTown:SaboteurSuspectPoints` (150) when they top the first vote and `SaboteurEliminatedPoints` (500) when they
-  are voted out in the final, as side awards: a seat award would show in the standings and point at them.
-- **Seat awards** (Witty Bits, Shout Out) count in the standings, and give each team the **average** points of its seats,
+- Turing Town also pays **per round** (`TuringTown:RoundPoints`: 250, 250, 500, 750): a player for picking an AI's card or
+  for each player who picks theirs (seat awards), and the AI team for the picks that missed (a side award, see
+  [Scoring](game-flow.md#scoring)). When the night has a Saboteur, the AI also earns `TuringTown:SaboteurSuspectPoints`
+  (150) the first time their card tops a round and `SaboteurEliminatedPoints` (500) when the last round accuses it, as
+  side awards: a seat award would show in the standings and point at them.
+- **Seat awards** (every game) count in the standings, and give each team the **average** points of its seats,
   so a table of four humans does not beat one bot just by having more players. The Saboteur's seat counts for the AI
   (`PlayerSeat.OnAiSide`).
 - The Finale names the side with the higher total.
@@ -114,7 +114,7 @@ then each award to its best candidate who has none yet, so one player never take
 
 | Game | Highlight | Award |
 |---|---|---|
-| Turing Town | "The hot seat": the answer shown, and whether it was theirs | "Most suspected" (votes drawn), "Master of disguise" (the AI that drew the fewest) |
+| Turing Town | "Framed": the human answer most picked as the AI's | "Most suspected" (picks drawn), "Master of disguise" (the AI that drew the fewest) |
 | Witty Bits | "Crowd favourite": the answer with the most votes | "Funniest" (votes won) |
 | Shout Out | "Stumped the room": a question nobody got right | "Trivia brain" (right answers) |
 | Close Call | "Bullseye": the closest guess for its question's size | "Human calculator" (times closest) |
@@ -144,11 +144,11 @@ Who is an AI must stay hidden until Turing Town reveals it, even when Witty Bits
   The line is sanitised and dropped if it gives the AI away. Offline it is `ScriptedGameNightPlanner`; on the real AI,
   `FoundryGameNightPlanner` (see [ai-agents.md](ai-agents.md)).
 - **One side on the scoreboard, but each bot plays alone.** No bot is told how many bots there are or that it has a team
-  (see [ai-agents.md](ai-agents.md)). Each game seats fresh agents (a bot's per-game memory is cleared at the end of every
-  game), but every bot request in every game carries the night's `TeamContext` (`NightContext.Snapshot()`): the goal (earn
+  (see [ai-agents.md](ai-agents.md)). Each game seats fresh agents (nothing a bot knew in
+  one game carries over), but every bot request in every game carries the night's `TeamContext` (`NightContext.Snapshot()`): the goal (earn
   as many points as you can), the games and which one is on, the standings, the team totals **only once they are
   public**, and highlights the whole room saw (Turing Town reveals, the answers that won Witty Bits matchups). It never says
-  which seat is a bot, so inside Turing Town a bot still does not know who its teammate is (`BotKnowledgeTests`).
+  which seat is a bot, so inside Turing Town a bot still does not know who else is one (`BotKnowledgeTests`).
 - The real AI or the scripted bots are chosen **once per night** (`NightAiSelector`), so a budget running out never changes
   the bots mid-night.
 
@@ -205,6 +205,7 @@ The optional `GameNight` section (`GameNightOptions`):
 4. Add `minigames/<id>/` on the client; core finds it by folder, so no core file changes:
    - `index.js` exporting `SCENES`, the scenes keyed `<GameId>Host<Stage>` and `<GameId>Player<Stage>` (a tutorial is
      `core/stage/HostTutorial.js` and `PlayerTutorial.js` with the game's steps);
+   - `data/cues.js` for the rules it teaches as they come up, shown with `HostStage.teach` (see [narration.md](narration.md#cues));
    - `game.js` exporting `GAME = {id, trackFor}` (the music for each stage, from its `music.js`: a `stageTracks({Stage: TRACK.name})` table), plus the optional hooks
      `narrationScope(state)` and `showsSecret(state)` (see `minigames/games.js`);
    - `api.js` with one function per action, over `session.act(action, payload)`;

@@ -464,3 +464,37 @@ public class WittyBitsFlowTests
         Assert.Null(WittyPromptValidator.Problem([new WittyPrompt("A cheeky prompt for adults", true)], new ContentPolicy(false), 1));
     }
 }
+
+/// <summary>A slow AI never holds the room up after the short opening (see GameClock.ContentReadyAsync).</summary>
+public class WittyBitsSlowPromptsTests
+{
+    private sealed class SlowPrompts : IWittyPromptGenerator
+    {
+        public TaskCompletionSource<IReadOnlyList<WittyPrompt>> Written { get; } = new();
+        public int Count { get; private set; }
+
+        public Task<IReadOnlyList<WittyPrompt>> GenerateAsync(WittyPromptRequest request, CancellationToken ct)
+        {
+            Count = request.Count;
+            return Written.Task.WaitAsync(ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_round_starts_on_built_in_prompts_and_the_next_one_uses_the_generated_ones()
+    {
+        SlowPrompts slow = new();
+        WittyHarness h = new(humans: 3, prompts: slow);
+        await h.ToAsync(WittyBitsStages.Tutorial);
+        Assert.Null(h.Engine.TutorialDone());
+        await h.ToAsync(WittyBitsStages.Writing, 1);
+
+        Assert.All(h.Writing.Assignments, a => Assert.DoesNotContain("Generated", a.Text));
+        Assert.Equal(h.Writing.Assignments.Count, h.Writing.Assignments.Select(a => a.Text).Distinct().Count());
+
+        slow.Written.SetResult([.. Enumerable.Range(1, slow.Count).Select(i => new WittyPrompt($"Generated prompt number {i}", false))]);
+        await h.ToAsync(WittyBitsStages.Writing, 2);
+        Assert.All(h.Writing.Assignments, a => Assert.StartsWith("Generated", a.Text));
+        h.Engine.Cancel();
+    }
+}

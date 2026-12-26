@@ -9,7 +9,7 @@ public sealed class ShoutOutOptions
     public const string SectionName = "ShoutOut";
 
     /// <summary>Safety limit for the tutorial. The host normally ends it earlier.</summary>
-    public int TutorialMaxSeconds { get; set; } = 90;
+    public int TutorialMaxSeconds { get; set; } = 30;
 
     /// <summary>The category vote.</summary>
     public int CategoriesSeconds { get; set; } = 20;

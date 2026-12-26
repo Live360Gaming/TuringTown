@@ -35,7 +35,7 @@ line is generated.
 Each sentence is spoken on its own and joined with a pause (`pauses` in `voice.json`). A line with a `speaker` takes
 that character's voice from `cast`.
 
-A transition line must end 3 s before `TransitionMaxSeconds` (Turing Town's options). `generate` reports a longer one
+A cue (category `cue`) must last at most 4 s. `generate` reports a longer one
 and exits with an error. Shorten the transcript or raise `speed`.
 
 ## Files

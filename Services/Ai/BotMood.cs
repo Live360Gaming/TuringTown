@@ -7,11 +7,7 @@ public enum MoodEvent
 {
     /// <summary>A line that mentions the bot sounds like an accusation.</summary>
     Accused,
-    /// <summary>The bot was drawn for the hot seat.</summary>
-    HotSeat,
-    /// <summary>The suspicion vote that just ended put the bot at the top of the meter.</summary>
-    Suspected,
-    /// <summary>The vote that just ended was decided by one vote or less.</summary>
+    /// <summary>The vote (or round of picks) that just ended was decided by one vote or less.</summary>
     CloseVote,
     /// <summary>Witty Bits: every vote went to the bot's answer.</summary>
     AnswerSwept,
@@ -24,8 +20,8 @@ public enum MoodEvent
 }
 
 /// <summary>
-/// The bots' moods, moved by what happens in the game instead of drawn at random: an accusation stings, the hot seat
-/// rattles, a won matchup pleases. A mood fades after <see cref="Lasts"/> or after the bot has spoken
+/// The bots' moods, moved by what happens in the game instead of drawn at random: an accusation stings, a close
+/// round excites, a won matchup pleases. A mood fades after <see cref="Lasts"/> or after the bot has spoken
 /// <see cref="LinesItLasts"/> lines; a stronger event replaces a weaker one. It holds aliases of nobody and never a role:
 /// only the event, as the whole room saw it. Thread safe: chat, votes and bot turns run on different tasks.
 /// </summary>
@@ -37,16 +33,14 @@ public sealed partial class BotMoods(Func<DateTimeOffset> now)
     /// <summary>How many lines a mood colours before it fades.</summary>
     public const int LinesItLasts = 2;
 
-    private sealed record Feeling(string Word, string Reason, int Strength, DateTimeOffset Until, int LinesLeft);
+    private sealed record Feeling(MoodEvent Event, string Word, string Reason, int Strength, DateTimeOffset Until, int LinesLeft);
 
     // How a human player would feel at each event (a bot playing human feels the same: being caught out is news to it
     // too). Words a human would use for themselves; BotOutputGuard strips any of them used as a label ("salty: ...").
     private static readonly Dictionary<MoodEvent, (string Word, string Reason, int Strength)> Table = new()
     {
         [MoodEvent.Accused] = ("prickly", "someone just called you out in the chat", 3),
-        [MoodEvent.HotSeat] = ("rattled", "you are on the hot seat and everyone is reading the answer under your name", 4),
-        [MoodEvent.Suspected] = ("defensive", "the suspicion meter now points at you more than anyone", 3),
-        [MoodEvent.CloseVote] = ("wired", "the last vote came down to a single vote", 1),
+        [MoodEvent.CloseVote] = ("wired", "the last round came down to a single pick", 1),
         [MoodEvent.AnswerSwept] = ("gloating", "every single vote went to your answer", 4),
         [MoodEvent.AnswerWon] = ("pleased", "your answer just won its matchup", 3),
         [MoodEvent.AnswerLost] = ("salty", "your answer just lost its matchup", 3),
@@ -67,8 +61,19 @@ public sealed partial class BotMoods(Func<DateTimeOffset> now)
         lock (_gate)
         {
             if (_feelings.TryGetValue(bot, out Feeling? current) && current.Until > at && current.Strength > strength) return;
-            _feelings[bot] = new Feeling(word, reason, strength, at + Lasts, LinesItLasts);
+            _feelings[bot] = new Feeling(what, word, reason, strength, at + Lasts, LinesItLasts);
         }
+    }
+
+    /// <summary>
+    /// Drops the moods <paramref name="what"/> left, whoever has them. For a new round's chat: "someone just called you out"
+    /// is not true any more, and a bot that is prickly before anyone has spoken stands out.
+    /// </summary>
+    public void Forget(MoodEvent what)
+    {
+        lock (_gate)
+            foreach (Guid bot in _feelings.Where(f => f.Value.Event == what).Select(f => f.Key).ToArray())
+                _feelings.Remove(bot);
     }
 
     /// <summary>The bot's mood as a prompt sentence ("Mood for this line: prickly, because ..."), or null when it has none.</summary>

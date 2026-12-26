@@ -32,8 +32,7 @@ test('the results music follows the winner, from the humans\' side', () => {
 });
 
 test('every game picks only tracks that exist', () => {
-    const stages = ['Lobby', 'Tutorial', 'Planning', 'Scoreboard', 'Highlights', 'Onboarding', 'RapidFire', 'HotTopic',
-        'Transition', 'Discussion', 'Voting', 'Reveal', 'Writing', 'Matchup', 'MatchupResult', 'Categories', 'Question',
+    const stages = ['Lobby', 'Tutorial', 'Planning', 'Scoreboard', 'Highlights', 'Lineup', 'Reveal', 'Writing', 'Matchup', 'MatchupResult', 'Categories', 'Question',
         'Buzzed', 'AnswerReveal', 'Guess', 'Spread', 'Podium', 'Results', 'Finale'];
     for (const trackFor of [turingTown, night, wittyBits, shoutOut, closeCall]) {
         for (const stage of stages) {

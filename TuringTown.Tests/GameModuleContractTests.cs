@@ -57,6 +57,7 @@ public class GameModuleContractTests
 
         // Told to one player alone, so never in the broadcasts.
         public Task Secret(Room room, Guid playerId, SecretInfo secret) => Task.CompletedTask;
+        public Task YourTurn(Room room, Guid playerId, YourTurn yours) => Task.CompletedTask;
     }
 
     /// <summary>The app with a fake clock and a recording broadcaster; one game of <paramref name="gameId"/> in a room.</summary>

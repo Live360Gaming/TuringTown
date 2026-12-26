@@ -22,9 +22,6 @@ public sealed class BotVoice
     /// <summary>How often the bot lets a turn pass without writing (a quiet person reads more than they type).</summary>
     public int QuietPercent { get; }
 
-    /// <summary>How often a free turn is spent @mentioning someone.</summary>
-    public int MentionPercent { get; }
-
     private readonly string[] _fillers;
 
     private BotVoice(Random rng, double lowercaseShare, double punctuationRate, double emojiShare, bool hasSamples)
@@ -36,7 +33,6 @@ public sealed class BotVoice
         TypoPercent = rng.Next(0, 9);
         FillerPercent = rng.Next(10, 35);
         QuietPercent = rng.Next(10, 40);
-        MentionPercent = rng.Next(12, 30);
         _fillers = FillerPool.OrderBy(_ => rng.Next()).Take(2).ToArray();
     }
 
@@ -44,22 +40,11 @@ public sealed class BotVoice
     public static BotVoice For(Guid botId, StyleProfile style) =>
         new(new Random(Seed(botId)), style.LowercaseShare, style.PunctuationRate, style.EmojiShare, style.MedianLength > 0);
 
-    /// <summary>A voice for answering the form, from the humans' raw text answers.</summary>
-    public static BotVoice For(Guid botId, IReadOnlyList<string> humanTexts)
-    {
-        string[] texts = humanTexts.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
-        int chars = texts.Sum(t => t.Length);
-        double lowercase = texts.Length == 0 ? 0 : texts.Count(t => !t.Any(char.IsUpper)) / (double)texts.Length;
-        double punctuation = chars == 0 ? 0 : texts.Sum(t => t.Count(char.IsPunctuation)) / (double)chars;
-        double emoji = texts.Length == 0 ? 0 : texts.Count(t => t.Any(char.IsSurrogate)) / (double)texts.Length;
-        return new BotVoice(new Random(Seed(botId)), lowercase, punctuation, emoji, texts.Length > 0);
-    }
-
     private static int Seed(Guid id) => BitConverter.ToInt32(id.ToByteArray(), 0) ^ BitConverter.ToInt32(id.ToByteArray(), 12);
 
     /// <summary>
     /// Writes <paramref name="text"/> the way this bot types. Put any "@Alias" mention in front of the result, never
-    /// through here, so the alias stays exact. <paramref name="chat"/> allows fillers and emoji (not used on the form).
+    /// through here, so the alias stays exact. <paramref name="chat"/> allows fillers and emoji (not used on a card).
     /// </summary>
     public string Apply(string text, IRandomSource rng, bool chat = true)
     {

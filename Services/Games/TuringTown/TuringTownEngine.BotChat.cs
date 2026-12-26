@@ -3,10 +3,13 @@ using TuringTown.Services.Ai;
 
 namespace TuringTown.Services.Games;
 
-// How the bots chat in the discussion: each one's loop of waiting its turn, asking its agent (or sitting a quiet turn
+// How the bots chat in the Lineup: each one's loop of waiting its turn, asking its agent (or sitting a quiet turn
 // out), typing for as long as a person would and posting, paced to the humans and stopping before the end.
 public sealed partial class TuringTownEngine
 {
+    // Guarded by _gate: how long each bot's agent usually takes to answer.
+    private readonly Dictionary<Guid, double> _latencyMs = [];
+
     private async Task BotChatLoopAsync(PlayerSeat bot, int round, CancellationToken ct)
     {
         try
@@ -21,7 +24,7 @@ public sealed partial class TuringTownEngine
             {
                 // Keeping pace with the room: once this bot has said as much as the humans have, it waits for them
                 // (unless someone is speaking to it).
-                if (posted >= PaceBudget() && !HasWakeMention(bot))
+                if (posted >= PaceBudget(bot.Id, round) && !HasWakeMention(bot))
                 {
                     await _clock.Delay(TimeSpan.FromMilliseconds(Math.Max(250, _opt.BotChatMinDelayMs)), ct);
                     continue;
@@ -29,13 +32,9 @@ public sealed partial class TuringTownEngine
 
                 await WaitForTurnAsync(bot, ct);
 
-                // Too close to the end to think of a line and type it. Like a person the timer catches mid-sentence, the
-                // bot just shows as typing until the discussion ends, with no message and no call to the agent.
-                if (DiscussionLeft() is { } left && left < LastLineCutoff(bot))
-                {
-                    await TypeUntilTheEndAsync(bot, left, ct);
-                    break;
-                }
+                // Too close to the end to think of a line and type it: this bot is done. It shows nothing, since every bot
+                // "typing" to the bell without a message was a tell.
+                if (ChatLeft() is { } left && left < LastLineCutoff(bot)) break;
 
                 // Nothing said since this bot last asked, and nobody waiting on it: asking again would almost always come
                 // back SKIP, and every ask is a paid model call. Like a person in a quiet chat it waits; after a couple of
@@ -66,12 +65,10 @@ public sealed partial class TuringTownEngine
                         pending.Clear();
                     }
 
-                    // Aliases only. A bot is never told who is human and who is a bot.
-                    BotContext context = BuildContext(bot, round);
-                    request = new ChatRequest(bot.Alias, _room.ContentPolicy, round,
-                        RecentLines(), mentions, context.AlivePlayers, context)
+                    // Aliases only. A bot is never told who is human and who is a bot, nor who wrote any card but its own.
+                    request = new ChatRequest(_room.ContentPolicy, _prompt, _cards.Select(c => new LineupCard(c.Id, c.Text)).ToArray(),
+                        _cards.First(c => c.Author == bot.Id).Id, RecentLines(), mentions, BuildContext(bot, round))
                     {
-                        RoundNote = RoundNote(bot),
                         Mood = _moods.Describe(bot.Id)
                     };
                 }
@@ -87,6 +84,9 @@ public sealed partial class TuringTownEngine
                     if (line is null) continue;
                     line = PromptText.NormalizeDashes(line);
 
+                    // Nobody can type while the game is paused, so a name that starts to would be a bot's.
+                    await _clock.WhenRunning(ct);
+
                     // "Typing" only once there is a line to type: shown while the model thinks, it was followed by nothing
                     // whenever the bot stayed quiet. The thinking time is already taken out of the pause before the turn
                     // (ShortenedBy). Near the end the typing is shortened so the line still lands before the timer.
@@ -94,7 +94,7 @@ public sealed partial class TuringTownEngine
                     typingShown = true;
                     TimeSpan typing = FitTyping(
                         TimeSpan.FromMilliseconds(TypingTargetMs(bot.Id, line.Length, _opt.BotTypingMsPerChar, _opt.BotTypingMaxMs, Random.Shared.NextDouble())),
-                        DiscussionLeft(), TimeSpan.FromMilliseconds(_opt.BotEndMarginMs));
+                        ChatLeft(), TimeSpan.FromMilliseconds(_opt.BotEndMarginMs));
                     if (typing > TimeSpan.Zero) await _clock.Delay(typing, ct);
 
                     error = await PostChatAsync(bot, line, ct);
@@ -102,7 +102,7 @@ public sealed partial class TuringTownEngine
 
                 finally
                 {
-                    // Also when the discussion ends mid-typing. The client drops it when the message arrives too.
+                    // Also when the Lineup ends mid-typing. The client drops it when the message arrives too.
                     if (typingShown) await _broadcaster.Typing(_room, bot.Id, false);
                 }
 
@@ -122,7 +122,7 @@ public sealed partial class TuringTownEngine
         }
         catch (OperationCanceledException)
         {
-            // The discussion ended.
+            // The Lineup ended.
         }
         catch (Exception ex)
         {
@@ -130,32 +130,14 @@ public sealed partial class TuringTownEngine
         }
     }
 
-    /// <summary>
-    /// Shows the bot as typing for the rest of the discussion and sends nothing: the end-of-round look of someone still
-    /// writing when the timer runs out. The indicator is cleared when the discussion ends.
-    /// </summary>
-    private async Task TypeUntilTheEndAsync(PlayerSeat bot, TimeSpan left, CancellationToken ct)
-    {
-        await _broadcaster.Typing(_room, bot.Id, true);
-        try
-        {
-            await _clock.Delay(left, ct);
-        }
-        catch (OperationCanceledException)
-        {
-            // The discussion ended, as expected.
-        }
-        finally
-        {
-            await _broadcaster.Typing(_room, bot.Id, false);
-        }
-    }
+    /// <summary>How long is left in the Lineup, not counting a pause, or null outside one.</summary>
+    private TimeSpan? ChatLeft() => TimeLeft(TuringTownStages.Lineup);
 
-    /// <summary>How long is left in the discussion, not counting a pause, or null outside a timed discussion.</summary>
-    private TimeSpan? DiscussionLeft()
+    /// <summary>How long is left in <paramref name="stage"/>, not counting a pause, or null when it is not running.</summary>
+    private TimeSpan? TimeLeft(string stage)
     {
         GameState s = _room.State;
-        if (s.Stage != TuringTownStages.Discussion || s.EndsAtUtcMs is not { } end) return null;
+        if (s.Stage != stage || s.EndsAtUtcMs is not { } end) return null;
         long now = s.PausedAtUtcMs ?? _clock.ToUnixMs(_clock.UtcNow);
         return TimeSpan.FromMilliseconds(Math.Max(0, end - now));
     }
@@ -181,28 +163,43 @@ public sealed partial class TuringTownEngine
 
     /// <summary>
     /// How many lines this bot may have said by now. Normally the per-round budget; with <see cref="TuringTownOptions.BotPaceToHumans"/>
-    /// it follows the humans: about 1.3x what a living human has said this round, and at least one.
+    /// it follows the humans: about 1.3x what one of them has said this round, so nothing while they are all silent.
     /// </summary>
-    private int PaceBudget()
+    private int PaceBudget(Guid bot, int round)
     {
         if (_opt.BotPaceToHumans != true) return _opt.BotMessagesPerRound;
 
         lock (_gate)
         {
-            IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
-            HashSet<Guid> humans = seats.Where(s => !s.IsBot).Select(s => s.Id).ToHashSet();
-            int living = Math.Max(1, seats.Count(s => !s.IsBot && s.Alive));
-            int lines = _chat.Snapshot().Count(m => m.SentAtUtcMs >= _roundStartedMs && humans.Contains(m.PlayerId));
-            return PacedBudget(lines, living, _opt.BotMessagesPerRound);
+            HashSet<Guid> humans = _room.GetSeats().Where(s => !s.IsBot).Select(s => s.Id).ToHashSet();
+            int lines = _chat.Snapshot().Count(m => m.SentAtUtcMs >= _chatOpenedMs && humans.Contains(m.PlayerId));
+            if (_paceRound != round)
+            {
+                _paceRound = round;
+                _paceOrder = _random.Shuffled(_cards.Where(c => c.WasAi).Select(c => c.Author));
+            }
+            return PacedBudget(lines, humans.Count, _opt.BotMessagesPerRound, Array.IndexOf(_paceOrder, bot), _paceOrder.Length);
         }
     }
 
+    // Guarded by _gate: the bots with a card in the order they join this round's chat, drawn anew every round.
+    private Guid[] _paceOrder = [];
+    private int _paceRound;
+
     /// <summary>
-    /// The paced budget: about 1.3x the lines a living human has said this round, at least one, at most
-    /// <paramref name="perRound"/>. The bot playground uses it too.
+    /// The paced budget: about 1.3x the lines a human has said this round, none while no human has typed (a
+    /// room talking aloud would know whoever types is the bot), at most
+    /// <paramref name="perRound"/>. The first bot (<paramref name="place"/> 0 of <paramref name="bots"/>) may answer the first
+    /// line; each later one needs some more, so that they do not all speak up right after the same line. The bot playground
+    /// uses it too.
     /// </summary>
-    internal static int PacedBudget(int humanLines, int livingHumans, int perRound) =>
-        Math.Clamp((int)Math.Ceiling(humanLines / (double)Math.Max(1, livingHumans) * 1.3), 1, perRound);
+    internal static int PacedBudget(int humanLines, int humans, int perRound, int place = 0, int bots = 1)
+    {
+        if (humanLines <= 0) return 0;
+        double share = humanLines / (double)Math.Max(1, humans) * 1.3;
+        double behind = Math.Max(0, place) / (double)Math.Max(1, bots);
+        return Math.Clamp((int)Math.Ceiling(share - behind), 0, perRound);
+    }
 
     private bool HasWakeMention(PlayerSeat bot)
     {
@@ -214,7 +211,7 @@ public sealed partial class TuringTownEngine
     internal const int MaxQuietTurns = 2;
 
     /// <summary>
-    /// The least discussion time left for a bot to start a line: <see cref="TuringTownOptions.BotLastLineMs"/>, or longer
+    /// The least time left for a bot to start a line: <see cref="TuringTownOptions.BotLastLineMs"/>, or longer
     /// when this bot's agent usually takes longer than that to answer (typing can shrink to nothing, the answer cannot), so
     /// it does not pay for a line that would arrive after the chat has closed.
     /// </summary>
