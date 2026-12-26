@@ -47,6 +47,10 @@ jobs:
       - name: Build and test backend
         run: dotnet test TuringTown.slnx --configuration Release
 
+      # `dotnet test` builds only the tests and what they use, so the playground and the browser checks are built here.
+      - name: Build the tools
+        run: dotnet build TuringTown.slnx --configuration Release
+
       # One short game in a real browser, on the frontend and server built above: a screen that throws passes every unit
       # test. See tools/UiAudit/README.md.
       - name: Install Chromium
