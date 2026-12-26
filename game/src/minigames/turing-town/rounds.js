@@ -1,8 +1,8 @@
 // The words both the TV and the phones need for a round, and what a round did for one player. Pure, so game/test can
 // check it. `data` is the server's stage data (Services/Games/TuringTown/TuringTownData.cs).
 
-/** "Round 3 of 4: 500 points". The first round does not talk about points yet. */
-export const roundTitle = ({round, rounds, value} = {}) => `Round ${round} of ${rounds}${round > 1 ? `: ${value} points` : ''}`;
+/** "Round 3 of 4: 500 points", or without the points when no `value` is given. The first round does not talk about points yet. */
+export const roundTitle = ({round, rounds, value} = {}) => `Round ${round} of ${rounds}${round > 1 && value != null ? `: ${value} points` : ''}`;
 
 /** The TV's line under the prompt while everyone writes: what decides the last round, else why a round was skipped. */
 export function writingNote({round, rounds, skipped} = {}) {

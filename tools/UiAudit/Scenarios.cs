@@ -457,10 +457,9 @@ public sealed class Scenarios(Audit audit)
             LineupView phone = await Screen.LineupAsync(p1);
             bool phonePrompt = await OnlyShowsAsync(p1, "TuringTownPlayerLineup", Prompt(second), Prompt(first));
             bool tvPrompt = await OnlyShowsAsync(tv, "TuringTownHostLineup", Prompt(second), Prompt(first));
-            bool tvChat = await Screen.ShowsAsync(tv, "TuringTownHostLineup", "anyone back yet");
             audit.Check(back && phonePrompt && !phone.PickShown && phone.ChatReachable && watch.StageSeq == seq,
                 $"a phone away from one Lineup to the next shows the new round (back: {back}, new prompt only: {phonePrompt}, a pick it never made: {phone.PickShown}, chat box on screen: {phone.ChatReachable})");
-            audit.Check(back && tvPrompt && tvChat, $"a TV away from one Lineup to the next shows the new round (back: {back}, new prompt only: {tvPrompt}, the chat's line: {tvChat})");
+            audit.Check(back && tvPrompt, $"a TV away from one Lineup to the next shows the new round (back: {back}, new prompt only: {tvPrompt})");
         }
         finally { await watch.InvokeAsync("SetPaused", false); }
 

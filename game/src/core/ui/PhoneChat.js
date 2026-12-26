@@ -5,11 +5,15 @@ import {COLORS} from '../theme.js';
 import {hubErrorMessage} from '../gameHub.js';
 import {buzz} from '../haptics.js';
 
+// The least a phone's chat log shrinks to: the newest line and a bit of the one before.
+const MIN_FEED = 76;
+
 /**
  * The screen's own content (`main`, which scrolls when it does not fit) and the chat log (`feed`): side by side on a
- * wide short screen, else the content on top. `roomy`: the content needs most of the height (answers to vote on).
+ * wide short screen, else the content on top. `need` is the height the content wants (answers to read and tap): it gets
+ * that first and the log takes what is left, never less than MIN_FEED. Without it they share the height.
  */
-export function splitForChat(m, content, roomy) {
+export function splitForChat(m, content, need = null) {
     const gap = m.space.md;
     if (m.columns === 2) {
         const mainW = Math.round(content.w * 0.56);
@@ -18,7 +22,8 @@ export function splitForChat(m, content, roomy) {
             feed: {x: content.x + mainW + gap * 1.5, y: content.y, w: content.w - mainW - gap * 1.5, h: content.h},
         };
     }
-    const feedH = Math.max(110, Math.round(content.h * (roomy ? 0.34 : 0.5)));
+    const half = Math.max(110, Math.round(content.h * 0.5));
+    const feedH = need === null ? half : Math.min(half, Math.max(MIN_FEED, content.h - need - gap));
     const mainH = Math.max(0, content.h - feedH - gap);
     return {
         main: {...content, h: mainH},

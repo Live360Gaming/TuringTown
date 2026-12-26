@@ -135,7 +135,7 @@ export class WittyBitsPlayerWriting extends PlayerStage {
         const formOpen = this.form?.active;
         if (!formOpen) {
             // Done writing: the message on top and the room's chat under it.
-            const {main, feed} = this.chat ? splitForChat(m, content, false) : {main: content};
+            const {main, feed} = this.chat ? splitForChat(m, content) : {main: content};
             this.fitBlock(this.title, m.type.title, main.w);
             this.fitBlock(this.statusText, m.type.heading, main.w);
             this.stack([this.title, this.statusText], main);

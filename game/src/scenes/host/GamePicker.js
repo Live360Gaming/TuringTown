@@ -4,13 +4,12 @@ import {COLORS, textStyle} from "../../core/theme.js";
 import {drawPlate} from "../../core/ui/Plate.js";
 import {lineupLine} from "../../core/lineup.js";
 
-// The games panel under the TV lobby's marquee: the night's lineup line, a hint, a row of chips (AI picks, then one per
+// The games panel under the TV lobby's marquee: one line (tonight's lineup, or how to pick it), a row of chips (AI picks, then one per
 // game), then the toggles row (the Saboteur and, for a single game, the final reveal).
 const PANEL_TOP = 120;
 const LINEUP_Y = 150;
-const GAMES_LABEL_Y = 190;
-const GAMES_ROW_Y = 238;
-const REVEAL_ROW_Y = 298;
+const GAMES_ROW_Y = 206;
+const REVEAL_ROW_Y = 266;
 const CHIP_W = 230;
 const CHIP_GAP = 16;
 const TOGGLE_W = 340;
@@ -34,13 +33,11 @@ export class GamePicker {
         this.onChange = onChange;
         this.chips = [];
         this.state = null;
-        // One plate behind the lineup line, the hint and the chips (sized in draw).
+        // One plate behind the line and the chips (sized in draw).
         this.panel = scene.add.graphics();
         // What tonight is: the games (the AI's pick or the host's), and the side with more points at the end wins.
         this.lineupText = scene.add.text(HOST_CENTER_X, LINEUP_Y, '',
             textStyle('instruction', {fontSize: '24px', color: COLORS.cyan, align: 'center', wordWrap: {width: 1000, useAdvancedWrap: true}})).setOrigin(0.5);
-        scene.add.text(HOST_CENTER_X, GAMES_LABEL_Y, 'Tap the games in the order to play them, or let the AI pick',
-            textStyle('name', {fontSize: '20px', color: COLORS.textMuted})).setOrigin(0.5);
     }
 
     /** Redraws the panel for the room's state. Returns the panel's bottom edge. */
@@ -52,8 +49,8 @@ export class GamePicker {
         const {availableGames = [], settings = {}, phase} = state;
         const picked = settings.games ?? [];
         const open = phase === 'Lobby';
-        // One line: a long lineup shrinks to fit the panel instead of wrapping into the hint under it.
-        this.lineupText.setText(`GAME NIGHT: HUMANS VS AI. ${lineupLine(state)}`).setFontSize(24);
+        // One line: a long lineup shrinks to fit the panel instead of wrapping into the chips under it.
+        this.lineupText.setText(`HUMANS VS AI. ${picked.length ? lineupLine(state) : 'Tap games in order, or let the AI pick.'}`).setFontSize(24);
         for (let size = 24; this.lineupText.height > size * 1.6 && size > 16; ) this.lineupText.setFontSize(size -= 1);
 
         const chips = [{id: null, title: 'AI picks'}, ...availableGames];

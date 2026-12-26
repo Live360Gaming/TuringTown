@@ -36,6 +36,7 @@ test('numbers are written with separators, and a year without', () => {
 test('a round\'s title says what it is worth once points have been explained', () => {
     assert.equal(roundTitle({round: 1, rounds: 4, value: 250}), 'Round 1 of 4');
     assert.equal(roundTitle({round: 3, rounds: 4, value: 500}), 'Round 3 of 4: 500 points');
+    assert.equal(roundTitle({round: 3, rounds: 4}), 'Round 3 of 4');
 });
 
 test('the phone says how many cards are the AI\'s, when to bluff, and which round decides', () => {

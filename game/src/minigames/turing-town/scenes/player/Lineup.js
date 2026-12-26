@@ -1,7 +1,7 @@
 import {buzz} from '../../../../core/haptics.js';
 import {CAN_CHANGE, PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {COLORS} from '../../../../core/theme.js';
-import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
+import {cardGridHeight, createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {PhoneChat, splitForChat} from '../../../../core/ui/PhoneChat.js';
 import {pickCard, sendChat} from '../../api.js';
 import {MentionPicker} from '../../mentions.js';
@@ -102,24 +102,30 @@ export class TuringTownPlayerLineup extends PlayerStage {
 
     layout(m) {
         const {content, footer} = this.frame(m, {extra: this.chat ? this.chat.rowHeight(m) : 0});
-        const {main, feed} = this.chat ? splitForChat(m, content, true) : {main: content};
+        const gap = m.space.md;
+        const colsFor = width => width >= 520 ? Math.min(2, this.cards.length) : 1;
+        const statusRoom = width => {
+            this.fitBlock(this.promptText, m.type.heading, width);
+            this.fitBlock(this.statusText, m.type.body, width);
+            return Math.max(this.statusText.height, m.cls === 'phone' ? Math.ceil(m.type.body * 2.7) : 0);
+        };
+        let main = content;
         if (this.chat) {
+            // The cards come first: the chat log gets the height they leave.
+            const need = statusRoom(content.w) + this.promptText.height + 2 * gap + cardGridHeight(this.cards, content.w, colsFor(content.w), m);
+            const split = splitForChat(m, content, need);
+            main = split.main;
             // The @mention list can grow up to the top of the card, then scrolls.
             this.mentions.setMaxHeight(Math.max(120, footer.y - content.y));
-            this.chat.layout(m, feed, footer);
+            this.chat.layout(m, split.feed, footer);
         }
-
-        this.fitBlock(this.promptText, m.type.heading, main.w);
-        this.fitBlock(this.statusText, m.type.body, main.w);
-        const cols = main.w >= 520 ? Math.min(2, this.cards.length) : 1;
 
         // The status stays put over the cards, which scroll: a refusal must be seen wherever the list is. On a phone it
         // always has room for two lines, so the cards do not move under a finger when its words change.
-        const gap = m.space.md;
-        const statusH = Math.max(this.statusText.height, m.cls === 'phone' ? Math.ceil(m.type.body * 2.7) : 0);
+        const statusH = statusRoom(main.w);
         const used = statusH + gap;
         const box = {...main, y: main.y + used, h: Math.max(40, main.h - used)};
-        const total = layoutCardGrid(this, this.cards, box, cols, m, {before: [this.promptText]});
+        const total = layoutCardGrid(this, this.cards, box, colsFor(main.w), m, {before: [this.promptText]});
         // A short list is centred, and the status sits right over it.
         this.statusText.setPosition(main.cx, box.y + Math.max(0, (box.h - total) / 2) - gap - statusH / 2);
     }
