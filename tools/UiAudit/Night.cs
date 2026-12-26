@@ -342,7 +342,7 @@ public sealed class Night(Audit audit, bool capture)
             await Tap(page, "ShoutOutPlayerQuestion", "button", touch: true);
             await Task.Delay(700);
             string status = await page.EvaluateAsync<string>("() => window.__ttAudit.game.scene.getScene('ShoutOutPlayerQuestion')?.statusText?.text ?? ''");
-            sent = _watch.StageSeq != stageSeq || (status is not ("Know it? BUZZ!" or "Double points. BUZZ!" or "Wait for the answers, then BUZZ." or ""));
+            sent = _watch.StageSeq != stageSeq || (status is not ("Know it? BUZZ!" or "Double points. BUZZ!" or "Wait for red, then BUZZ." or "Your chance! Wait for red..." or "Too early! You're frozen." or ""));
             if (!sent) await Task.Delay(1200);
         }
         lock (_buzzes) _buzzes.Add((HostWatch.Key(s), stageSeq, sent));

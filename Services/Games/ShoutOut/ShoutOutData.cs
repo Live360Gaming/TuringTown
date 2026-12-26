@@ -18,7 +18,8 @@ public readonly record struct CategoriesData(IReadOnlyList<TriviaCategory> Categ
 
 /// <summary>
 /// A question that is up (the Question stage) or being answered (the Buzzed stage). Buzzing opens at
-/// <paramref name="BuzzOpensAtUtcMs"/>, after a moment to read; a buzz before then locks the player out for a second.
+/// <paramref name="BuzzOpensAtUtcMs"/>, after a moment to read; a buzz before then freezes the
+/// player until <see cref="FreezeMs"/> after it opens.
 /// <paramref name="Out"/> are the players who already got this one wrong (they cannot buzz again).
 /// <paramref name="BuzzerId"/> and <paramref name="BuzzerAlias"/> are set in the Buzzed stage.
 /// </summary>
@@ -36,6 +37,9 @@ public sealed record TriviaQuestionData(
 {
     /// <summary>The question read aloud, for the TV to play (<c>/api/speech/{id}</c>): only as it first goes up, and only when a clip was made.</summary>
     public string? Speech { get; init; }
+
+    /// <summary>How long after buzzing opens a player who pressed too early stays frozen, so their phone can show it.</summary>
+    public int FreezeMs { get; init; }
 }
 
 /// <summary>One buzz on a question and how it went.</summary>

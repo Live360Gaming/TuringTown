@@ -150,9 +150,10 @@ public class ShoutOutFlowTests
         await h.ToAsync(ShoutOutStages.Buzzed);
         Assert.Null(h.Engine.Answer(a.Id, "b"));
 
-        // Back to the question, open at once, with A out.
+        // Back to the question with A out. It opens after a moment to get ready.
         await h.UntilAsync(() => h.Stage == ShoutOutStages.Question && h.Question.Out.Contains(a.Id), "the question reopened");
         Assert.Equal("You already had a go at this one.", h.Engine.Buzz(a.Id));
+        await h.ToBuzzOpenAsync();
         Assert.Null(h.Engine.Buzz(b.Id));
         await h.ToAsync(ShoutOutStages.Buzzed);
         Assert.Null(h.Engine.Answer(b.Id, "a"));
@@ -164,18 +165,52 @@ public class ShoutOutFlowTests
     }
 
     [Fact]
-    public async Task Buzzing_before_the_answers_are_up_locks_you_out_for_a_moment()
+    public async Task A_buzz_before_the_buzzer_opens_freezes_you_until_a_moment_after_it_does()
     {
-        ShoutOutHarness h = new(humans: 2, o => { o.ReadSeconds = 3; o.EarlyBuzzLockoutMs = 5000; });
+        // The freeze is shorter than the reading: counted from the press, it would be over before the buzzer opened.
+        ShoutOutHarness h = new(humans: 2, o => { o.ReadSeconds = 5; o.EarlyBuzzLockoutMs = 2000; });
         await h.ToFirstQuestionAsync();
         Player a = h.Humans[0], b = h.Humans[1];
+        Assert.Equal(2000, h.Question.FreezeMs); // the phone shows it
 
-        Assert.Equal("Too early! Wait for the answers.", h.Engine.Buzz(a.Id));
+        Assert.Equal(Frozen, h.Engine.Buzz(a.Id));
         await h.ToBuzzOpenAsync();
-        // Still locked out (5 s from the early buzz), while someone who waited gets in.
-        Assert.Equal("Too early! Wait a moment.", h.Engine.Buzz(a.Id));
+        // Mashing on does not help, while someone who waited gets in.
+        Assert.Equal(Frozen, h.Engine.Buzz(a.Id));
         Assert.Null(h.Engine.Buzz(b.Id));
     }
+
+    [Fact]
+    public async Task A_frozen_player_can_buzz_once_the_freeze_is_over()
+    {
+        ShoutOutHarness h = new(humans: 2, o => o.EarlyBuzzLockoutMs = 1000);
+        await h.ToFirstQuestionAsync();
+        Player a = h.Humans[0];
+        Assert.Equal(Frozen, h.Engine.Buzz(a.Id));
+        long thawed = h.Question.BuzzOpensAtUtcMs + 1000;
+        await h.UntilAsync(() => h.Time.GetUtcNow().ToUnixTimeMilliseconds() >= thawed, "the freeze over");
+        Assert.Null(h.Engine.Buzz(a.Id));
+    }
+
+    [Fact]
+    public async Task A_reopened_question_freezes_an_early_buzz_too()
+    {
+        ShoutOutHarness h = new(humans: 3, o => { o.RebuzzDelayMs = 3000; o.EarlyBuzzLockoutMs = 1000; });
+        await h.ToFirstQuestionAsync();
+        await h.ToBuzzOpenAsync();
+        Player a = h.Humans[0], b = h.Humans[1], c = h.Humans[2];
+        Assert.Null(h.Engine.Buzz(a.Id));
+        await h.ToAsync(ShoutOutStages.Buzzed);
+        Assert.Null(h.Engine.Answer(a.Id, "b"));
+
+        await h.UntilAsync(() => h.Stage == ShoutOutStages.Question && h.Question.Out.Contains(a.Id), "the question reopened");
+        Assert.Equal(Frozen, h.Engine.Buzz(b.Id));
+        await h.ToBuzzOpenAsync();
+        Assert.Equal(Frozen, h.Engine.Buzz(b.Id));
+        Assert.Null(h.Engine.Buzz(c.Id));
+    }
+
+    private const string Frozen = "Too early! You're frozen for a moment.";
 
     [Fact]
     public async Task Nobody_buzzing_reveals_the_answer_with_no_points_and_the_last_question_is_worth_double()
@@ -254,7 +289,7 @@ public class ShoutOutFlowTests
         Assert.Contains(plans, p => p.BuzzAfter is null);       // sometimes stays quiet
         Assert.Contains(plans, p => !p.Knows);                  // does not know everything
         Assert.Contains(plans, p => !p.Knows && p.BuzzAfter is not null); // sometimes guesses
-        Assert.All(plans.Where(p => p.BuzzAfter is not null), p => Assert.True(p.BuzzAfter >= TimeSpan.FromSeconds(1.2)));
+        Assert.All(plans.Where(p => p.BuzzAfter is not null), p => Assert.True(p.BuzzAfter >= TimeSpan.FromSeconds(ShoutOutBotPolicy.FastestBuzzSeconds)));
 
         int wrong = Enumerable.Range(0, 2000).Count(_ => policy.PickAnswer(knows: false, correct: 2, count: 4) != 2);
         Assert.InRange(wrong, 1200, 1800); // a guess is right about a quarter of the time (plus chance)
@@ -269,6 +304,36 @@ public class ShoutOutFlowTests
         for (int i = 0; i < 5; i++) policy.RecordHumanBuzz(TimeSpan.FromSeconds(6));
         TimeSpan slow = policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Easy).BuzzAfter!.Value;
         Assert.True(slow > quick * 1.5, $"{slow} vs {quick}");
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(4, 1)]
+    [InlineData(1, 2)]
+    [InlineData(4, 2)]
+    public void Bots_win_a_share_of_the_buzzes_but_not_all_from_people_who_wait_or_mash(int humans, int bots)
+    {
+        const int Questions = 4000;
+        Random rng = new(7);
+        ShoutOutOptions options = new();
+        double Share(Func<double> human, bool paced)
+        {
+            ShoutOutBotPolicy policy = new(options, new TestRandom(rng.NextDouble));
+            int won = 0;
+            for (int q = 0; q < Questions; q++)
+            {
+                // New bots every question, so one draw of what they know does not decide the result.
+                double bot = Enumerable.Range(0, bots).Min(_ => policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Medium).BuzzAfter?.TotalSeconds ?? 99);
+                double first = Enumerable.Range(0, humans).Min(_ => human());
+                if (bot < first) won++;
+                else if (paced && q < 300) policy.RecordHumanBuzz(TimeSpan.FromSeconds(first));
+            }
+            return (double)won / Questions;
+        }
+
+        // Quick people who wait: about 0.3 s to react, and a little more. Mashers: frozen for a second, then in within 0.2 s.
+        Assert.InRange(Share(() => 0.3 - 0.25 * Math.Log(1 - rng.NextDouble()), paced: true), 0.12, 0.55);
+        Assert.InRange(Share(() => options.EarlyBuzzLockoutMs / 1000.0 + rng.NextDouble() * 0.2, paced: false), 0.25, 0.70);
     }
 
     [Fact]

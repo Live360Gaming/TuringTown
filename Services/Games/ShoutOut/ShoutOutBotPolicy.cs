@@ -5,12 +5,16 @@ namespace TuringTown.Services.Games;
 /// <summary>
 /// How a bot plays Shout Out. The server decides this, not a model: a model knows nearly every answer and would buzz
 /// in at once, which would give it away. So each bot knows only so much (drawn once per game), sometimes guesses,
-/// sometimes stays quiet, and buzzes at a human pace: when the room is slow, the bots slow down too.
+/// sometimes stays quiet, and buzzes at the room's own pace: fast enough to win a fair share of the questions from people
+/// who are quick, and slower when the room takes its time.
 /// </summary>
 internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, IRandomSource? random = null)
 {
     /// <summary>The usual time from "buzzing open" to a buzz when nothing is known about the humans yet.</summary>
-    internal const double DefaultHumanBuzzSeconds = 3.0;
+    internal const double DefaultHumanBuzzSeconds = 1.0;
+
+    /// <summary>Nobody reacts to the buzzer opening faster than this, so no bot does either.</summary>
+    internal const double FastestBuzzSeconds = 0.3;
 
     private readonly IRandomSource _random = random ?? CryptoRandomSource.Instance;
     private readonly object _gate = new();
@@ -41,14 +45,14 @@ internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, IRandomSource? 
             _humanBuzzSeconds.Add(Math.Max(0, afterOpen.TotalSeconds));
     }
 
-    /// <summary>How much slower than the default pace the humans are (0.8 to 2).</summary>
+    /// <summary>How much slower than the default pace the humans are (0.7 to 3).</summary>
     public double Pace()
     {
         lock (_gate)
         {
             if (_humanBuzzSeconds.Count < 3) return 1;
             double median = _humanBuzzSeconds.Order().ElementAt(_humanBuzzSeconds.Count / 2);
-            return Math.Clamp(median / DefaultHumanBuzzSeconds, 0.8, 2.0);
+            return Math.Clamp(median / DefaultHumanBuzzSeconds, 0.7, 3.0);
         }
     }
 
@@ -60,8 +64,10 @@ internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, IRandomSource? 
         bool buzzes = _random.NextDouble() < (knows ? 0.8 : 0.2);
         if (!buzzes) return new BuzzPlan(knows, null);
 
-        double seconds = knows ? 1.5 + _random.NextDouble() * 3 : 3 + _random.NextDouble() * 4;
-        return new BuzzPlan(knows, TimeSpan.FromSeconds(seconds * Pace()));
+        double dice = _random.NextDouble();
+        // A guess waits to see whether anyone knows it, and still fits the time a question is open.
+        double seconds = knows ? (FastestBuzzSeconds + 1.6 * dice * dice) * Pace() : (1.5 + 3 * dice) * Math.Min(1.5, Pace());
+        return new BuzzPlan(knows, TimeSpan.FromSeconds(Math.Max(FastestBuzzSeconds, seconds)));
     }
 
     /// <summary>How long the bot takes to pick its answer once it has buzzed, always inside <paramref name="limit"/>.</summary>

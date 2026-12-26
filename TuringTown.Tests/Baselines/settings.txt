@@ -106,6 +106,7 @@ ShoutOut:MaxReadSeconds = 12
 ShoutOut:Questions = 10
 ShoutOut:ReadSeconds = 3
 ShoutOut:ReadWaitMs = 1500
+ShoutOut:RebuzzDelayMs = 1500
 ShoutOut:RebuzzSeconds = 6
 ShoutOut:ResultsSeconds = 15
 ShoutOut:RevealSeconds = 5

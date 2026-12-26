@@ -54,8 +54,8 @@ public sealed partial class ShoutOutEngine
         bool first = true;
         while (true)
         {
-            // ---- open for buzzing (after a moment to read the first time)
-            TimeSpan read = first ? ReadTime(clip, _opt) : TimeSpan.Zero;
+            // ---- open for buzzing (after a moment to read the first time, and to get ready each time it reopens)
+            TimeSpan read = first ? ReadTime(clip, _opt) : TimeSpan.FromMilliseconds(_opt.RebuzzDelayMs);
             TimeSpan open = TimeSpan.FromSeconds(first ? _opt.BuzzSeconds : _opt.RebuzzSeconds);
             DateTimeOffset opensAt = _clock.UtcNow + read;
             Guid[] outNow;
@@ -73,7 +73,8 @@ public sealed partial class ShoutOutEngine
                 new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow)
                 {
                     // Read aloud once, as the question first goes up.
-                    Speech = first ? clip?.Id : null
+                    Speech = first ? clip?.Id : null,
+                    FreezeMs = _opt.EarlyBuzzLockoutMs
                 });
 
             await _clock.RunStageAsync(read + open, _signal.Task,
@@ -133,33 +134,35 @@ public sealed partial class ShoutOutEngine
         await _clock.WaitAsync(show);
     }
 
-    /// <summary>Buzzes in. The first buzz while buzzing is open wins; one before it opens locks the player out briefly.</summary>
+    /// <summary>Buzzes in. The first buzz while buzzing is open wins; one before it opens freezes the player until a moment after it does.</summary>
     private bool TryBuzz(Guid playerId, out string? error)
     {
         DateTimeOffset now = _clock.UtcNow;
         TaskCompletionSource signal;
-        bool human;
+        bool paced;
         lock (_gate)
         {
             error = null;
             if (_buzzer is not null) error = "Someone beat you to it!";
             else if (_phase != Phase.Open || _room.State.Stage != ShoutOutStages.Question) error = "Buzzing is closed.";
             else if (_out.Contains(playerId)) error = "You already had a go at this one.";
-            else if (_lockedUntil.TryGetValue(playerId, out DateTimeOffset until) && now < until) error = "Too early! Wait a moment.";
             else if (now < _buzzOpensAt)
             {
-                _lockedUntil[playerId] = now.AddMilliseconds(_opt.EarlyBuzzLockoutMs);
-                error = "Too early! Wait for the answers.";
+                // From the opening, not from the press: mashing would otherwise beat everyone who waits for it.
+                _lockedUntil[playerId] = _buzzOpensAt.AddMilliseconds(_opt.EarlyBuzzLockoutMs);
+                error = "Too early! You're frozen for a moment.";
             }
+            else if (_lockedUntil.TryGetValue(playerId, out DateTimeOffset until) && now < until) error = "Too early! You're frozen for a moment.";
             if (error is not null) return false;
 
             _buzzer = playerId;
             _phase = Phase.Buzzed;
             signal = _signal.Reset();
-            human = _room.TryGetSeat(playerId, out PlayerSeat seat) && !seat.IsBot;
+            // The bots keep the humans' pace. Someone who was frozen on this question says nothing about it.
+            paced = _room.TryGetSeat(playerId, out PlayerSeat seat) && !seat.IsBot && !_lockedUntil.ContainsKey(playerId);
         }
 
-        if (human) _bots.RecordHumanBuzz(now - _buzzOpensAt);
+        if (paced) _bots.RecordHumanBuzz(now - _buzzOpensAt);
         signal.TrySetResult();
         return true;
     }
