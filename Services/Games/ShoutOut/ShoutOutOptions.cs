@@ -22,7 +22,10 @@ public sealed class ShoutOutOptions
     public int Questions { get; set; } = 10;
     public int DoubleQuestions { get; set; } = 3;
 
-    /// <summary>Time to read a question before buzzing opens. A buzz before then locks the player out for <see cref="EarlyBuzzLockoutMs"/>.</summary>
+    /// <summary>
+    /// Time to read a question before buzzing opens. A buzz before then freezes the player until <see cref="EarlyBuzzLockoutMs"/>
+    /// after it opens, so pressing early (or over and over) is always slower than waiting.
+    /// </summary>
     public int ReadSeconds { get; set; } = 3;
     public int EarlyBuzzLockoutMs { get; set; } = 1000;
 
@@ -35,8 +38,12 @@ public sealed class ShoutOutOptions
     public int MaxReadSeconds { get; set; } = 12;
     public int ReadWaitMs { get; set; } = 1500;
 
-    /// <summary>How long buzzing stays open, and how long it reopens for after a wrong answer.</summary>
+    /// <summary>
+    /// How long buzzing stays open, and how long it reopens for after a wrong answer. It reopens after a moment to get
+    /// ready (<see cref="RebuzzDelayMs"/>), with the same freeze for a press before then.
+    /// </summary>
     public int BuzzSeconds { get; set; } = 8;
+    public int RebuzzDelayMs { get; set; } = 1500;
     public int RebuzzSeconds { get; set; } = 6;
 
     /// <summary>The buzzer's time to pick an answer.</summary>

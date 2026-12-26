@@ -3,14 +3,16 @@ import {hubErrorMessage} from '../../../../core/gameHub.js';
 import {createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {COLORS, textStyle, textResolution} from '../../../../core/theme.js';
 import {answer, buzz} from '../../api.js';
+import {BUZZER, buzzerHint, buzzerState} from '../../buzzer.js';
 import {buzz as vibrate} from '../../../../core/haptics.js';
 import {animate, pulse} from '../../../../core/ui/motion.js';
 
 const BUZZ_READY = 0xff2d6f;
 const BUZZ_WAIT = 0x55597d;
+const BUZZ_FROZEN = 0x2f7fb8;
 
-// The buzzer. Grey while the room reads the question, red once the answers are up. You cannot buzz again on a question
-// you already got wrong.
+// The buzzer. Grey while the room reads the question, red once it is open. A press while it is grey freezes it (blue)
+// until a moment after it opens. You cannot buzz again on a question you already got wrong.
 export class ShoutOutPlayerQuestion extends PlayerStage {
     constructor() {
         super('ShoutOutPlayerQuestion');
@@ -21,6 +23,7 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
         // The scene object is reused for every question, so nothing carries over from the last one.
         this.sent = false;
         this.locked = false;
+        this.early = false;
         this.out = (data.out ?? []).includes(this.session.you?.id);
         this.questionText = this.addText(data.text ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
@@ -47,16 +50,28 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
 
     tick() {
         const live = !this.out && !this.sent;
-        const {buzzOpensAtUtcMs = 0, double = false} = this.session.state.data ?? {};
-        const open = this.session.serverNow() >= buzzOpensAtUtcMs;
+        const data = this.session.state.data ?? {};
+        const state = buzzerState(data, this.session.serverNow(), this.early);
+        const open = state === BUZZER.OPEN;
         this.ringBox.setVisible(live && open && !!this.ringSwell);
         if (!live) return;
-        this.button.setFillStyle(open ? BUZZ_READY : BUZZ_WAIT);
-        if (!this.locked) this.statusText.setText(open ? double ? 'Double points. BUZZ!' : 'Know it? BUZZ!' : 'Wait for the answers, then BUZZ.');
+        this.button.setFillStyle(open ? BUZZ_READY : state === BUZZER.FROZEN ? BUZZ_FROZEN : BUZZ_WAIT);
+        if (!this.locked) this.statusText.setText(buzzerHint(state, data));
     }
 
     buzz() {
         if (this.out || this.sent) return;
+        const state = buzzerState(this.session.state.data, this.session.serverNow(), this.early);
+        // Frozen: more presses do nothing, here or on the server.
+        if (state === BUZZER.FROZEN) return;
+        if (state === BUZZER.WAIT) {
+            // The one early press goes to the server, which keeps the freeze; its refusal says nothing new.
+            this.early = true;
+            vibrate([30, 40, 30]);
+            this.tick();
+            buzz(this.session).catch(() => {});
+            return;
+        }
         this.sent = true;
         vibrate(60);
         // Pressed in: a quick squash of the buzzer and its word (the buzz itself goes at once).
