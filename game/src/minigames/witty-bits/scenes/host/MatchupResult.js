@@ -2,11 +2,17 @@ import {createAvatar} from '../../../../core/characters.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
-import {cardSlots, drawAnswerCard, drawCardFooter, drawPrompt} from '../../../../core/ui/AnswerCards.js';
+import {cardSlots, columnsFor, drawAnswerCard, drawCardFooter, drawPrompt, rowHeight} from '../../../../core/ui/AnswerCards.js';
 import {countUp, fadeIn, knockOut} from '../../../../core/ui/motion.js';
 
 // An answer that wins every vote crashes into the others and knocks them off the screen, once the votes have counted up.
 const CRASH_AT_MS = 900;
+
+// When the narrator's line about the favourite comes up.
+const QUIP_AT_MS = 1600;
+// Where a two-line caption begins, and how far two big cards reach down with the strips under them.
+const QUIP_TOP = 584;
+const BIG_CARD_H = 310;
 
 // A matchup won by one vote gets a town-cast gag now and then (every time would wear thin over a game).
 const CLOSE_GAG_CHANCE = 0.5;
@@ -22,7 +28,7 @@ export class WittyBitsHostMatchupResult extends HostStage {
     }
 
     build() {
-        const {round, lastBit, index, count, prompt, answers = []} = this.session.state.data ?? {};
+        const {round, lastBit, index, count, prompt, answers = [], quip = null} = this.session.state.data ?? {};
         this.setTitle(lastBit ? 'The Last Bit' : `Round ${round}: ${index + 1} of ${count}`);
         this.timerText.setVisible(false);
 
@@ -30,12 +36,21 @@ export class WittyBitsHostMatchupResult extends HostStage {
         const best = Math.max(...answers.map(a => a.votes), 0);
         const byId = new Map(this.session.roster.map(player => [player.id, player]));
         const big = answers.length <= 2;
-        const slots = cardSlots(answers.length, promptBottom + (big ? 36 : 24));
+        // Under a long prompt the cards give way, so that the narrator's caption (two lines at most) covers no name or points.
+        let top = promptBottom + (big ? 36 : 24);
+        let rowH = null;
+        if (quip && big) top = Math.max(promptBottom + 12, Math.min(top, QUIP_TOP - BIG_CARD_H));
+        else if (quip) {
+            const rows = Math.ceil(answers.length / columnsFor(answers.length));
+            const free = (QUIP_TOP - top - 51 - (rows - 1) * 56) / rows;
+            rowH = Math.min(rowHeight(answers.length), Math.floor(free));
+        }
+        const slots = cardSlots(answers.length, top, {rowH});
 
         const cards = answers.map((answer, i) => {
             const slot = slots[i];
-            const top = answer.votes === best && best > 0;
-            const card = drawAnswerCard(this, {...slot, h: slot.h}, answer, {edge: top ? HEX.gold : HEX.border, highlight: top});
+            const favourite = answer.votes === best && best > 0;
+            const card = drawAnswerCard(this, {...slot, h: slot.h}, answer, {edge: favourite ? HEX.gold : HEX.border, highlight: favourite});
 
             // Under the card, on its own strip: the author, and what the answer earned.
             const player = byId.get(answer.authorId) ?? {id: answer.authorId, alias: answer.alias, color: COLORS.border, characterId: 'character_01'};
@@ -58,7 +73,7 @@ export class WittyBitsHostMatchupResult extends HostStage {
             if (big) countUp(this, first, 0, answer.votes, {delay: 700, duration: 700, format: voteWord});
             countUp(this, second ?? first, 0, answer.points, {delay: 700, duration: 700, format: v => `+${v}`});
             if (answer.sweep) {
-                const sweep = this.platedText(slot.x, slot.y - slot.h / 2 - 4, 'CLEAN SWEEP!', textStyle('title', {fontSize: '26px', color: COLORS.gold}), {padY: 4}).setDepth(2);
+                const sweep = this.platedText(slot.x, slot.y - slot.h / 2 - 4, 'CLEAN SWEEP!', textStyle('title', {fontSize: '26px', color: COLORS.gold}), {padY: 4}).setDepth(4);
                 fadeIn(this, sweep, {delay: 1500, duration: 300});
             }
             return card;
@@ -73,9 +88,11 @@ export class WittyBitsHostMatchupResult extends HostStage {
                     this.playSound('crash_sfx');
                 },
             });
-            this.sayGag('sweep', 'witty-bits', CRASH_AT_MS + 700);
-        } else if (isCloseCall(answers) && Math.random() < CLOSE_GAG_CHANCE) {
+            if (!quip) this.sayGag('sweep', 'witty-bits', CRASH_AT_MS + 700);
+        } else if (!quip && isCloseCall(answers) && Math.random() < CLOSE_GAG_CHANCE) {
             this.sayGag('close_matchup', 'witty-bits', 1700);
         }
+        // The narrator on the room's favourite, once the votes have counted up.
+        if (quip) this.showWords(quip, QUIP_AT_MS);
     }
 }

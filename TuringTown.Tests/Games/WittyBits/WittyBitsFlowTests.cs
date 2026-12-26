@@ -58,17 +58,19 @@ internal sealed class WittyHarness : TestBroadcaster
         BotVoteMinDelayMs = 0,
         BotVoteMaxDelayMs = 0,
         BotAnswerTypoPercent = 0,
-        BotChatTypoPercent = 0
+        BotChatTypoPercent = 0,
+        // Only what a test's own narrator says.
+        CannedQuipPercent = 0
     };
 
-    public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null)
+    public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null, IWittyNarrator? narrator = null)
     {
         configure?.Invoke(Options);
         Room = TestRooms.ReadyLobby(humans, out Player[] players);
         Humans.AddRange(players);
         Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
-        Engine = new WittyBitsEngine(Room, Agent, prompts ?? new BuiltInWittyPrompts(), contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance);
+        Engine = new WittyBitsEngine(Room, Agent, prompts ?? new BuiltInWittyPrompts(), contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, narrator: narrator);
         Outcome = Task.Run(Engine.PlayAsync);
     }
 

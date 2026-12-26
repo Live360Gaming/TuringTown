@@ -74,6 +74,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
                 ["WittyBits:LastBitWritingSeconds"] = "30",
                 ["WittyBits:MatchupSeconds"] = "30",
                 ["WittyBits:MatchupResultSeconds"] = "1",
+                ["WittyBits:NarratorExtraSeconds"] = "0",
                 ["WittyBits:ResultsSeconds"] = "30",
                 ["WittyBits:BotAnswerMinDelayMs"] = "0",
                 ["WittyBits:BotAnswerMaxDelayMs"] = "0",

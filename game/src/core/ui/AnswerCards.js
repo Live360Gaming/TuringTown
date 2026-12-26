@@ -19,6 +19,10 @@ export function drawPrompt(scene, text, top = scene.headerBottom + 14) {
     return top + h;
 }
 
+/** How many cards a grid of `count` has side by side, and their usual height. */
+export const columnsFor = count => count <= 4 ? 2 : count <= 6 ? 3 : count <= 8 ? 4 : 5;
+export const rowHeight = count => count <= 6 ? 130 : count <= 8 ? 110 : 140;
+
 /**
  * Where each answer card goes: one or two big cards side by side, or a grid for more. `gapY` is the space between rows
  * (by default room for a strip under each card) and `rowH` the height of the cards, when the usual one is not wanted.
@@ -31,9 +35,9 @@ export function cardSlots(count, top, {gapY = 56, rowH = null} = {}) {
         return Array.from({length: count}, (_, i) => ({x: start + i * (w + gap), y: top + h / 2, w, h}));
     }
 
-    const cols = count <= 4 ? 2 : count <= 6 ? 3 : count <= 8 ? 4 : 5;
+    const cols = columnsFor(count);
     const w = cols === 2 ? 480 : cols === 3 ? 360 : cols === 4 ? 280 : 224;
-    const h = rowH ?? (count <= 6 ? 130 : count <= 8 ? 110 : 140);
+    const h = rowH ?? rowHeight(count);
     const gapX = cols === 5 ? 16 : 24;
     const rows = Math.ceil(count / cols);
     return Array.from({length: count}, (_, i) => {

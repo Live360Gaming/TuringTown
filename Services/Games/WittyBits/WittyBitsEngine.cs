@@ -25,6 +25,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     private readonly Room _room;
     private readonly IWittyBotAgent _agent;
     private readonly IWittyPromptGenerator _prompts;
+    private readonly IWittyNarrator _narrator;
     private readonly IContentFilter _contentFilter;
     private readonly IRoomBroadcaster _broadcaster;
     private readonly GameClock _clock;
@@ -73,13 +74,15 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         WittyBitsOptions options,
         ILogger logger,
         NightContext? night = null,
-        IRandomSource? random = null)
+        IRandomSource? random = null,
+        IWittyNarrator? narrator = null)
     {
         _random = random ?? CryptoRandomSource.Instance;
         _room = room;
         _kit = new EngineKit(room, broadcaster);
         _agent = agent;
         _prompts = prompts;
+        _narrator = narrator ?? new SilentWittyNarrator();
         _contentFilter = contentFilter;
         _broadcaster = broadcaster;
         _opt = options;
@@ -130,12 +133,18 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
                 await RunWritingAsync(round, lastBit: false, assignments, TimeSpan.FromSeconds(_opt.WritingSeconds));
                 for (int i = 0; i < assignments.Length; i++)
+                {
+                    // The narrator writes one matchup ahead, so a quick vote does not beat it.
+                    StartQuips(assignments[i]);
+                    if (i + 1 < assignments.Length) StartQuips(assignments[i + 1]);
                     await RunMatchupAsync(round, lastBit: false, i, assignments.Length, assignments[i]);
+                }
             }
 
             int last = _opt.PairRounds + 1;
             WittyAssignment lastBit = new($"r{last}p0", (await NextPromptsAsync(generating, 1, total, used))[0].Text, order);
             await RunWritingAsync(last, lastBit: true, [lastBit], TimeSpan.FromSeconds(_opt.LastBitWritingSeconds));
+            StartQuips(lastBit);
             await RunMatchupAsync(last, lastBit: true, 0, 1, lastBit);
 
             await RunResultsAsync();
@@ -308,7 +317,9 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
         MatchupResultData result = Score(round, lastBit, index, count, assignment.Text, entries, entryAuthors, seats);
 
-        TimeSpan show = TimeSpan.FromSeconds(_opt.MatchupResultSeconds);
+        if (present >= 2) result = result with { Quip = await QuipAsync(assignment.PromptId, result.Answers) };
+
+        TimeSpan show = TimeSpan.FromSeconds(_opt.MatchupResultSeconds + (result.Quip is null ? 0 : _opt.NarratorExtraSeconds));
         await _stages.EnterAsync(WittyBitsStages.MatchupResult, round, index, show, result);
         // A bot that wrote one of the answers may react to how it did, now that the TV shows who wrote what.
         await _clock.RunStageAsync(show, null, ct => present < 2 ? [] : seats.Where(s => s.IsBot && authors.Contains(s.Id))

@@ -9,6 +9,7 @@ namespace TuringTown.Services.Games;
 public sealed class WittyBitsModule(
     AiAgent<IWittyBotAgent> bots,
     AiAgent<IWittyPromptGenerator> prompts,
+    AiAgent<IWittyNarrator> narrator,
     IContentFilter contentFilter,
     IRoomBroadcaster broadcaster,
     TimeProvider time,
@@ -28,9 +29,9 @@ public sealed class WittyBitsModule(
 
     public IGameEngine Create(GameContext context) =>
         new WittyBitsEngine(context.Room, bots.For(context.Ai), prompts.For(context.Ai), contentFilter, broadcaster, time,
-            options.Value.Clone(), loggerFactory.CreateLogger<WittyBitsEngine>(), context.Night, random);
+            options.Value.Clone(), loggerFactory.CreateLogger<WittyBitsEngine>(), context.Night, random, narrator.For(context.Ai));
 
-    /// <summary>Witty Bits' bots and prompt writer, each with its offline stand-in.</summary>
+    /// <summary>Witty Bits' bots, prompt writer and narrator, each with its offline stand-in.</summary>
     public static void AddServices(IServiceCollection services)
     {
         services.AddAiCalls(WittyBitsAiCalls.All);
@@ -44,5 +45,8 @@ public sealed class WittyBitsModule(
         services.AddAiAgent<IWittyPromptGenerator>(sp => sp.GetRequiredService<BuiltInWittyPrompts>(), (ai, _) => new FallbackWittyPromptGenerator(
             new FoundryWittyPromptGenerator(ai.Llm, ai.Prompts, ai.Options),
             ai.Wait(WittyBitsAiCalls.WittyPrompts), ai.Logs.CreateLogger<FallbackWittyPromptGenerator>()));
+        services.AddAiAgent<IWittyNarrator>(_ => new SilentWittyNarrator(), (ai, _) => new FallbackWittyNarrator(
+            new FoundryWittyNarrator(ai.Llm, ai.Prompts, ai.Options),
+            ai.Wait(WittyBitsAiCalls.WittyNarrator), ai.Logs.CreateLogger<FallbackWittyNarrator>()));
     }
 }
