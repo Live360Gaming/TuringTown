@@ -82,7 +82,8 @@ public sealed partial class TuringTownEngine
                     line = await _agent.NextChatMessageAsync(request, ct);
                     NoteLatency(bot, _clock.UtcNow - asked);
                     if (line is null) continue;
-                    line = PromptText.NormalizeDashes(line);
+                    line = BotTyping.Type(PromptText.NormalizeDashes(line), request.Context.Key, request.Context.Style,
+                        _opt.BotChatTypoPercent, _opt.ChatMaxLength, _random, Aliases());
 
                     // Nobody can type while the game is paused, so a name that starts to would be a bot's.
                     await _clock.WhenRunning(ct);

@@ -130,6 +130,7 @@ public sealed partial class WittyBitsEngine
                 };
                 string? line = await _agent.ChatAsync(request, ct);
                 if (string.IsNullOrWhiteSpace(line) || GivesAwayAnswer(bot.Id, line, moment, ownMatchup)) continue;
+                line = Typed(line, bot.Id, _opt.BotChatTypoPercent, _opt.ChatMaxLength);
 
                 // Nobody can type while the game is paused, so a name that starts to would be a bot's.
                 await _clock.WhenRunning(ct);
@@ -171,7 +172,8 @@ public sealed partial class WittyBitsEngine
         string said = Normalize(line);
         string[] own;
         lock (_gate)
-            own = _answers.Where(a => a.Key.PlayerId == botId).Select(a => Normalize(a.Value)).Where(a => a.Length >= 4).ToArray();
+            own = _answers.Where(a => a.Key.PlayerId == botId).Select(a => a.Value)
+                .Concat(_plainAnswers.Where(a => a.Key.PlayerId == botId).Select(a => a.Value)).Select(Normalize).Where(a => a.Length >= 4).ToArray();
         if (own.Any(answer => said.Contains(answer, StringComparison.Ordinal) || (said.Length >= 12 && answer.Contains(said, StringComparison.Ordinal))))
             return true;
         return moment == WittyChatMoment.Matchup && ownMatchup && ClaimsAnswer.IsMatch(line);

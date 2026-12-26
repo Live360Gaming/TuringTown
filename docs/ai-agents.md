@@ -35,6 +35,20 @@ player's action. Clients never reach it, never see a prompt, a key or a role.
   `AiOptions` know nothing about Turing Town. `FoundryBotAgent`, its prompts and `BotContext` are Turing Town's. Witty Bits
   reuses the first group with its own agent and prompts (below).
 
+### Typing slips
+
+People on phones mistype, so now and then a bot does too: a dropped apostrophe, the wrong "your", a neighbouring key, a
+doubled or missing letter. `Services/Ai/BotTyping.cs` does it with dice, not the model (a model asked for typos overdoes
+them), so the scripted bots get the same slips. At most one per message, in about 8% of Turing Town cards, 5% of Witty Bits
+answers and 12% of chat lines, a little different per bot and half as often in a room that types neatly. In a room that
+types loosely, about half the bots leave out apostrophes altogether.
+
+- It runs **after** the checks that compare exact words (a near copy of a card, a bot quoting its own answer), which keep
+  using the text as it was before the slip, and **before** the chat and content filters, which see what the room sees.
+- Never touched: aliases, numbers, abbreviations, names, the first letter of a word and a Witty Bits answer's last word.
+- A slip that would make a rude word ("shirt", "count") is thrown away.
+- `BotCardTypoPercent`, `BotAnswerTypoPercent` and `BotChatTypoPercent` set how often; 0 turns it off.
+
 ### The game night agents
 
 The [game night](game-night.md) adds four (the planner in `Services/Ai/FoundryGameNightPlanner.cs`, the Witty Bits agents in

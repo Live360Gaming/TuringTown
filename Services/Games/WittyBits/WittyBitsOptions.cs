@@ -73,6 +73,10 @@ public sealed class WittyBitsOptions
     public int BotTypingMsPerChar { get; set; } = 90;
     public int BotTypingMaxMs { get; set; } = 3500;
 
+    /// <summary>How many of the bots' answers and chat lines in a hundred get a typing slip (see <see cref="Ai.BotTyping"/>). 0 turns slips off.</summary>
+    public int BotAnswerTypoPercent { get; set; } = 5;
+    public int BotChatTypoPercent { get; set; } = 12;
+
     /// <summary>How many recent chat lines a bot is shown.</summary>
     public int BotChatContextLines { get; set; } = 15;
 

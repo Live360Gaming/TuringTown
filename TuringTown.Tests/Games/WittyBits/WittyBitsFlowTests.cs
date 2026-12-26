@@ -56,7 +56,9 @@ internal sealed class WittyHarness : TestBroadcaster
         BotAnswerMinDelayMs = 0,
         BotAnswerMaxDelayMs = 0,
         BotVoteMinDelayMs = 0,
-        BotVoteMaxDelayMs = 0
+        BotVoteMaxDelayMs = 0,
+        BotAnswerTypoPercent = 0,
+        BotChatTypoPercent = 0
     };
 
     public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null)

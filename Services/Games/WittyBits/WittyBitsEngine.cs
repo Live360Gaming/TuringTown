@@ -41,6 +41,9 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
     private readonly Dictionary<(string PromptId, Guid PlayerId), string> _answers = [];
+
+    // The bots' answers before BotTyping put a slip in one: a bot must not quote its own answer in the chat, spelled right either.
+    private readonly Dictionary<(string PromptId, Guid PlayerId), string> _plainAnswers = [];
     private readonly SeatPoints _points = new();
 
     // For the Finale: the votes each author won, and the answer with the most votes all game.
@@ -444,17 +447,31 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     {
         foreach (string? candidate in new[] { text, BuiltInWittyPrompts.ScriptedAnswer(assignment.Text, Taken(), _random) })
         {
-            string? clean = await CheckAnswerAsync(candidate, CancellationToken.None);
+            if (candidate is null) continue;
+            string typed = Typed(candidate, botId, _opt.BotAnswerTypoPercent, _opt.AnswerMaxLength, keepEnding: true);
+            string? clean = await CheckAnswerAsync(typed, CancellationToken.None);
             if (clean is null) continue;
 
             lock (_gate)
             {
                 if (_room.State.Stage != WittyBitsStages.Writing || !_writing.Contains(assignment)) return;
                 _answers[(assignment.PromptId, botId)] = clean;
+                _plainAnswers[(assignment.PromptId, botId)] = candidate;
             }
             await UpdateProgressAsync();
             return;
         }
+    }
+
+    /// <summary>What a bot wrote, now and then with a typing slip in it (see <see cref="BotTyping"/>).</summary>
+    private string Typed(string text, Guid botId, int percent, int maxLength, bool keepEnding = false)
+    {
+        PlayerSeat[] seats = _room.GetSeats().ToArray();
+        HashSet<Guid> bots = seats.Where(s => s.IsBot).Select(s => s.Id).ToHashSet();
+        StyleProfile style;
+        lock (_gate)
+            style = StyleProfile.From(_answers.Where(a => !bots.Contains(a.Key.PlayerId)).Select(a => a.Value));
+        return BotTyping.Type(text, new BotKey(_gameId, botId), style, percent, maxLength, _random, seats.Select(s => s.Alias).ToArray(), keepEnding);
     }
 
     private async Task BotVoteAsync(PlayerSeat bot, string prompt, IReadOnlyList<WittyEntry> entries, IReadOnlyDictionary<string, Guid> authors,

@@ -15,6 +15,11 @@ public sealed partial class TuringTownEngine
     private readonly List<string> _humanTexts = [];
     private readonly Dictionary<Guid, List<OwnAnswer>> _ownAnswers = [];
     private readonly Dictionary<Guid, List<string>> _ownLines = [];
+
+    // Guarded by _gate: each bot's card this round before BotTyping put a slip in it, and every such card so far. The checks
+    // for a near copy compare these: a typo would hide one.
+    private readonly Dictionary<Guid, string> _plainCards = [];
+    private readonly List<string> _plainShown = [];
     private readonly List<RoundOutcome> _history = [];
 
     private IReadOnlyList<PlayerSeat> BotSeats() => _room.GetSeats().Where(s => s.IsBot).ToArray();
@@ -28,6 +33,13 @@ public sealed partial class TuringTownEngine
 
     /// <summary>Everyone's answers this round but this seat's. Call with the gate held.</summary>
     private string[] OthersAnswers(Guid seat) => _answers.Where(a => a.Key != seat).Select(a => a.Value).ToArray();
+
+    /// <summary>As <see cref="OthersAnswers"/>, with the bots' cards as they were before any typing slip. Call with the gate held.</summary>
+    private string[] OthersPlain(Guid seat) =>
+        _answers.Where(a => a.Key != seat).Select(a => _plainCards.GetValueOrDefault(a.Key, a.Value)).ToArray();
+
+    /// <summary>How the humans in this game write. Call with the gate held.</summary>
+    private StyleProfile RoomStyle() => StyleProfile.From(_humanTexts.Concat(_writing ? HumanAnswers() : []));
 
     /// <summary>
     /// A bot writes once half the humans have (so it can fit in with them), or when time is getting short, after a pause
@@ -84,7 +96,7 @@ public sealed partial class TuringTownEngine
                     lock (_gate)
                     {
                         if (!_writing) return;
-                        _answers[bot.Id] = usable;
+                        (_plainCards[bot.Id], _answers[bot.Id]) = usable;
                     }
                     await UpdateProgressAsync();
                     return;
@@ -156,16 +168,27 @@ public sealed partial class TuringTownEngine
         return pick;
     }
 
-    /// <summary>The bot's card, checked like a human's and not a near copy of another card, or null.</summary>
-    private async Task<string?> UsableCardAsync(string? text, Guid bot, CancellationToken ct)
+    /// <summary>
+    /// The bot's card, checked like a human's and not a near copy of another card, or null: as it was written, and as it goes
+    /// up, which now and then has a typing slip in it.
+    /// </summary>
+    private async Task<(string Plain, string Typed)?> UsableCardAsync(string? text, Guid bot, CancellationToken ct)
     {
         if (text is null || ChatFilter.Check(PromptText.NormalizeDashes(text), _opt.AnswerMaxLength, out string clean) != ChatCheck.Ok) return null;
         string[] others;
+        StyleProfile style;
         lock (_gate)
-            others = OthersAnswers(bot);
+        {
+            others = OthersPlain(bot);
+            style = RoomStyle();
+        }
         if (NearCopy.IsNearCopy(clean, others)) return null;
-        return await _contentFilter.IsAllowedAsync(clean, _room.ContentPolicy, ct) ? clean : null;
+        string typed = BotTyping.Type(clean, new BotKey(_gameId, bot), style, _opt.BotCardTypoPercent, _opt.AnswerMaxLength, _random, Aliases());
+        return await _contentFilter.IsAllowedAsync(typed, _room.ContentPolicy, ct) ? (clean, typed) : null;
     }
+
+    /// <summary>Everyone's alias: a bot never mistypes one.</summary>
+    private string[] Aliases() => _room.GetSeats().Select(s => s.Alias).ToArray();
 
     /// <summary>
     /// After the writing: every bot ends up with a card that is not a near copy of another one (a human may have written the
@@ -179,9 +202,9 @@ public sealed partial class TuringTownEngine
             bool fine;
             lock (_gate)
             {
-                string[] others = OthersAnswers(bot.Id);
+                string[] others = OthersPlain(bot.Id);
                 if (!TownPrompts.Knows(prompt)) others = others.Except(HumanAnswers()).ToArray();
-                fine = _answers.TryGetValue(bot.Id, out string? card) && !NearCopy.IsNearCopy(card, others);
+                fine = _answers.TryGetValue(bot.Id, out string? card) && !NearCopy.IsNearCopy(_plainCards.GetValueOrDefault(bot.Id, card), others);
             }
             if (!fine) await StoreScriptedCardAsync(bot, stillWriting: false);
 
@@ -189,6 +212,7 @@ public sealed partial class TuringTownEngine
             {
                 if (!_ownAnswers.TryGetValue(bot.Id, out List<OwnAnswer>? mine)) _ownAnswers[bot.Id] = mine = [];
                 mine.Add(new OwnAnswer(prompt, _answers[bot.Id]));
+                _plainShown.Add(_plainCards.GetValueOrDefault(bot.Id, _answers[bot.Id]));
             }
         }
     }
@@ -202,16 +226,17 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             prompt = _prompt;
-            others = OthersAnswers(bot.Id);
+            others = OthersPlain(bot.Id);
             // The room has seen these turned over as the AI's: one that came back would give the bot away.
-            shown = _ownAnswers.Values.SelectMany(a => a).Select(a => a.Text).ToArray();
+            shown = _plainShown.ToArray();
         }
 
-        string card = "";
+        (string Plain, string Typed) card = ("", "");
         for (int attempt = 0; attempt < 4; attempt++)
         {
-            card = TownPrompts.ScriptedAnswer(prompt, others, bot.Id, _random, shown);
-            if (await UsableCardAsync(card, bot.Id, _cts.Token) is { } usable)
+            string scripted = TownPrompts.ScriptedAnswer(prompt, others, bot.Id, _random, shown);
+            card = (scripted, scripted);
+            if (await UsableCardAsync(scripted, bot.Id, _cts.Token) is { } usable)
             {
                 card = usable;
                 break;
@@ -223,7 +248,7 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             if (stillWriting && !_writing) return;
-            _answers[bot.Id] = card;
+            (_plainCards[bot.Id], _answers[bot.Id]) = card;
         }
         if (stillWriting) await UpdateProgressAsync();
     }
@@ -256,7 +281,7 @@ public sealed partial class TuringTownEngine
         _history.ToArray(),
         _ownAnswers.GetValueOrDefault(bot.Id, []).ToArray(),
         _ownLines.GetValueOrDefault(bot.Id, []).TakeLast(_opt.BotOwnLinesContext).Select(t => new ChatLine(bot.Alias, t)).ToArray(),
-        StyleProfile.From(_humanTexts.Concat(_writing ? HumanAnswers() : [])),
+        RoomStyle(),
         _opt.ChatMaxLength)
     {
         Night = _night?.Snapshot()

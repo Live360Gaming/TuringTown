@@ -492,6 +492,7 @@ internal sealed class Session
             }
             if (card is null) Out.Error("Both tries failed: a built-in card, as in a game.");
             card ??= TownPrompts.ScriptedAnswer(Prompt, _answers.Values.ToArray(), bot.Id, shown: shown);
+            card = Typed(card, bot, Defaults.BotCardTypoPercent, Defaults.AnswerMaxLength);
             botCards.Add(card);
             _answers[bot.Id] = card;
             OwnedBy(_ownAnswers, bot).Add(new OwnAnswer(Prompt, _answers[bot.Id]));
@@ -500,6 +501,11 @@ internal sealed class Session
         _cards = _seats.OrderBy(_ => Random.Shared.Next()).Select((s, i) => new Card((i + 1).ToString(), s, _answers[s.Id])).ToArray();
         if (print) PrintCards();
     }
+
+    /// <summary>Now and then a typing slip, as the game puts in.</summary>
+    private string Typed(string text, Seat bot, int percent, int maxLength) =>
+        BotTyping.Type(text, new BotKey(_gameId, bot.Id), StyleProfile.From(_humanTexts), percent, maxLength, CryptoRandomSource.Instance,
+            _seats.Select(s => s.Alias).ToArray());
 
     private void PrintCards()
     {
@@ -702,7 +708,7 @@ internal sealed class Session
             return null;
         }
 
-        line = PromptText.NormalizeDashes(line.Trim());
+        line = Typed(PromptText.NormalizeDashes(line.Trim()), bot, Defaults.BotChatTypoPercent, Defaults.ChatMaxLength);
         _moods.Spoke(bot.Id);
         OwnedBy(_ownLines, bot).Add(line);
         _postedThisRound[bot.Id] = _postedThisRound.GetValueOrDefault(bot.Id) + 1;
