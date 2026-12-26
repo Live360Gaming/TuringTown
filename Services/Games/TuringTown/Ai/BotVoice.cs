@@ -1,10 +1,9 @@
-using System.Text;
 using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
 /// <summary>
-/// How one scripted bot types: casing, end punctuation, pet fillers, the odd typo or emoji, and how chatty it is. It is
+/// How one scripted bot types: casing, end punctuation, pet fillers, the odd emoji, and how chatty it is (typos are <see cref="BotTyping"/>'s). It is
 /// fixed for the whole game (seeded from the bot's id) and leans towards how the humans in the room wrote, so two bots
 /// never sound like the same script and neither sounds unlike the room.
 /// </summary>
@@ -16,7 +15,6 @@ public sealed class BotVoice
     public bool Lowercase { get; }
     public bool DropEndPunctuation { get; }
     public bool UsesEmoji { get; }
-    public int TypoPercent { get; }
     public int FillerPercent { get; }
 
     /// <summary>How often the bot lets a turn pass without writing (a quiet person reads more than they type).</summary>
@@ -30,7 +28,6 @@ public sealed class BotVoice
         Lowercase = rng.NextDouble() < (hasSamples ? Math.Clamp(lowercaseShare, 0.15, 0.9) : 0.55);
         DropEndPunctuation = rng.NextDouble() < (hasSamples && punctuationRate > 0.03 ? 0.35 : 0.7);
         UsesEmoji = rng.NextDouble() < (hasSamples ? Math.Clamp(emojiShare * 1.5, 0.05, 0.8) : 0.15);
-        TypoPercent = rng.Next(0, 9);
         FillerPercent = rng.Next(10, 35);
         QuietPercent = rng.Next(10, 40);
         _fillers = FillerPool.OrderBy(_ => rng.Next()).Take(2).ToArray();
@@ -57,24 +54,8 @@ public sealed class BotVoice
         else if (body.Length > 0) body = char.ToUpperInvariant(body[0]) + body[1..];
 
         if (DropEndPunctuation) body = body.TrimEnd('.', '!');
-        if (TypoPercent > 0 && rng.Next(100) < TypoPercent) body = Typo(body, rng);
         if (chat && UsesEmoji && rng.Next(100) < 20) body = $"{body} {EmojiPool[rng.Next(EmojiPool.Length)]}";
 
         return body;
-    }
-
-    /// <summary>Swaps two neighbouring letters in one longer word, like a thumb slipping.</summary>
-    private static string Typo(string text, IRandomSource rng)
-    {
-        string[] words = text.Split(' ');
-        int[] candidates = Enumerable.Range(0, words.Length).Where(i => words[i].Length > 4 && words[i].All(char.IsLetter)).ToArray();
-        if (candidates.Length == 0) return text;
-
-        int w = candidates[rng.Next(candidates.Length)];
-        StringBuilder word = new(words[w]);
-        int at = rng.Next(1, word.Length - 2);
-        (word[at], word[at + 1]) = (word[at + 1], word[at]);
-        words[w] = word.ToString();
-        return string.Join(' ', words);
     }
 }

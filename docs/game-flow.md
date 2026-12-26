@@ -186,6 +186,7 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 | `BotMentionReplyMinDelayMs` / `BotMentionReplyMaxDelayMs` | 1500 / 5000 | how soon a mentioned bot answers |
 | `BotMentionIgnorePercent` | 15 | percent of @mentions a bot leaves for its next normal turn |
 | `BotTypingMsPerChar` / `BotTypingMaxMs` | 120 / 9000 | typing time before a line appears |
+| `BotCardTypoPercent` / `BotChatTypoPercent` | 8 / 12 | how many cards and chat lines in a hundred get a typing slip (0 = none; see [ai-agents.md](ai-agents.md)) |
 | `BotLastLineMs` / `BotEndMarginMs` | 6000 / 1000 | see Chat |
 | `BotPaceToHumans` | unset | on for a game on the real AI, off for the scripted bots |
 | `BotOwnLinesContext` / `BotContextLines` | 5 / 25 | its own and the room's latest lines a bot is shown |

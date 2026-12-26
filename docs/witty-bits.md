@@ -113,6 +113,7 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 | `BotChatMinDelayMs` / `BotChatMaxDelayMs` | 5000 / 18000 | before a bot's first line in a stage |
 | `BotChatReplyMinDelayMs` / `BotChatReplyMaxDelayMs` | 1500 / 5000 | before a reply to a human |
 | `BotTypingMsPerChar` / `BotTypingMaxMs` | 90 / 3500 | |
+| `BotAnswerTypoPercent` / `BotChatTypoPercent` | 5 / 12 | how many bot answers and chat lines in a hundred get a typing slip (0 = none) |
 | `BotChatContextLines` | 15 | recent lines a bot is shown |
 
 ## Client

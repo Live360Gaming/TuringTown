@@ -154,6 +154,9 @@ internal sealed class Harness : IRoomBroadcaster
         BotEndMarginMs = 0,
         ChatMinIntervalMs = 1000,
         BotTypingMsPerChar = 0,
+        // The tests look for the exact words; BotTypingTests turns slips on.
+        BotCardTypoPercent = 0,
+        BotChatTypoPercent = 0,
         BotMentionIgnorePercent = 0
     };
 
