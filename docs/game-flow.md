@@ -192,7 +192,7 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 | `TranscriptLimit` | 300 | lines kept for late joiners |
 
 The player limits (`Game:MaxPlayers`, `Game:MinPlayers`) are separate and belong to `GameOptions`. `MaxPlayers` is **4**
-for now: 4 humans plus 1 bot is 5 seats. Faces are picked uniformly from the 7 human sprites for humans and bots alike,
+for now: 4 humans plus 1 bot is 5 seats. Faces are picked uniformly from the 8 human sprites for humans and bots alike,
 so two players can share one (a bot never stands out by taking a face nobody had). The server still refuses to start
 when a full room (`GameCatalog.SeatsFor`: humans plus the night's bots) has more seats than `Characters.All` has faces,
 which keeps repeats rare. Raising it to 5 or more brings the second bot, and 8 humans need 10 sprites, so add the art
