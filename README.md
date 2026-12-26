@@ -9,7 +9,7 @@ runs the rooms and serves the Phaser 3 frontend.
 
 ## Run it
 
-You need the .NET 11 SDK and Node 24.
+You need the .NET 11 SDK and Node 26.
 
 ```sh
 cd game
