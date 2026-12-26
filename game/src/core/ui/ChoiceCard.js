@@ -52,6 +52,16 @@ export function createChoiceCard(scene, label, onTap, {dim = false, align = 'cen
     return card;
 }
 
+/** The height `layoutCardGrid` will need for these cards at this width, so a screen can share out its room first. */
+export function cardGridHeight(cards, width, cols, m, opts = {}) {
+    const gap = m.space.md;
+    const w = (width - (cols - 1) * gap) / cols;
+    cards.forEach(card => card.size(w, m, opts));
+    let total = 0;
+    for (let i = 0; i < cards.length; i += cols) total += Math.max(...cards.slice(i, i + cols).map(c => c.layoutHeight)) + gap;
+    return Math.max(0, total - gap);
+}
+
 /**
  * Lays cards out in a grid of `cols` columns inside `box` through the screen's scroll area (rows scroll when they do
  * not fit). Cards in a row share the row's tallest height. Returns the stack's total height.

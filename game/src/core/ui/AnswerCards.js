@@ -21,12 +21,12 @@ export function drawPrompt(scene, text, top = scene.headerBottom + 14) {
 
 /**
  * Where each answer card goes: one or two big cards side by side, or a grid for more. `gapY` is the space between rows
- * (by default room for a strip under each card) and `rowH` the height of a grid's cards, when the usual one is not wanted.
+ * (by default room for a strip under each card) and `rowH` the height of the cards, when the usual one is not wanted.
  * Returns [{x, y, w, h}] for `count` cards whose tops start at `top`.
  */
 export function cardSlots(count, top, {gapY = 56, rowH = null} = {}) {
     if (count <= 2) {
-        const w = 500, h = 220, gap = 60;
+        const w = 500, h = Math.max(220, rowH ?? 0), gap = 60;
         const start = HOST_CENTER_X - ((count - 1) * (w + gap)) / 2;
         return Array.from({length: count}, (_, i) => ({x: start + i * (w + gap), y: top + h / 2, w, h}));
     }
@@ -54,7 +54,7 @@ export function drawAnswerCard(scene, {x, y, w, h}, answer, {edge = HEX.cyan, hi
         .fillStyle(highlight ? HEX.surfaceRaised : HEX.bgDeep, 0.92).fillRoundedRect(-w / 2, -h / 2, w, h, 18)
         .lineStyle(highlight ? 5 : 3, edge, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 18);
     const letter = scene.add.text(-w / 2 + 22, -h / 2 + 20, answer.id.toUpperCase(), textStyle('meta', {fontSize: '22px', color: COLORS.gold})).setOrigin(0, 0.5);
-    let size = h >= 180 ? 30 : 22;
+    let size = h >= 260 ? 38 : h >= 180 ? 30 : 22;
     const text = scene.add.text(0, 8, answer.text, textStyle(answer.missing ? 'body' : 'name', {
         fontSize: `${size}px`, align: 'center', wordWrap: {width: w - 50, useAdvancedWrap: true}, color: answer.missing ? COLORS.textDim : COLORS.text,
     })).setOrigin(0.5);

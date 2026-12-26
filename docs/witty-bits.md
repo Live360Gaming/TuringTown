@@ -54,9 +54,10 @@ in Witty Bits says whether that alias is a bot (it does not implement `IRevealsS
 
 ## Chat
 
-Everyone can chat while answers are written, voted on and revealed (Writing, Matchup and MatchupResult), on the TV and
-on the phones, by alias only, like Turing Town's chat (the same `ChatMessage` and `Typing` events, `IHasChat` for a
-refreshed client). A phone shows the chat once its answers are in, and under the answers in a matchup. Lines are checked
+Everyone can chat while answers are written, voted on and revealed (Writing, Matchup and MatchupResult), on the
+phones, by alias only, like Turing Town's chat (the same `ChatMessage` and `Typing` events, `IHasChat` for a
+refreshed client). A phone shows the chat once its answers are in, and in a matchup once it has voted (at once for an
+author). The TV never shows it, so the answers have the screen. Lines are checked
 like answers (`ChatFilter`, then `IContentFilter`), with a short gap between two of one player's.
 
 The bots chat too, so they are not the only quiet players in the room. In each Writing and Matchup stage a bot may
@@ -121,6 +122,6 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 - Phones: the Writing form is a real HTML form (like Turing Town's); each answer is sent on its own. The phone
   remembers what it wrote so it can mark "(yours)" in the Last Bit; the server enforces it anyway.
 - TV: the prompt on a plate, answer cards (two side by side, or a grid for the Last Bit), then authors, votes and points.
-  The chat runs in a box under the cards and on the Writing screen (`core/ui/TvChat.js`); the phones use the
-  shared phone chat, `core/ui/PhoneChat.js`, like Turing Town's Lineup. The cards are `core/ui/AnswerCards.js`.
+  The Writing screen shows the players, large. The phones use the shared phone chat, `core/ui/PhoneChat.js`, like Turing Town's Lineup: the answers get
+  the height they need first and the log takes the rest (`splitForChat`). The cards are `core/ui/AnswerCards.js`.
 - Music uses the shared tracks (`core/music.js`) for now (`minigames/witty-bits/music.js`).

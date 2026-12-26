@@ -15,7 +15,7 @@ export class ShoutOutHostAnswerReveal extends HostStage {
 
     build() {
         const data = this.session.state.data ?? {};
-        const {correctId, attempts = [], leaders = []} = data;
+        const {correctId, attempts = []} = data;
         showQuestionHeader(this, data);
         // Nobody buzzed at all: the town cast fills the silence. After a buzz it chimes in now and then.
         if (attempts.length === 0) this.sayGag('nobody_buzzed', 'shout-out', 300);
@@ -33,18 +33,15 @@ export class ShoutOutHostAnswerReveal extends HostStage {
             ? `${winner.alias} got it! +${winner.points}`
             : attempts.length ? 'Nobody got it!' : 'Nobody buzzed!';
         const misses = attempts.filter(a => !a.correct).map(a => `${a.alias} ${a.points}`);
-        const top = leaders.filter(s => s.points !== 0).map((s, i) => `${i + 1}. ${s.alias} ${s.points}`).join('     ');
 
         // The lines stack up from the bottom, on one plate.
         const wrap = {width: 1080, useAdvancedWrap: true};
-        const leadersText = this.add.text(HOST_CENTER_X, HOST_HEIGHT - 24, top, textStyle('name', {fontSize: '22px', color: COLORS.textMuted, align: 'center', wordWrap: wrap}))
-            .setOrigin(0.5, 1);
-        const missText = this.add.text(HOST_CENTER_X, leadersText.y - (top ? leadersText.height + 6 : 0), misses.length ? `Missed: ${misses.join(', ')}` : '',
+        const missText = this.add.text(HOST_CENTER_X, HOST_HEIGHT - 24, misses.length ? `Missed: ${misses.join(', ')}` : '',
             textStyle('name', {fontSize: '22px', color: COLORS.danger, align: 'center', wordWrap: wrap})).setOrigin(0.5, 1);
         const lineText = this.add.text(HOST_CENTER_X, missText.y - (misses.length ? missText.height + 8 : 0), line,
             textStyle('title', {fontSize: '34px', color: winner ? COLORS.green : COLORS.gold, align: 'center', wordWrap: wrap})).setOrigin(0.5, 1);
-        fadeIn(this, [plateAround(this, [lineText, missText, leadersText]), lineText, missText, leadersText], {delay: 500});
-        // A gag's caption ends above the result plate (plateAround pads it by 10), clear of the leaders line.
+        fadeIn(this, [plateAround(this, [lineText, missText]), lineText, missText], {delay: 500});
+        // A gag's caption ends above the result plate (plateAround pads it by 10), clear of the result.
         this.gagBottom = lineText.getBounds().y - 10 - 12;
     }
 }

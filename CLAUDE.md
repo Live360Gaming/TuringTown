@@ -154,7 +154,7 @@ served under a sub-path).
   the footer, always reachable), `frame(m)` for the regions, and `stack(items, box)` for the rest (it scrolls through
   `core/stage/ScrollArea.js` when it does not fit; use `scroller.tap` for taps inside it, since a mask does not clip
   input). `m.columns === 2` on a wide short screen. `core/viewport.js` follows `visualViewport` for the iOS keyboard.
-  Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback), `core/ui/PhoneChat.js` (a phone's chat: log, box and Send), `core/ui/TvChat.js` (the TV's chat box), `core/ui/AnswerCards.js` (anonymous answer cards on the TV),
+  Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback), `core/ui/PhoneChat.js` (a phone's chat: log, box and Send), `core/ui/AnswerCards.js` (anonymous answer cards on the TV),
   `core/stage/PlayerTutorial.js` (the "watch the TV" screen), `core/stage/NightScreen.js` (a title, a few lines and the
   leader's Continue), and `createTextButton` variants and `resize` in `core/ui/Button.js`. A phone screen reports on its
   status line with `setStatus`, and sends with `send(call, {sending, sent, latest})`, which shows the server's refusal and
