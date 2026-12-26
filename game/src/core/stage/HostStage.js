@@ -257,6 +257,20 @@ export class HostStage extends Scene {
     }
 
     /**
+     * Shows words written for this moment (not a recorded line) as the announcer's caption, after `delayMs`, for the rest of
+     * the screen. Nothing is said aloud, so a screen that shows one says no gag over it.
+     */
+    showWords(transcript, delayMs = 0) {
+        const visit = this.visit;
+        this.time.delayedCall(delayMs, () => {
+            if (!this.isCurrent(visit)) return;
+            this.caption?.destroy();
+            this.caption = showCaption(this, {transcript, speaker: 'announcer'}, {bottom: this.gagBottom, fade: true});
+            this.narrationTop = this.caption.top;
+        });
+    }
+
+    /**
      * Keeps the bottom of the TV for a button `height` tall (and the message under it when a press is refused).
      * Returns the button's centre y; a gag's caption then ends above the button.
      */

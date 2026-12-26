@@ -80,5 +80,14 @@ public sealed class WittyBitsOptions
     /// <summary>How many recent chat lines a bot is shown.</summary>
     public int BotChatContextLines { get; set; } = 15;
 
+    /// <summary>The narrator says something about the room's favourite answer, with the result on the TV.</summary>
+    public bool Narrator { get; set; } = true;
+
+    /// <summary>How much longer a result stays up when the narrator has a line, to read it.</summary>
+    public int NarratorExtraSeconds { get; set; } = 2;
+
+    /// <summary>How often (0-100) the narrator quotes the answer with a canned remark when it has no line of its own.</summary>
+    public int CannedQuipPercent { get; set; } = 60;
+
     public WittyBitsOptions Clone() => (WittyBitsOptions)MemberwiseClone();
 }

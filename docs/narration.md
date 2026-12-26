@@ -35,7 +35,7 @@ Where they speak (a pool per moment, one line per character at least):
 | `highlights` | The night's awards come up | game-night Highlights |
 | `game_end` | A game's final scores (each game its own pool) | `drawFinalScores` (Witty Bits, Shout Out, Close Call) |
 | `bot_caught`, `bots_escaped` | Turing Town's result, after the ending line | Turing Town Results |
-| `sweep`, `close_matchup` | A matchup won by every vote (after the crash), or by one vote (half the time) | Witty Bits MatchupResult |
+| `sweep`, `close_matchup` | A matchup won by every vote (after the crash), or by one vote (half the time), when the narrator has no line of its own ([witty-bits.md](witty-bits.md#the-narrator)) | Witty Bits MatchupResult |
 | `writing_hurry` | Answers still coming in | Witty Bits Writing |
 | `nobody_buzzed`, `buzz_right`, `buzz_wrong` | Nobody buzzed; or, 40% of the time, after a buzz | Shout Out AnswerReveal |
 

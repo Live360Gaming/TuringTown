@@ -10,11 +10,11 @@ const FULL_WIDTH = HOST_WIDTH - 140;
 const LOOK = {alpha: 0.94, edgeAlpha: 0.7, radius: 18};
 
 /**
- * Draws the caption of narration line `key`. The plate ends at `bottom`, or is centred on `centerY`; it spans the TV,
+ * Draws the caption of narration line `key`, or of a line that is not recorded, given as {transcript, speaker}. The plate ends at `bottom`, or is centred on `centerY`; it spans the TV,
  * or with `fit` hugs its words. Returns {top, destroy(), active}.
  */
-export function showCaption(scene, key, {hostLine = null, bottom = null, centerY = null, fit = false, fade = false} = {}) {
-    const entry = narrationEntry(key);
+export function showCaption(scene, line, {hostLine = null, bottom = null, centerY = null, fit = false, fade = false} = {}) {
+    const entry = typeof line === 'string' ? narrationEntry(line) : line;
     const wrap = {width: fit ? 820 : HOST_WIDTH - 200, useAdvancedWrap: true};
     const speaker = entry.speaker ? scene.add.text(0, 0, (SPEAKERS[entry.speaker] ?? '').toUpperCase(),
         textStyle('meta', {fontSize: '16px', color: COLORS.gold})).setOrigin(0.5, 0) : null;

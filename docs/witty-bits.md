@@ -17,7 +17,7 @@ Tutorial → Writing (round 1) → Matchup ⇄ MatchupResult (one per prompt) �
 | Tutorial | A one-line opening while the prompts are written; the rules are taught as they come up ([narration.md](narration.md#cues)) | host calls `TutorialDone` or the leader skips (or the safety limit) | none |
 | Writing | Each player answers their prompts on their phone | everyone connected (and every bot) has answered, or time runs out | `{round, lastBit, assignments: [{promptId, text, playerIds}]}` (never the answers) |
 | Matchup | One prompt's answers, with no authors; everyone else votes | everyone required has voted, or time runs out | `{round, lastBit, index, count, prompt, answers: [{id, text, missing}], authors}` |
-| MatchupResult | Who wrote what, the votes and the points | timer | `{round, lastBit, index, count, prompt, answers: [{id, text, missing, authorId, alias, votes, points, sweep}]}` |
+| MatchupResult | Who wrote what, the votes and the points, and the narrator's line about the favourite (`quip`, or null) | timer | `{round, lastBit, index, count, prompt, answers: [{id, text, missing, authorId, alias, votes, points, sweep}], quip}` |
 | Results | Everyone's points this game | host or leader calls `ContinueNight`, or timer | `{standings: [{playerId, alias, points}]}` |
 
 ## Rules
@@ -73,6 +73,20 @@ votes) only after the matchup is scored. The result also sets the bot's mood (`B
 [ai-agents.md](ai-agents.md)), which colours its next lines too. Each bot has a private personality (`BotPersonality`),
 as in Turing Town. Offline, the scripted bot picks a reaction from a short pool for its result.
 
+## The narrator
+
+When a vote is over, the narrator says something about the room's favourite answer (one of them, in a tie) in a caption on
+the TV, once the votes have counted up. It is not spoken yet.
+
+- `IWittyNarrator` gets a prompt and its answers once writing is over, one matchup ahead, and writes a line for **each** answer
+  (`witty-narrator-system.md`, call `WittyNarrator`). They stay on the server; only the favourite's goes out, in `quip`.
+  Nothing waits for it.
+- It is **never told who wrote an answer**, so it cannot hint at a bot. `NarratorGuard` refuses a line that brings up AI,
+  bots or humans at all, or names a player; then come `ChatFilter` and `IContentFilter`.
+- With no line (offline, too slow, refused), the narrator sometimes quotes the answer with a canned remark (`CannedQuips`,
+  `CannedQuipPercent`; none twice in a game). Otherwise the recorded sweep and close-vote gags play as before.
+- No votes or no vote at all: no line.
+
 ## Prompts
 
 `IWittyPromptGenerator` writes `PairRounds × N + 1` prompts during the tutorial. That is only a few seconds, so after it the
@@ -116,6 +130,9 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 | `BotTypingMsPerChar` / `BotTypingMaxMs` | 90 / 3500 | |
 | `BotAnswerTypoPercent` / `BotChatTypoPercent` | 5 / 12 | how many bot answers and chat lines in a hundred get a typing slip (0 = none) |
 | `BotChatContextLines` | 15 | recent lines a bot is shown |
+| `Narrator` | true | false turns the narrator off |
+| `NarratorExtraSeconds` | 2 | how much longer a result stays up when there is a line to read |
+| `CannedQuipPercent` | 60 | how often a canned remark stands in for a missing line |
 
 ## Client
 

@@ -106,7 +106,7 @@ Two sections, deliberately apart:
 | Key | Default | Meaning |
 |---|---|---|
 | `Provider` | `Scripted` | `Scripted` or `Foundry` |
-| `Calls:<Chat\|Answer\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|WittyChat\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | `settings.txt` | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
+| `Calls:<Chat\|Answer\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|WittyChat\|WittyNarrator\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | `settings.txt` | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
 | `Limits:MaxConcurrentCalls` | 8 | calls in flight at once |
 | `Limits:MaxCallsPerGame` | 150 | per game |
 | `Limits:DailyTokenBudget` | 5,000,000 | input + output tokens per UTC day, from the model's own usage counts (about $5 on a small model) |

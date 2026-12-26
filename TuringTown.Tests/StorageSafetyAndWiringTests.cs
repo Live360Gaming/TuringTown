@@ -433,6 +433,7 @@ public class StorageSafetyAndWiringTests
         Assert.IsType<FallbackBotAgent>(app.Services.GetRequiredService<AiAgent<IBotAgent>>().For(first));
         Assert.IsType<FallbackShowHost>(app.Services.GetRequiredService<AiAgent<IShowHost>>().For(first));
         Assert.IsType<FallbackWittyBotAgent>(app.Services.GetRequiredService<AiAgent<IWittyBotAgent>>().For(first));
+        Assert.IsType<FallbackWittyNarrator>(app.Services.GetRequiredService<AiAgent<IWittyNarrator>>().For(first));
         Assert.IsType<FallbackTriviaGenerator>(app.Services.GetRequiredService<AiAgent<ITriviaGenerator>>().For(first));
         Assert.IsType<FoundryGameNightPlanner>(app.Services.GetRequiredService<AiAgent<IGameNightPlanner>>().For(first));
         Assert.NotNull(first.Lease);
@@ -557,7 +558,7 @@ public class StorageSafetyAndWiringTests
                 .Where(Directory.Exists)
                 .SelectMany(prompts => Directory.GetFiles(prompts, "*.md")))
             .Select(f => Path.GetFileNameWithoutExtension(f)).Order().ToArray();
-        Assert.Equal(24, files.Length);
+        Assert.Equal(26, files.Length);
         Assert.Equal(files, new BotPrompts().All.Select(t => t.Name).Order());
         Assert.All(files, f => Assert.Matches(new Regex(@"^[a-z-]+$"), f));
     }

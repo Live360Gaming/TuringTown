@@ -19,7 +19,7 @@ public class FoundryAgentTests
     {
         BotPrompts prompts = new();
         string[] names = ["bot-system", "bot-chat", "chat-task", "answer-task", "tone-family", "tone-mature",
-            "planner-system", "planner-task", "planner-saboteur", "show-system", "show-task", "show-topic-task", "witty-prompts-system", "witty-prompts-task", "witty-system", "witty-answer-task", "witty-vote-task", "witty-chat-task",
+            "planner-system", "planner-task", "planner-saboteur", "show-system", "show-task", "show-topic-task", "witty-prompts-system", "witty-prompts-task", "witty-system", "witty-answer-task", "witty-vote-task", "witty-chat-task", "witty-narrator-system", "witty-narrator-task",
             "small-talk", "trivia-system", "trivia-task", "trivia-check-task", "trivia-categories-system", "trivia-categories-task"];
 
         foreach (string name in names)

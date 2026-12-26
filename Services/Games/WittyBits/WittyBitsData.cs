@@ -29,14 +29,17 @@ public readonly record struct MatchupData(
 /// <summary>An answer with its author, votes and points, once the matchup is over.</summary>
 public readonly record struct WittyEntryResult(string Id, string Text, bool Missing, Guid AuthorId, string Alias, int Votes, int Points, bool Sweep);
 
-/// <summary>Data for a Witty Bits MatchupResult.</summary>
+/// <summary>
+/// Data for a Witty Bits MatchupResult. <paramref name="Quip"/> is the narrator's line about the room's favourite answer, or null.
+/// </summary>
 public readonly record struct MatchupResultData(
     int Round,
     bool LastBit,
     int Index,
     int Count,
     string Prompt,
-    IReadOnlyList<WittyEntryResult> Answers);
+    IReadOnlyList<WittyEntryResult> Answers,
+    string? Quip = null);
 
 /// <summary>Data for the Witty Bits Results stage: everyone's points this game, by alias.</summary>
 public readonly record struct WittyResultsData(IReadOnlyList<Standing> Standings);
