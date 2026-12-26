@@ -9,22 +9,23 @@ namespace TuringTown.Services.Storage;
 
 public sealed record ArchivedPlayer(string Alias, string Role);
 
-public sealed record ArchivedQuestion(string Text, QuestionKind Kind, IReadOnlyList<string> Options);
+public sealed record ArchivedCard(string Alias, string Text, int Picks);
+
+public sealed record ArchivedRound(int Round, string Prompt, IReadOnlyList<ArchivedCard> Cards);
 
 public sealed record ArchivedLine(string Alias, string Text, DateTimeOffset SentAtUtc, bool IsBot, int Round);
 
 /// <summary>
 /// A finished game, for tuning the bots. It is written once, at the Results stage, when every role is public anyway, and
-/// holds only aliases and game text: no names, ids of any kind, connection ids, tokens, room codes or IP addresses, and no
-/// onboarding answers. No bot ever reads it.
+/// holds only aliases and game text: no names, ids of any kind, connection ids, tokens, room codes or IP addresses. No bot
+/// ever reads it.
 /// </summary>
 public sealed record GameArchive(
     Guid GameId,
     DateTimeOffset EndedUtc,
     string Winner,
     IReadOnlyList<ArchivedPlayer> Players,
-    IReadOnlyList<ArchivedQuestion> Questions,
-    IReadOnlyList<RoundOutcome> Rounds,
+    IReadOnlyList<ArchivedRound> Rounds,
     IReadOnlyList<ArchivedLine> Chat)
 {
     /// <summary>Where it is stored: one file per game, grouped by day so a lifecycle rule can expire old days.</summary>

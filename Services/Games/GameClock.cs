@@ -78,6 +78,21 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
     /// </summary>
     public Task WaitAsync(TimeSpan timeout, Task? signal = null) => RunningWaitAsync(timeout, signal, gameToken);
 
+    /// <summary>The same wait for a bot's part of a stage: it throws when <paramref name="ct"/> is cancelled.</summary>
+    public Task WaitAsync(TimeSpan timeout, Task signal, CancellationToken ct) => RunningWaitAsync(timeout, signal, ct);
+
+    /// <summary>
+    /// How long a game holds after its opening for content the AI is still writing, before it starts on built-in content.
+    /// </summary>
+    public static readonly TimeSpan ContentWait = TimeSpan.FromSeconds(4);
+
+    /// <summary>Waits up to <see cref="ContentWait"/> for <paramref name="content"/>. Returns whether it is ready.</summary>
+    public async Task<bool> ContentReadyAsync(Task content)
+    {
+        if (!content.IsCompleted) await WaitAsync(ContentWait, content);
+        return content.IsCompleted;
+    }
+
     private async Task RunningWaitAsync(TimeSpan span, Task? signal, CancellationToken ct)
     {
         TimeSpan remaining = span;

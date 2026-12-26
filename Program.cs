@@ -97,7 +97,6 @@ builder.Services.AddSingleton<ISpeechSynthesizer>(sp =>
         ? sp.GetRequiredService<KokoroSpeech>()
         : new NoSpeech());
 
-builder.Services.AddSingleton<IBotMemoryStore, InMemoryBotMemoryStore>();
 builder.Services.AddSingleton<BotPrompts>();
 builder.Services.AddSingleton<AiBudget>();
 
@@ -159,7 +158,7 @@ var app = builder.Build();
     bool hasKey = !string.IsNullOrWhiteSpace(app.Services.GetRequiredService<IOptions<FoundryOptions>>().Value.ApiKey);
     app.Logger.LogInformation("AI: {Provider}{Auth}. Environment: {Environment}.",
         ai.Provider,
-        ai.Provider != AiProvider.Foundry ? " (offline scripted bots and built-in questions)"
+        ai.Provider != AiProvider.Foundry ? " (offline scripted bots and built-in content)"
             : hasKey ? ", signing in with the API key"
             : ", signing in with Entra ID (DefaultAzureCredential): no Foundry:ApiKey was found, so your identity or the app's managed identity needs the Cognitive Services OpenAI User role",
         app.Environment.EnvironmentName);

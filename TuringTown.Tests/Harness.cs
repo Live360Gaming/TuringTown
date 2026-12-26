@@ -10,31 +10,23 @@ using TuringTown.Services.Storage;
 namespace TuringTown.Tests;
 
 /// <summary>
-/// A bot agent the tests control: what the bots say and who they vote for.
+/// A bot agent the tests control: what the bots write and say.
 /// </summary>
 internal sealed class TestAgent : IBotAgent
 {
-    /// <summary>Default: abstain, so tests decide the outcome with the humans' votes.</summary>
-    public Func<VoteRequest, Guid?> Vote { get; set; } = _ => null;
-
     public Func<ChatRequest, string?> Chat { get; set; } = _ => null;
+
+    /// <summary>Default: a hand-written answer, as a scripted bot gives. Tests can return bad ones to check the engine replaces them.</summary>
+    public Func<AnswerRequest, string?> Answer { get; set; } = r => TownPrompts.ScriptedAnswer(r.Prompt, r.RoomAnswers, r.Context.Key.BotId);
 
     /// <summary>Every request the engine made, so tests can check what a bot was (and was not) told.</summary>
     public List<ChatRequest> ChatRequests { get; } = [];
-    public List<VoteRequest> VoteRequests { get; } = [];
-    public List<OnboardingAnswerRequest> OnboardingRequests { get; } = [];
-    public List<RoundEndRequest> RoundEndRequests { get; } = [];
+    public List<AnswerRequest> AnswerRequests { get; } = [];
 
-    /// <summary>Runs inside every end-of-round call. Default: returns at once.</summary>
-    public Func<RoundEndRequest, CancellationToken, Task>? RoundEnd { get; set; }
-
-    /// <summary>Default: valid scripted answers. Tests can return bad ones to check the engine replaces them.</summary>
-    public Func<OnboardingAnswerRequest, IReadOnlyList<OnboardingAnswer>>? Answer { get; set; }
-
-    public Task<IReadOnlyList<OnboardingAnswer>> AnswerOnboardingAsync(OnboardingAnswerRequest request, CancellationToken ct)
+    public Task<string?> WriteAnswerAsync(AnswerRequest request, CancellationToken ct)
     {
-        lock (OnboardingRequests) OnboardingRequests.Add(request);
-        return Task.FromResult(Answer?.Invoke(request) ?? request.Questions.Select(q => ScriptedBotAgent.ScriptedAnswer(q, request.HumanAnswers)).ToArray());
+        lock (AnswerRequests) AnswerRequests.Add(request);
+        return Task.FromResult(Answer(request));
     }
 
     /// <summary>When set, answers chat instead of <see cref="Chat"/> (so a test can make the agent take time).</summary>
@@ -45,34 +37,19 @@ internal sealed class TestAgent : IBotAgent
         lock (ChatRequests) ChatRequests.Add(request);
         return ChatAsync is { } async ? async(request, ct) : Task.FromResult(Chat(request));
     }
-
-    public Task<Guid?> CastVoteAsync(VoteRequest request, CancellationToken ct)
-    {
-        lock (VoteRequests) VoteRequests.Add(request);
-        return Task.FromResult(Vote(request));
-    }
-
-    public Task EndRoundAsync(RoundEndRequest request, CancellationToken ct)
-    {
-        lock (RoundEndRequests) RoundEndRequests.Add(request);
-        return RoundEnd?.Invoke(request, ct) ?? Task.CompletedTask;
-    }
 }
 
 internal static class TestContext
 {
     /// <summary>A context for a request a test builds by hand.</summary>
     public static BotContext For(string alias) =>
-        new(new BotKey(Guid.NewGuid(), Guid.NewGuid()), alias, [], 0, [], [], [], StyleProfile.Empty);
-}
+        new(new BotKey(Guid.NewGuid(), Guid.NewGuid()), alias, 1, ["Blue Kiwi", "Green Pear"], [], [], [], StyleProfile.Empty);
 
-/// <summary>
-/// A question generator the tests control. Default: the built-in questions.
-/// </summary>
-internal sealed class TestQuestionGenerator(IReadOnlyList<OnboardingQuestion>? questions = null) : IQuestionGenerator
-{
-    public Task<IReadOnlyList<OnboardingQuestion>> GenerateAsync(QuestionRequest request, CancellationToken ct) =>
-        Task.FromResult(questions ?? BuiltInQuestions.Form(request.Policy, request.Mix));
+    /// <summary>A chat turn in a Lineup of three cards, of which the bot wrote number 2.</summary>
+    public static ChatRequest Chat(BotContext context, IReadOnlyList<ChatLine>? recent = null, IReadOnlyList<ChatLine>? mentions = null, ContentPolicy? policy = null) =>
+        new(policy ?? new ContentPolicy(true), "What snack could you eat forever?",
+            [new LineupCard("1", "cold noodles"), new LineupCard("2", "salty popcorn"), new LineupCard("3", "grapes, frozen ones")], "2",
+            recent ?? [], mentions ?? [], context);
 }
 
 /// <summary>Rooms for tests.</summary>
@@ -129,6 +106,7 @@ internal class TestBroadcaster : IRoomBroadcaster
     public virtual Task Typing(Room room, Guid playerId, bool typing) => Task.CompletedTask;
     public virtual Task SeatTaken(Room room, string connectionId) => Task.CompletedTask;
     public virtual Task Secret(Room room, Guid playerId, SecretInfo secret) => Task.CompletedTask;
+    public virtual Task YourTurn(Room room, Guid playerId, YourTurn yours) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -147,36 +125,31 @@ internal sealed class Harness : IRoomBroadcaster
     public Room Room { get; }
     public FakeTimeProvider Time { get; } = new();
     public TestAgent Agent { get; } = new();
-    public InMemoryBotMemoryStore Memory { get; } = new();
     public InMemoryGameArchive Archive { get; } = new();
     public TuringTownEngine Engine { get; }
     public TuringTownOptions Options { get; } = new()
     {
-        // Most tests pin a 1 text / 1 single / 1 multi form; the era tests turn era questions back on.
-        EraQuestions = 0,
         TutorialMaxSeconds = 10,
-        OnboardingSeconds = 10,
-        DiscussionSeconds = 10,
-        // By default only the survey, the big discussion and the deciding vote, so a test of chat or voting is not about
-        // the show. Tests of the show turn its beats on.
-        RapidFireSeconds = 0,
-        HotTopicSeconds = 0,
-        TransitionMaxSeconds = 0,
-        BotRapidMinDelayMs = 0,
-        BotRapidMaxDelayMs = 0,
-        BotTopicMinDelayMs = 0,
-        BotTopicMaxDelayMs = 0,
-        VotingSeconds = 10,
+        WritingSeconds = 10,
+        // The chat is open from the first round, so a test of it need not play one first. GameFlowTests uses the real rule.
+        ChatFromRound = 1,
+        QuietLineupSeconds = 10,
+        LineupSeconds = 10,
+        FinalLineupSeconds = 10,
+        LineupMinSeconds = 0,
         RevealSeconds = 2,
         ResultsSeconds = 5,
+        BotAnswerMinDelayMs = 0,
+        BotAnswerMaxDelayMs = 0,
+        BotAnswerLatestMs = 3000,
+        BotPickMinDelayMs = 0,
+        BotPickMaxDelayMs = 0,
         BotMessagesPerRound = 0,
         BotChatMinDelayMs = 0,
         BotChatMaxDelayMs = 0,
         BotMentionReplyMinDelayMs = 0,
         BotMentionReplyMaxDelayMs = 0,
-        BotVoteMinDelayMs = 0,
-        BotVoteMaxDelayMs = 0,
-        // The discussion is short here; tests of the end-of-discussion rules turn these on.
+        // The chat is short here; tests of its last seconds turn these on.
         BotLastLineMs = 0,
         BotEndMarginMs = 0,
         ChatMinIntervalMs = 1000,
@@ -188,28 +161,31 @@ internal sealed class Harness : IRoomBroadcaster
     public List<GameState> States { get; } = [];
     public List<Sent> Messages { get; } = [];
 
-    public Harness(int humans, Action<TuringTownOptions>? configure = null, GameOptions? gameOptions = null, IBotAgent? agent = null, IQuestionGenerator? questions = null, IGameArchive? archive = null, IContentFilter? contentFilter = null, bool familyFriendly = true, IShowHost? host = null)
+    public Harness(int humans, Action<TuringTownOptions>? configure = null, GameOptions? gameOptions = null, IBotAgent? agent = null, IGameArchive? archive = null, IContentFilter? contentFilter = null, bool familyFriendly = true, IShowHost? host = null, NightContext? night = null, int? bots = null)
     {
         configure?.Invoke(Options);
         Room = TestRooms.ReadyLobby(humans, out Player[] players, gameOptions);
         Humans.AddRange(players);
 
         Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, familyFriendly));
-        Assert.Equal(RoomStartError.None, Room.TryStart(TuringTownEngine.BotCountFor));
+        Assert.Equal(RoomStartError.None, Room.TryStart(n => bots ?? TuringTownEngine.BotCountFor(n)));
         // Outside a game night the engine is the whole game, so the room goes straight to its first stage.
         Room.SetState(new GameState(TuringTownModule.Id, TuringTownStages.Tutorial, 0, 0, null, null));
-        Engine = new TuringTownEngine(Room, agent ?? Agent, questions ?? new TestQuestionGenerator(), Memory, archive ?? Archive, contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, host: host);
+        Engine = new TuringTownEngine(Room, agent ?? Agent, host ?? new ScriptedShowHost(), archive ?? Archive, contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, night);
         Completion = PlayAloneAsync();
     }
 
     /// <summary>Completes when the game has ended and the room is back in the lobby.</summary>
     public Task Completion { get; }
 
+    /// <summary>What the game handed to the night (once <see cref="Completion"/> is done).</summary>
+    public GameResult? Result { get; private set; }
+
     // Outside a game night the game is the whole night: play it, then put the room back in the lobby as the night would.
     private async Task PlayAloneAsync()
     {
         await Task.Yield();
-        await Task.Run(Engine.PlayAsync);
+        Result = await Task.Run(Engine.PlayAsync);
         Room.ResetToLobby();
         await StateChanged(Room, Room.State);
         await RosterChanged(Room);
@@ -221,18 +197,14 @@ internal sealed class Harness : IRoomBroadcaster
 
     public IEnumerable<Guid> BotIds => Room.GetSeats().Where(s => s.IsBot).Select(s => s.Id);
 
-    /// <summary>The questions of the Onboarding stage (call once it has started).</summary>
-    public IReadOnlyList<OnboardingQuestion> Questions => ((OnboardingData)Room.State.Data!).Questions;
+    /// <summary>The Lineup on the TV (call while it runs).</summary>
+    public LineupData Lineup => (LineupData)Room.State.Data!;
 
-    /// <summary>
-    /// A valid answer to every question: <paramref name="text"/> for a text question, the first option(s) otherwise.
-    /// </summary>
-    public static OnboardingAnswer[] AnswersFor(IReadOnlyList<OnboardingQuestion> questions, string text = "an answer") =>
-        questions.Select(q => q.Kind == QuestionKind.Text
-            ? new OnboardingAnswer(q.Id, text, [])
-            : new OnboardingAnswer(q.Id, "", q.Options.Take(q.MinSelect).Select(o => o.Id).ToArray())).ToArray();
+    /// <summary>The number of the card this human wrote, as their own phone is told, or null when they wrote none.</summary>
+    public string? CardOf(Player player) => Engine.YourTurn(player.Id, Room.StageSeq)!.Answers![0];
 
-    public OnboardingAnswer[] Answers(string text = "an answer") => AnswersFor(Questions, text);
+    /// <summary>The cards no human wrote. A test knows them only by asking for every human's own.</summary>
+    public string[] AiCards => Lineup.Cards.Select(c => c.Id).Except(Humans.Select(CardOf)).Select(id => id!).ToArray();
 
     /// <summary>
     /// Moves the fake clock forward until the condition holds. The engine runs on other threads, so this
@@ -257,34 +229,71 @@ internal sealed class Harness : IRoomBroadcaster
     /// </summary>
     public async Task SettleAsync() => await Task.Delay(50);
 
-    /// <summary>
-    /// Ends the tutorial and has every human submit the form, which leaves the game at the start of Discussion.
-    /// </summary>
-    public async Task ThroughOnboardingAsync()
+    private static readonly string[] SomeAnswers =
+        ["tacos forever", "a very long nap", "my old bike", "rain on the roof", "seven loud cats", "burnt toast", "the good scissors", "karaoke"];
+
+    /// <summary>Ends the hook, which leaves the game writing its first round.</summary>
+    public async Task StartAsync()
     {
         Assert.Null(Engine.TutorialDone());
-        await ToAsync(TuringTownStages.Onboarding);
-        foreach (Player human in Humans)
-            Assert.Null(await Engine.SubmitOnboardingAsync(human.Id, Answers()));
-        await UntilAsync(() => Stage is TuringTownStages.Discussion or TuringTownStages.RapidFire or TuringTownStages.HotTopic, "the first beat after the form");
+        await ToAsync(TuringTownStages.Writing, 1);
+    }
+
+    /// <summary>Every human answers the round's prompt, each something of their own.</summary>
+    public async Task WriteAsync(Func<int, string>? text = null)
+    {
+        for (int i = 0; i < Humans.Count; i++)
+            Assert.Null(await Engine.SubmitAnswerAsync(Humans[i].Id, text?.Invoke(i) ?? SomeAnswers[i]));
     }
 
     /// <summary>
-    /// The first bot's own text answer, as the engine handed it to the bot in its first vote request. Answers never
-    /// reach a client, so this is the only place a test can read a bot's answer. Leaves the game in the round 1 vote.
+    /// From the hook or a running round to the Lineup of <paramref name="round"/>. Everyone writes in every round on the way;
+    /// nobody picks unless <paramref name="picks"/> does.
     /// </summary>
-    public async Task<string> BotTextAnswerAsync()
+    public async Task ToLineupAsync(int round = 1, Func<Task>? picks = null)
     {
-        await ToAsync(TuringTownStages.Voting, 1);
-        await UntilAsync(() => { lock (Agent.VoteRequests) return Agent.VoteRequests.Count > 0; }, "a bot vote request");
-        VoteRequest request;
-        lock (Agent.VoteRequests) request = Agent.VoteRequests.First(r => r.Context.Key.BotId == BotId);
-        return request.Context.Persona.Single(p => p.Kind == QuestionKind.Text).Text ?? "";
+        if (Stage == TuringTownStages.Tutorial) await StartAsync();
+        for (int r = Math.Max(1, Room.State.Round); r <= round; r++)
+        {
+            if (Room.State.Round < r) await ToAsync(TuringTownStages.Writing, r);
+            if (Stage == TuringTownStages.Writing) await WriteAsync();
+            await ToAsync(TuringTownStages.Lineup, r);
+            if (r < round && picks is not null) await picks();
+        }
     }
 
-    public async Task VoteAsync(Player voter, Guid target) => Assert.Null(await Engine.CastVoteAsync(voter.Id, target));
+    public async Task PickAsync(Player player, string? card) => Assert.Null(await Engine.PickAsync(player.Id, card));
 
-    public RevealData LastReveal() => (RevealData)States.Last(s => s.Stage == TuringTownStages.Reveal).Data!;
+    /// <summary>Every human picks an AI's card.</summary>
+    public async Task SpotAsync()
+    {
+        string card = AiCards[0];
+        foreach (Player human in Humans) await PickAsync(human, card);
+    }
+
+    /// <summary>Everyone picks <paramref name="framed"/>'s card, and they pick an AI's.</summary>
+    public async Task FrameAsync(Player framed)
+    {
+        string ai = AiCards[0];
+        string? theirs = CardOf(framed);
+        foreach (Player human in Humans) await PickAsync(human, human.Id == framed.Id ? ai : theirs);
+    }
+
+    /// <summary>Plays from here to the end; <paramref name="picks"/> runs in every Lineup. Leaves the game at Results.</summary>
+    public async Task FinishAsync(Func<Task> picks)
+    {
+        await ToLineupAsync(Options.Rounds, picks);
+        await picks();
+        await ToAsync(TuringTownStages.Results);
+        // The room is in a stage a moment before its broadcast is recorded.
+        await UntilAsync(() => { lock (States) return States.Any(s => s.Stage == TuringTownStages.Results); }, "the Results broadcast");
+    }
+
+    public async Task<LineupRevealData> RevealAsync(int round)
+    {
+        await ToAsync(TuringTownStages.Reveal, round);
+        return (LineupRevealData)Room.State.Data!;
+    }
 
     public ResultsData Results() => (ResultsData)States.Last(s => s.Stage == TuringTownStages.Results).Data!;
 
@@ -319,6 +328,15 @@ internal sealed class Harness : IRoomBroadcaster
     public Task Secret(Room room, Guid playerId, SecretInfo secret)
     {
         lock (Secrets) Secrets.Add((playerId, secret));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What each phone was told about its own turn, alone (never a broadcast, so it is not in <see cref="Messages"/>).</summary>
+    public List<(Guid PlayerId, YourTurn Yours)> YourTurns { get; } = [];
+
+    public Task YourTurn(Room room, Guid playerId, YourTurn yours)
+    {
+        lock (YourTurns) YourTurns.Add((playerId, yours));
         return Task.CompletedTask;
     }
 

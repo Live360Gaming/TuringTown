@@ -21,7 +21,6 @@ public static class AiMetrics
     public static readonly Counter<long> Tokens = Meter.CreateCounter<long>("ai.tokens");
     public static readonly Counter<long> Fallbacks = Meter.CreateCounter<long>("ai.fallbacks");
     public static readonly Counter<long> GuardRejects = Meter.CreateCounter<long>("ai.guard_rejects");
-    public static readonly Counter<long> QuestionFailures = Meter.CreateCounter<long>("questions.validation_failures");
 }
 
 /// <summary>

@@ -40,17 +40,13 @@ internal sealed partial class Boundaries
     public static readonly string[] CoreActions = ["chat.send", "chat.typing"];
 
     /// <summary>String literals that spell a stage's name but mean something else (type, literal).</summary>
-    public static readonly (string Type, string Literal)[] NotStages =
-    [
-        ("FoundryBotAgent", "Onboarding"), // the AI call kind Ai:Calls:Onboarding
-        ("TuringTownAiCalls", "Onboarding") // where that call kind is declared
-    ];
+    public static readonly (string Type, string Literal)[] NotStages = [];
 
     /// <summary>
     /// The narration categories the night itself owns: the Finale's goodbye, and the town cast's gags in the lobby, as
-    /// the night starts, on the Scoreboard and at the Highlights. Every other line belongs to a game.
+    /// the night starts, on the Scoreboard and at the Highlights, and what the night itself teaches (a cue). Every other line belongs to a game.
     /// </summary>
-    public static readonly string[] CoreNarrationCategories = ["goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "scoreboard", "highlights"];
+    public static readonly string[] CoreNarrationCategories = ["goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "scoreboard", "highlights", "cue"];
 
     /// <summary>The members core contracts may have that are about no game in particular. Any other member is listed.</summary>
     public static readonly Dictionary<Type, string[]> CoreMembers = new()

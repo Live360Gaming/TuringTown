@@ -35,6 +35,10 @@
     "transcript": "Be honest. You sounded a little robotic too.",
     "hash": "0c6ab04783e58800"
   },
+  "night_cue_sides": {
+    "transcript": "Humans versus AI. Most points wins.",
+    "hash": "37dbe14c7eaff6cb"
+  },
   "join_resident": {
     "transcript": "Another resident has moved into Turing Town! Give them a big, suspicious welcome!",
     "hash": "04ad467141466863"
@@ -187,25 +191,13 @@
     "transcript": "Way off, the lot of you. I wrote down every guess. Every single one.",
     "hash": "66ced0c9a5a9d323"
   },
-  "so_welcome": {
-    "transcript": "Buzz-in trivia. Know it? Hit the buzzer before anyone else. The AI is playing too, and it is not as clever as it thinks.",
-    "hash": "0b7cbd4db6839f41"
+  "so_hook": {
+    "transcript": "Buzz first. Answer right.",
+    "hash": "11ee913b637aeca9"
   },
-  "so_categories": {
-    "transcript": "First, pick up to two categories on your phone. The most popular ones make the cut, plus a wildcard.",
-    "hash": "ea7642164b50d8c9"
-  },
-  "so_buzz": {
-    "transcript": "Read the question, wait for the answers, then hit BUZZ. Too early and you are locked out for a moment.",
-    "hash": "2b19d5a6099d4fc4"
-  },
-  "so_answer": {
-    "transcript": "First to buzz picks an answer. Right: points. Wrong: you lose some, and everyone else gets a go.",
-    "hash": "7c83d102f2575809"
-  },
-  "so_double": {
-    "transcript": "The last questions are worth double. Your points go to your team: Humans or AI.",
-    "hash": "fb1eb828223d700f"
+  "so_cue_pick": {
+    "transcript": "Pick two categories.",
+    "hash": "c52a6ff8c31d969d"
   },
   "so_end_buzzers": {
     "transcript": "Buzzers down! That's the end of the trivia.",
@@ -271,53 +263,33 @@
     "transcript": "Incorrect. I will not forget this.",
     "hash": "490abf1c3f63406c"
   },
-  "welcome": {
-    "transcript": "Welcome to Turing Town. A quiet little town. Friendly neighbors. Nothing strange going on here… right?",
-    "hash": "776941297e678fb6"
+  "tt_hook": {
+    "transcript": "There is AI in this town. Catch what it writes.",
+    "hash": "0dde31264e80f80f"
   },
-  "infiltration": {
-    "transcript": "Wrong. AI bots have slipped into town, disguised as residents. They look like you. They type like you. And they want to stay.",
-    "hash": "3127accdbf15940a"
+  "tt_cue_write": {
+    "transcript": "Answer on your phone. Keep it short.",
+    "hash": "4b8d6af5846d2b39"
   },
-  "survey": {
-    "transcript": "First, the town survey. Answer a few questions about yourself. Don't worry: nobody else ever sees your answers.",
-    "hash": "d64d435413716cc6"
+  "tt_cue_pick": {
+    "transcript": "The AI wrote one of these. Tap it.",
+    "hash": "39b70dda44d00c74"
   },
-  "rapid": {
-    "transcript": "Now, five questions and two minutes. This time the whole town sees what you write, so answer like yourself. No real names, and nothing personal.",
-    "hash": "480678b2742e19d6"
+  "tt_cue_pick_two": {
+    "transcript": "The AI wrote two of these. Tap one.",
+    "hash": "71574040f86c4825"
   },
-  "tap": {
-    "transcript": "Time's up. Read your neighbors carefully, then tap the one who seems a little off. Nobody leaves yet. But the town remembers.",
-    "hash": "a96450d2a944526c"
+  "tt_cue_bluff": {
+    "transcript": "Fool a neighbor and you score too. Go on, lie.",
+    "hash": "8473781ec5e621ed"
   },
-  "meter": {
-    "transcript": "The town has spoken. Well, whispered. The higher your meter, the more eyes are on you.",
-    "hash": "bdee4233f299baca"
+  "tt_cue_double": {
+    "transcript": "Double points.",
+    "hash": "b24e08c7f5ab437e"
   },
-  "topic": {
-    "transcript": "One more question. Nobody sees your answer just yet. One of these may come back to haunt somebody.",
-    "hash": "e12c9f30b1cdd3b9"
-  },
-  "hotseat": {
-    "transcript": "Somebody is taking the hot seat. Suspicion loads the dice, but luck rolls them.",
-    "hash": "0c8e56e845623ce6"
-  },
-  "answer": {
-    "transcript": "Here is the answer under their name. Careful: it is probably not theirs. Question them, and see how they handle it.",
-    "hash": "8577358e019f46f5"
-  },
-  "discussion": {
-    "transcript": "To the town square. Everything is fair game: the answers, the meter, the hot seat. Talk it out.",
-    "hash": "f8156e7651d9f29e"
-  },
-  "final": {
-    "transcript": "This is the only vote that counts. Catch a bot and the humans win. Miss, and the town belongs to them.",
-    "hash": "85a3b7c788a7dde9"
-  },
-  "verdict": {
-    "transcript": "The votes are in. Let's see who has been living next door.",
-    "hash": "ac82a3902e691978"
+  "tt_cue_last": {
+    "transcript": "Last one. Most picks on an AI, and humans win.",
+    "hash": "3eb0619cc4a66d49"
   },
   "humans_win": {
     "transcript": "Got one! The town is safe tonight. Lock your doors anyway.",
@@ -330,14 +302,6 @@
   "no_verdict": {
     "transcript": "No verdict. The town went to bed arguing, and the bots slept very well.",
     "hash": "7a5d70ea469d777f"
-  },
-  "truth_theirs": {
-    "transcript": "And that hot seat answer? It really was theirs.",
-    "hash": "ba2a9bca9c6c6760"
-  },
-  "truth_not_theirs": {
-    "transcript": "And that hot seat answer? Somebody else wrote it.",
-    "hash": "60f61cd6945c2cc9"
   },
   "tt_humans_medal": {
     "transcript": "They caught one! Somebody give this room a medal!",
@@ -375,21 +339,21 @@
     "transcript": "The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.",
     "hash": "a723020f2b180f06"
   },
-  "wb_write": {
-    "transcript": "You get two prompts on your phone. Write the funniest short answer you can. No names or personal details.",
-    "hash": "06efc12aaa587c3b"
+  "wb_cue_write": {
+    "transcript": "Two prompts. Be funny, be quick.",
+    "hash": "161889456553dc51"
   },
-  "wb_faceoff": {
-    "transcript": "Two answers to the same prompt go head to head, with no names. Everyone who did not write them votes.",
-    "hash": "27d914e4bc896ec9"
+  "wb_cue_vote": {
+    "transcript": "Vote for the funnier one.",
+    "hash": "097dd91cb7d83f15"
   },
-  "wb_points": {
-    "transcript": "Points are shared by votes. Get every vote for a bonus. Round two is worth double.",
-    "hash": "410b8302a0623ef6"
+  "wb_cue_double": {
+    "transcript": "Double points.",
+    "hash": "b24e08c7f5ab437e"
   },
-  "wb_lastbit": {
-    "transcript": "Finally, everyone answers one prompt and every vote counts. Your points go to your team: Humans or AI.",
-    "hash": "255aed1b362edbbe"
+  "wb_cue_lastbit": {
+    "transcript": "One prompt. Everyone votes.",
+    "hash": "3990f69516e800ad"
   },
   "wb_end_subjective": {
     "transcript": "Comedy is subjective. These scores are not.",

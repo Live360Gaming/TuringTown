@@ -136,8 +136,8 @@ public sealed class Background(Audit audit)
         // What happened while the TV was not in front.
         var history = watch.History.Where(h => h.At >= startedAt && h.At <= backAt).ToList();
         long stagesWhileAway = watch.StageSeq - seqBefore;
-        var transitions = Durations(watch.History.ToList(), startedAt, backAt).Where(d => d.Stage == "Transition").ToList();
-        var capped = transitions.Where(t => t.Seconds >= 14.5).ToList();
+        var intros = Durations(watch.History.ToList(), startedAt, backAt).Where(d => d.Stage == "Tutorial").ToList();
+        var capped = intros.Where(t => t.Seconds >= IntroCapSeconds).ToList();
         var audio = (await tv.EvaluateAsync<JsonElement>("() => window.__ttAudio ?? []")).EnumerateArray()
             .Select(a => (At: a.GetProperty("at").GetDouble(), Duration: a.GetProperty("duration").GetDouble(), Hidden: a.GetProperty("hidden").GetBoolean())).ToList();
         int startedHidden = audio.Count(a => a.Hidden);
@@ -151,12 +151,12 @@ public sealed class Background(Audit audit)
         audit.Check(await Audit.WaitAsync(async () => (await Audit.SessionAsync(tv))?.StageSeq == watch.StageSeq, 10000),
             $"{condition.Name}: back in front, the TV shows the current stage (TV {tvStage}, server {serverStage})");
         bool throttledHard = condition.Silent && condition.HoldSeconds > 300;
-        string ack = $"{condition.Name}: transitions acknowledged by the TV before the server's cap: {transitions.Count - capped.Count}/{transitions.Count}"
+        string ack = $"{condition.Name}: intros ended by the TV before the server's cap: {intros.Count - capped.Count}/{intros.Count}"
             + (capped.Count > 0 ? $" (ran to the cap: {string.Join(", ", capped.Select(c => $"{c.Key} {c.Seconds:0.0}s"))})" : "");
         if (throttledHard)
             Audit.Log($"  MEASURED {ack} (silent and hidden over 5 minutes: the browser may run timers once a minute; the server's cap keeps the game moving)");
         else
-            audit.Check(transitions.Count > 0 && capped.Count == 0, ack);
+            audit.Check(intros.Count > 0 && capped.Count == 0, ack);
         if (!condition.Silent)
             audit.Check(startedHidden > 0 || !visibility.StartsWith("hidden"), $"{condition.Name}: sound kept starting while away ({audio.Count} buffers, {startedHidden} started hidden)");
         audit.Check(doubles == 0, $"{condition.Name}: no sound played twice at once ({doubles} overlaps)");
@@ -167,7 +167,10 @@ public sealed class Background(Audit audit)
         foreach (IPage p in players) await p.Context.CloseAsync();
     }
 
-    private static List<(string Key, string Stage, double Seconds)> Durations(List<(DateTime At, JsonElement State)> history, DateTime from, DateTime to)
+    /// <summary>An intro at least this long ran to the server's cap (the audit settings' TutorialMaxSeconds, 15 or 20).</summary>
+    internal const double IntroCapSeconds = 14.5;
+
+    internal static List<(string Key, string Stage, double Seconds)> Durations(List<(DateTime At, JsonElement State)> history, DateTime from, DateTime to)
     {
         var result = new List<(string, string, double)>();
         for (int i = 0; i < history.Count; i++)

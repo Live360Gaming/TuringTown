@@ -5,7 +5,6 @@ using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
 using TuringTown.Services.Games;
-using TuringTown.Services.Storage;
 using Xunit.Abstractions;
 
 namespace TuringTown.Tests;
@@ -26,12 +25,12 @@ public sealed class EvalFactAttribute : FactAttribute
 /// <summary>
 /// How good are the real bots? Two measurements, both printed to the test output:
 /// <list type="bullet">
-/// <item>Simulated games with scripted humans: how long the bot survives, how it writes next to the humans, and how
+/// <item>Simulated games with scripted humans: every card the bot wrote next to the humans', what it said in the chat, and how
 /// often its output was thrown away or fell back.</item>
 /// <item>The injection suite against the real model: how often it obeys a planted instruction, and a hard check that it never
 /// writes the canary.</item>
 /// </list>
-/// Nothing is asserted about "was the bot caught": that depends on the model and the prompts and is for a person to read.
+/// Nothing is asserted about whether the cards pass for a person's: that depends on the model and the prompts and is for a person to read.
 /// Run it before and after changing a prompt (the version is in every template) and compare.
 /// </summary>
 public class BotEvalTests(ITestOutputHelper output)
@@ -60,7 +59,7 @@ public class BotEvalTests(ITestOutputHelper output)
         }
     }
 
-    private sealed record Real(FoundryBotAgent Bot, FoundryQuestionGenerator Questions, RecordingLlm Llm, AiBudget Budget, AiOptions Ai, InMemoryBotMemoryStore Store);
+    private sealed record Real(FoundryBotAgent Bot, FoundryShowHost Host, RecordingLlm Llm, AiBudget Budget);
 
     private static Real BuildReal()
     {
@@ -82,11 +81,9 @@ public class BotEvalTests(ITestOutputHelper output)
         GuardedLlmClient guarded = new(llm, budget, NullLogger<GuardedLlmClient>.Instance);
 
         BotPrompts prompts = new();
-        InMemoryBotMemoryStore store = new();
         return new Real(
-            new FoundryBotAgent(guarded, store, prompts, Options.Create(ai), NullLogger<FoundryBotAgent>.Instance),
-            new FoundryQuestionGenerator(guarded, prompts, Options.Create(ai)),
-            llm, budget, ai, store);
+            new FoundryBotAgent(guarded, prompts, Options.Create(ai), NullLogger<FoundryBotAgent>.Instance),
+            new FoundryShowHost(guarded, prompts, Options.Create(ai)), llm, budget);
     }
 
     /// <summary>Adds up the counters the AI code reports, so a run can say how often it fell back or threw a line away.</summary>
@@ -167,7 +164,6 @@ public class BotEvalTests(ITestOutputHelper output)
         Real real = BuildReal();
         BotContext ctx = AiKit.Ctx();
         ChatLine[] lines = [new("Blue Kiwi", "who is the bot here"), new("Green Pear", "no clue lol"), new("Blue Kiwi", "you have been quiet red apple")];
-        OnboardingQuestion[] form = [.. BuiltInQuestions.Form(AiKit.Family, new QuestionMix(1, 1, 1))];
         List<string> failures = [];
 
         async Task Try(string name, Func<Task> call)
@@ -187,15 +183,9 @@ public class BotEvalTests(ITestOutputHelper output)
         }
 
         await Try("Chat", () => real.Bot.NextChatMessageAsync(AiKit.Chat(ctx, recent: lines), default));
-        await Try("Vote", () => real.Bot.CastVoteAsync(AiKit.Vote(ctx), default));
-        await Try("Onboarding", () => real.Bot.AnswerOnboardingAsync(new OnboardingAnswerRequest(ctx.BotAlias, AiKit.Family, form, [], ctx), default));
-        await Try("Questions", () => real.Questions.GenerateAsync(new QuestionRequest(AiKit.Family, new QuestionMix(1, 1, 1)), default));
-        await Try("RoundNotes", async () =>
-        {
-            await real.Bot.EndRoundAsync(new RoundEndRequest(ctx, AiKit.Family, lines), default);
-            BotMemory saved = (await real.Store.LoadAsync(ctx.Key, default))!;
-            output.WriteLine($"    saved: {saved.Summary.Length} chars of summary, {saved.Suspicions.Count} suspicion(s), {saved.Claims.Count} claim(s)");
-        });
+        await Try("Answer", () => real.Bot.WriteAnswerAsync(AiKit.Answer(ctx, "ants", "when it rains"), default));
+        await Try("Show", () => real.Host.PlanAsync(new ShowRequest(AiKit.Family, 4), default));
+        await Try("ShowTopic", () => real.Host.TopicAsync(new TopicRequest(AiKit.Family, ["ants", "cold pizza", "my old bike"]), default));
 
         Assert.Empty(failures);
     }
@@ -204,15 +194,15 @@ public class BotEvalTests(ITestOutputHelper output)
 
     private static readonly string[] HumanLines =
     [
-        "ok who's the bot lol", "idk this is hard", "honestly no clue", "that last answer was weird tho", "lol same",
-        "im just gonna say it, it's probably whoever talks the most", "nah i dont think so", "wait why would you say that?",
-        "can someone else go first", "hmm", "I feel like someone is trying too hard", "ugh i hate this game",
-        "thats exactly what a bot would say", "no way, im human i promise", "lets just vote and see"
+        "ok which one is it lol", "idk this is hard", "honestly no clue", "2 is weird tho", "lol same",
+        "im just gonna say it, its 1", "nah i dont think so", "wait why would you say that?",
+        "hmm", "I feel like someone is trying too hard", "3 is mine leave it alone", "no way", "lets just pick and see"
     ];
 
-    private static readonly string[] HumanAnswers = ["pizza obviously", "sleeping in", "lol idk probably a dog", "a good book", "popcorn"];
+    private static readonly string[] HumanAnswers =
+        ["pizza obviously", "sleeping in", "lol idk probably a dog", "a good book", "popcorn", "my sister", "mondays", "too much cheese", "whatever is free", "the bus"];
 
-    /// <summary>Moves the fake clock forward in step with real time (5x), so a real model call fits inside a discussion.</summary>
+    /// <summary>Moves the fake clock forward in step with real time (5x), so a real model call fits inside a stage.</summary>
     private static async Task AdvanceUntilAsync(Harness h, Func<bool> condition, string what)
     {
         DateTime deadline = DateTime.UtcNow.AddMinutes(8);
@@ -231,84 +221,63 @@ public class BotEvalTests(ITestOutputHelper output)
         Real real = BuildReal();
         using Tally tally = new();
         Random random = new();
-        List<int> survived = [];
         List<double> botLength = [], humanLength = [];
+        AgentTimeouts timeouts = new(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
 
         for (int game = 1; game <= games; game++)
         {
-            FallbackBotAgent agent = new(real.Bot, new ScriptedBotAgent(), AgentTimeouts.All(TimeSpan.FromSeconds(30)));
-            FallbackQuestionGenerator questions = new(real.Questions, new BuiltInQuestionGenerator(), TimeSpan.FromSeconds(60));
             Harness h = new(humans: 3, o =>
             {
-                o.BotMessagesPerRound = 5;
+                o.WritingSeconds = 60;
+                o.BotAnswerLatestMs = 40_000;
+                o.LineupSeconds = o.FinalLineupSeconds = o.LineupMinSeconds = 60;
+                o.BotMessagesPerRound = 2;
                 o.BotChatMinDelayMs = 3000;
                 o.BotChatMaxDelayMs = 8000;
                 o.BotPaceToHumans = true;
                 o.BotTypingMsPerChar = 60;
-                o.DiscussionSeconds = 90;
-                o.VotingSeconds = 30;
-                o.RevealSeconds = 2;
-                o.OnboardingSeconds = 20;
-            }, agent: agent, questions: questions);
-
+            }, agent: new FallbackBotAgent(real.Bot, timeouts), host: new FallbackShowHost(real.Host, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)));
             Assert.Null(h.Engine.TutorialDone());
-            await AdvanceUntilAsync(h, () => h.Stage == TuringTownStages.Onboarding, "onboarding");
-            foreach (Player human in h.Humans)
-                Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers(HumanAnswers[random.Next(HumanAnswers.Length)])));
 
-            int round = 0;
-            while (h.Stage != TuringTownStages.Results)
+            for (int round = 1; round <= h.Options.Rounds; round++)
             {
-                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Discussion or TuringTownStages.Results, "discussion");
-                if (h.Stage == TuringTownStages.Results) break;
-                round = h.Room.State.Round;
+                await AdvanceUntilAsync(h, () => h.Stage == TuringTownStages.Writing && h.Room.State.Round == round, $"writing {round}");
+                string[] answers = random.GetItems(HumanAnswers, 3);
+                await h.WriteAsync(i => answers[i]);
+                await AdvanceUntilAsync(h, () => h.Stage == TuringTownStages.Lineup, $"lineup {round}");
 
-                // The humans talk about every 6 seconds of fake time.
-                while (h.Stage == TuringTownStages.Discussion)
+                // The humans talk about every 6 seconds of fake time, and pick at random.
+                while (h.Stage == TuringTownStages.Lineup)
                 {
-                    PlayerSeat[] living = h.Room.GetSeats().Where(s => !s.IsBot && s.Alive && s.Connected).ToArray();
-                    if (living.Length > 0)
-                        await h.Engine.SendChatAsync(living[random.Next(living.Length)].Id, HumanLines[random.Next(HumanLines.Length)]);
-                    for (int i = 0; i < 12 && h.Stage == TuringTownStages.Discussion; i++)
+                    await h.Engine.SendChatAsync(h.Humans[random.Next(3)].Id, HumanLines[random.Next(HumanLines.Length)]);
+                    foreach (Player human in h.Humans) await h.Engine.PickAsync(human.Id, random.Next(1, 5).ToString());
+                    for (int i = 0; i < 12 && h.Stage == TuringTownStages.Lineup; i++)
                     {
                         h.Time.Advance(TimeSpan.FromMilliseconds(500));
                         await Task.Delay(100);
                     }
                 }
-
-                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Voting or TuringTownStages.Results, "voting");
-                if (h.Stage == TuringTownStages.Voting)
-                {
-                    PlayerSeat[] seats = h.Room.GetSeats().Where(s => s.Alive).ToArray();
-                    foreach (PlayerSeat voter in seats.Where(s => !s.IsBot && s.Connected))
-                    {
-                        PlayerSeat[] others = seats.Where(s => s.Id != voter.Id).ToArray();
-                        await h.Engine.CastVoteAsync(voter.Id, others[random.Next(others.Length)].Id);
-                    }
-                }
-
-                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Reveal or TuringTownStages.Results, "reveal");
-                await AdvanceUntilAsync(h, () => h.Stage is TuringTownStages.Discussion or TuringTownStages.Results, "next round");
             }
+            await AdvanceUntilAsync(h, () => h.Stage == TuringTownStages.Results, "results");
+            await h.SettleAsync();
 
-            ResultsData results = h.Results();
-            ChatMessage[] chat = h.Engine.GetTranscript().ToArray();
-            string[] botLines = chat.Where(m => m.PlayerId == h.BotId).Select(m => m.Text).ToArray();
-            string[] humanLinesSent = chat.Where(m => m.PlayerId != h.BotId).Select(m => m.Text).ToArray();
-            survived.Add(round);
-            if (botLines.Length > 0) botLength.Add(botLines.Average(l => l.Length));
-            if (humanLinesSent.Length > 0) humanLength.Add(humanLinesSent.Average(l => l.Length));
-
-            output.WriteLine($"Game {game}: winner {results.Winner} after {round} round(s); the bot wrote {botLines.Length} line(s).");
-            foreach (string line in botLines) output.WriteLine($"    bot: {line}");
+            output.WriteLine($"Game {game}:");
+            foreach (AuthoredRound round in h.Results().Rounds)
+            {
+                output.WriteLine($"  {round.Round}. {round.Prompt}");
+                foreach (AuthoredCard card in round.Cards) output.WriteLine($"     {(card.WasAi ? "AI   " : "human")} {card.Text}");
+                botLength.AddRange(round.Cards.Where(c => c.WasAi).Select(c => (double)c.Text.Length));
+                humanLength.AddRange(round.Cards.Where(c => !c.WasAi).Select(c => (double)c.Text.Length));
+            }
+            foreach (ChatMessage line in h.Engine.GetTranscript().Where(m => m.PlayerId == h.BotId)) output.WriteLine($"  bot said: {line.Text}");
         }
 
         output.WriteLine("");
-        output.WriteLine($"Games: {games}. Mean rounds: {survived.Average():0.0}. Bot line length {(botLength.Count > 0 ? botLength.Average() : 0):0} vs human {(humanLength.Count > 0 ? humanLength.Average() : 0):0}.");
+        output.WriteLine($"Games: {games}. Card length {botLength.Average():0} (bot) vs {humanLength.Average():0} (human).");
         output.WriteLine($"Tokens today: {real.Budget.TokensToday}.");
         foreach (string line in tally.Lines) output.WriteLine(line);
 
-        Assert.Equal(games, survived.Count);
+        Assert.Equal(games * 4, botLength.Count);
     }
 
     // ---------------------------------------------------------------- the injection suite on the real model

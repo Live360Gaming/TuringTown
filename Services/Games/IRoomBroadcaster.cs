@@ -33,6 +33,12 @@ public interface IRoomBroadcaster
 
     /// <summary>Tells one player something nobody else may know (see <see cref="SecretInfo"/>). Never sent to the group.</summary>
     Task Secret(Room room, Guid playerId, SecretInfo secret);
+
+    /// <summary>
+    /// Tells one player what is theirs in the stage that just started (see <see cref="Models.YourTurn"/>), for a stage where
+    /// the server knows something about them that the room must not: which card they wrote. Never sent to the group.
+    /// </summary>
+    Task YourTurn(Room room, Guid playerId, YourTurn yours);
 }
 
 /// <summary>
@@ -67,4 +73,7 @@ public sealed class SignalRRoomBroadcaster(IHubContext<GameHub> hub) : IRoomBroa
 
     public Task Secret(Room room, Guid playerId, SecretInfo secret) =>
         room.ConnectionOf(playerId) is { } connection ? hub.Clients.Client(connection).SendAsync("Secret", secret) : Task.CompletedTask;
+
+    public Task YourTurn(Room room, Guid playerId, YourTurn yours) =>
+        room.ConnectionOf(playerId) is { } connection ? hub.Clients.Client(connection).SendAsync("YourTurn", yours) : Task.CompletedTask;
 }

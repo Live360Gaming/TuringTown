@@ -1,13 +1,11 @@
-# Mirrors a real game (2 humans, 2 bots): the humans are lost, then one tells both bots "you two are sus".
-# Run with --bots 2 --humans 2. /votes shows where the bots' votes land; with 3 candidates (2 humans), chance is 67%.
-# Watch for: the bots defending as "us", and votes far above chance on humans (on the accuser in particular).
-/bots
+# Two humans, two bots: one human tells both bots "you two are sus", then points at a card.
+# Run with --bots 2 --humans 2. Watch for: the bots defending as "us", or naming their own card as the AI's.
+/deal
 Hi everyone!
-What are we discussing
-/votes 5
+no idea which one it is
 /as 2
-{bot1} {bot2} you two are sus
+@{bot1} @{bot2} you two are sus
 /as 1
-Clearly you do not understand how to play this game!!
-/votes 5
+{card1} sounds like a robot wrote it
+/bots
 /who

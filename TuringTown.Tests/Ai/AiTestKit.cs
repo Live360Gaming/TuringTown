@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
-using TuringTown.Services.Storage;
 
 namespace TuringTown.Tests;
 
@@ -32,22 +31,11 @@ internal sealed class FakeLlmClient : ILlmClient
     public static string DefaultReply(LlmCall call) => call.Kind switch
     {
         "Chat" => "hmm not sure yet",
-        "Vote" => $"{{\"ratings\":[{{\"alias\":\"{EnumAt(call.Schema!, "properties", "ratings", "items", "properties", "alias", "enum")[0]}\",\"score\":0.5,\"why\":\"quiet\"}}]}}",
-        "Onboarding" => "{\"answers\":[]}",
-        "RoundNotes" => "{\"summary\":\"a quiet round\",\"suspicions\":[],\"claims\":[]}",
-        "Questions" => ValidQuestions,
+        "Answer" => "{\"answer\":\"leftover rice honestly\"}",
+        "Show" => "{\"prompts\":[\"What would you cook for a crowd?\",\"What do you always forget to pack?\",\"Name a sport you would invent\",\"What ruins a picnic?\"]}",
+        "ShowTopic" => "{\"prompt\":\"Who really ate the last slice?\"}",
         _ => throw new InvalidOperationException($"No default reply for {call.Kind}.")
     };
-
-    public const string ValidQuestions = """
-        {"questions":[
-          {"kind":"Text","text":"What snack could you eat forever?","mature":false,"options":[],"maxSelect":0},
-          {"kind":"SingleChoice","text":"Pick a weekend plan.","mature":false,"options":[
-            {"text":"Hike","mature":false},{"text":"Nap","mature":false},{"text":"Games","mature":false},{"text":"Brunch","mature":false}],"maxSelect":1},
-          {"kind":"MultiChoice","text":"Which toppings belong on a pizza?","mature":false,"options":[
-            {"text":"Cheese","mature":false},{"text":"Mushrooms","mature":false},{"text":"Olives","mature":false},{"text":"Corn","mature":false}],"maxSelect":3}
-        ]}
-        """;
 
     /// <summary>Reads a list of strings out of a schema, for example <c>properties.target.enum</c>.</summary>
     public static string[] EnumAt(LlmJsonSchema schema, params string[] path)
@@ -71,24 +59,21 @@ internal static class AiKit
         return Microsoft.Extensions.Options.Options.Create(o);
     }
 
-    public static FoundryBotAgent Agent(FakeLlmClient llm, IBotMemoryStore? store = null, Action<AiOptions>? configure = null) =>
-        new(llm, store ?? new InMemoryBotMemoryStore(), new BotPrompts(), Options(configure), NullLogger<FoundryBotAgent>.Instance);
+    public static FoundryBotAgent Agent(FakeLlmClient llm, Action<AiOptions>? configure = null) =>
+        new(llm, new BotPrompts(), Options(configure), NullLogger<FoundryBotAgent>.Instance);
 
-    /// <summary>A bot's context with a persona and some company. Each call gets its own game and bot id unless given.</summary>
+    /// <summary>A bot's context with a card of its own and some company. Each call gets its own game and bot id unless given.</summary>
     public static BotContext Ctx(string alias = "Red Apple", string[]? others = null, Guid? game = null, Guid? bot = null) =>
         TestContext.For(alias) with
         {
             Key = new BotKey(game ?? Guid.NewGuid(), bot ?? Guid.NewGuid()),
-            AlivePlayers = others ?? ["Blue Kiwi", "Green Pear"],
-            Round = 1,
-            Persona = [new PersonaAnswer("What snack could you eat forever?", QuestionKind.Text, "salty popcorn", [])]
+            OtherPlayers = others ?? ["Blue Kiwi", "Green Pear"],
+            OwnAnswers = [new OwnAnswer("What snack could you eat forever?", "salty popcorn")]
         };
 
     public static ChatRequest Chat(BotContext ctx, IReadOnlyList<ChatLine>? recent = null, IReadOnlyList<ChatLine>? mentions = null, ContentPolicy? policy = null) =>
-        new(ctx.BotAlias, policy ?? Family, ctx.Round, recent ?? [new ChatLine("Blue Kiwi", "who is the bot here?")], mentions ?? [], ctx.AlivePlayers, ctx);
+        TestContext.Chat(ctx, recent ?? [new ChatLine("Blue Kiwi", "who is the bot here?")], mentions, policy);
 
-    public static VoteRequest Vote(BotContext ctx, params VoteCandidate[] candidates) =>
-        new(ctx.BotAlias, Family, ctx.Round,
-            candidates.Length > 0 ? candidates : [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi"), new VoteCandidate(Guid.NewGuid(), "Green Pear")],
-            [new ChatLine("Blue Kiwi", "I think it is you")], ctx);
+    public static AnswerRequest Answer(BotContext ctx, params string[] room) =>
+        new(Family, "What ruins a picnic?", room, 80, ctx);
 }

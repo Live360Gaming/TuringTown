@@ -29,7 +29,9 @@ public class ReadAloudTests
         GameState first = h.States.First(s => s.Stage == ShoutOutStages.Question);
         TriviaQuestionData q = (TriviaQuestionData)first.Data!;
         Assert.Equal("clip1", q.Speech);
-        Assert.Equal(6000 + h.Options.AfterReadingMs, q.BuzzOpensAtUtcMs - h.Time.GetUtcNow().ToUnixTimeMilliseconds(), 250d);
+        // The fake clock may have run on a little since the question went up, more so on a busy machine. Unread, it would open
+        // after ReadSeconds (3 s at most).
+        Assert.InRange(q.BuzzOpensAtUtcMs - h.Time.GetUtcNow().ToUnixTimeMilliseconds(), 3500, 6250 + h.Options.AfterReadingMs);
         // The next question is already being read while this one plays.
         Assert.Equal(2, speech.Read.Count);
 

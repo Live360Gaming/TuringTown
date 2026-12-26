@@ -1,163 +1,148 @@
 # Turing Town: game flow
 
-Turing Town is a social-deduction game. One or two **AI bots** hide among the human players. Everyone fills in a
-private form, answers five public questions and taps who seems off, watches one player take the hot seat, argues it
-out, and votes once. An AI **show host** writes the content. **The final vote alone decides the game.**
+Turing Town is "spot the AI's answer". One or two **AI bots** hide among the human players. Each round everyone answers the
+same short prompt, the answers go up on the TV as cards with no names, and every player picks the card they think an AI
+wrote. **Fooling someone into picking your card pays as much as spotting the AI's**, so people bluff. The last round's most-picked card decides the game.
 
 The **server runs the game** (`Services/Games/TuringTown/TuringTownEngine`, one per game). Clients only render the state it
-broadcasts and send their own answers, chat lines and votes. For per-game content and AI generation see
-[game-data.md](game-data.md); for the Family Friendly toggle see [content-policy.md](content-policy.md).
+broadcasts and send their own answers, picks and chat lines. For the Family Friendly toggle see
+[content-policy.md](content-policy.md); for the AI see [ai-agents.md](ai-agents.md).
 
-Turing Town is one game of a **[game night](game-night.md)**: the room plays it and [Witty Bits](witty-bits.md) in the
-order the AI team picks, on the same seats, Humans vs AI on points. Winning Turing Town gives the winning side a flat
-bonus. The lobby and the night's own stages (Planning, Scoreboard, Finale) are described there.
+Turing Town is one game of a **[game night](game-night.md)**: the room plays it and the other games in the order the AI
+team picks, on the same seats, Humans vs AI on points. The lobby and the night's own stages (Planning, Scoreboard,
+Finale) are described there.
 
 ## Stages
 
 ```
-(night) → Tutorial → Onboarding
-        → RapidFire → Voting → Reveal (suspicion meter)
-        → HotTopic → Discussion (hot seat)
-        → Discussion (final) → Voting → Reveal (verdict) → Results → (night: Scoreboard or Finale)
+(night) → Tutorial → 4 x [ Writing → Lineup → Reveal ] → Results → (night: Scoreboard, Highlights or Finale)
 ```
 
-A `Transition` stage comes before the survey, the five questions, the hot topic, the hot seat (two: who, then the
-answer) and the verdict: the TV explains the next part (`data/transitions.js` holds the script),
-then sends the `transition-done` action (`{beat}`). It also ends after `TransitionMaxSeconds`, and the leader can skip it.
+About 8.5 minutes at full timers. Nobody is eliminated and nobody sits out.
 
 | Stage | What happens | Ends when | `data` |
 |---|---|---|---|
-| Tutorial | The TV plays a two-line opening. The form and the run sheet are generated meanwhile. | host calls `TutorialDone` when it ends or is skipped, or the leader skips it (or the safety limit) | none |
-| Onboarding | Each human answers the questions on their phone | everyone connected has answered, or time runs out | `{questions: [{id, kind, text, mature, options: [{id, text, mature}], minSelect, maxSelect}]}` |
-| RapidFire | Five public questions from the show host. Bots answer too. | everyone connected has answered all five, or time runs out | `{kind, meter, questions}` |
-| HotTopic | One more question. Nobody sees the answers. | everyone connected has answered, or time runs out | `{kind, meter, topic}` |
-| Transition | The next part is explained | the TV or leader, or the limit | `{beat, hostLine, hotSeat, topic, answer}` (the last three only for the `hotseat` and `answer` beats) |
-| Discussion | Anonymous chat, twice: about the hot seat, then the final one. Form answers are never shown. | timer | `{kind, meter, hotSeat, topic, shownAnswer}` |
-| Voting | First on the five answers (who seems off), later the deciding vote | everyone required has voted, or time runs out | `{kind, meter, questions, answers, hostLine}` (questions and answers only at the first vote) |
-| Reveal | Before the Final: the suspicion meter. In the Final: who was voted out, and whether they were a bot | timer | `{eliminated, wasBot, tally, final, meter, hostLine}` |
-| Results | Winner, every role, and whether the hot seat answer was really theirs | host or leader calls `ContinueNight`, or timer | `{winner, roles, hotSeatWasTheirs}` |
+| Tutorial | One spoken line on the TV (the hook). The prompts are written meanwhile | the TV calls `TutorialDone` when it ends, or the leader skips it (or the safety limit) | none |
+| Writing | Everyone answers the prompt on their phone, in at most 80 characters | everyone connected has answered, or 40 s | `{round, rounds, prompt, value, skipped}` |
+| Lineup | The answers as numbered, shuffled cards. Each player picks one, never their own. Chat from round 2 | every human has picked (a round with chat stays open for at least 25 s), or 45 / 70 / 70 / 80 s | `{round, rounds, prompt, value, chat, aiCards, cards: [{id, text}]}` |
+| Reveal | How many picked each card, and which were an AI's. No names. Each phone also shows its player's own total and place | 12 s | `{round, rounds, prompt, value, cards: [{id, text, picks, wasAi}], spotted, players, final, nextValue, accused}` |
+| Results | The winner, every role, the points, and who wrote every card | host or leader calls `ContinueNight`, or 25 s | `{winner, roles, standings, rounds: [{round, prompt, cards: [{text, playerId, alias, wasAi, picks}]}]}` |
 
-- **The hot seat** (`HotSeatDraw`). Every player can be drawn, with a weight of 1 plus 2 per suspicion vote. The answer
-  shown under their name is another player's `HotSeatSwapPercent` (75) times in a hundred, never named as theirs;
-  otherwise it is their own. The draw sees ids and text only, never a role. Whether it was theirs is told at Results.
-- **Suspicion meter.** Each player's share of all votes cast so far. It is built only from votes. Nobody is eliminated
-  before the final vote.
-- **Winning.** The final vote's plurality is eliminated. A tie goes to whichever of the tied players the meter suspected
-  most. **Humans win if that player is a bot**; otherwise, including no verdict, the bots win.
-- **The Saboteur.** When the night has one (a human secretly playing for the AI, picked and told by the night; see
-  [game-night.md](game-night.md#the-saboteur)), their job here is to get voted out as the AI. The AI team earns
-  `SaboteurSuspectPoints` when they are the first vote's top suspect and `SaboteurEliminatedPoints` when they are voted out
-  in the final, which also loses the game for the humans (side awards, so nobody's standings point at them). It gives every
-  human a reason to act odd, so comparing phones across the room proves nothing. Turing Town tells nobody and its Results
-  show them as a human: they are revealed at the night's Finale. The bots are told one may exist, never who or whether.
-- **The show host** (`IShowHost`) writes a run sheet during the Tutorial (five questions, a hot topic, a line per beat)
-  and, from the five answers, the hot topic. It is never told a role or a form answer, and the server keeps the timings,
-  draw, votes and winner. Anything it writes that fails the checks is replaced by built-in content.
-- **Bots.** The night seats them (`GameCatalog.BotCountFor`): Turing Town's own rule is 1 bot for 2-4 humans and 2 for 5
-  or more (`TuringTownEngine.BotCountFor`, its module's `SeatRules`), and the night adds enough for four players in all
-  (Witty Bits), so 2 humans play with 2 bots. Bots are seated when the night starts, with an alias and
-  character from the same pool as humans, and are removed when the night ends.
-- **Onboarding questions** are opinions and hot takes ("is a hot dog a sandwich?", "what is the most overrated food?"), and come in three kinds (`kind`): `Text` (free text), `SingleChoice` (pick exactly one of 2-6
-  options, usually four, `minSelect = maxSelect = 1`) and `MultiChoice` (3-6 options, pick `minSelect`..`maxSelect`).
-  A game asks a fixed mix, one of each by default (`TextQuestions`, `SingleChoiceQuestions`, `MultiChoiceQuestions`).
-  Option ids are `a`..`f`, assigned by the server. There is **never a correct answer**: they are private preference
-  questions.
-- **Era questions** (`EraQuestions`, 1 by default, on top of the mix) ask what someone grew up with ("Which cartoon did
-  you grow up with?": The Smurfs / Rugrats / SpongeBob / Bluey). On the wire an era question is an ordinary
-  `SingleChoice`, but on the server every option carries the decade it is typical of (`QuestionOption.Era`, one of
-  `Eras.All`, never serialized). It never asks for an age, a year or an age range; `QuestionValidator` wants every option
-  tagged, a known decade and at least three different ones. The humans' picks become `StyleProfile.Eras` (a count per
-  decade, kept by `WithoutAnswers`), and a bot's own pick becomes its `PersonaAnswer.Era` ("grew_up" in its prompt), so it
-  keeps its references and slang in the room's era without ever saying it. Built-in ones are in `ScriptedBotAgent`
-  (`EraPool`); the AI writes its own in `eraQuestions`.
-- **Onboarding answers are private for the whole game.** No state, roster or chat message ever carries a player's
-  answers, so nobody (TV or phone) sees what anyone else answered (`AnswerPrivacyTests`). Players may of course say their
-  own answers in the chat. The humans' answers go to the bot agent **only for the bot's own form** (written text per
-  question, and the option ids the humans picked, with no tokens or player ids) so the bots can answer in the room's voice.
-  From the first Discussion on, a bot gets only the style numbers (`StyleProfile.WithoutAnswers`), so it can never quote
-  or count another player's answers. A bot's text answer that is a near-copy of a human's
-  (`OnboardingAnswerValidator.IsNearCopy`) is still replaced, since twins would stand out if both came up in chat.
-- **Waiting is bounded.** A player who disconnects is not waited for. A bot whose agent call fails abstains.
+- **Rules are taught as they come up.** The hook is one line; the rest are cues in the TV's header (writing, picking,
+  bluffing, double points, the last round). See "Cues" in [narration.md](narration.md#cues).
+- **Prompts** come from the show host (`IShowHost`): four during the Tutorial, and a fresh last one written from the room's
+  own answers while round 3 plays. The room never waits long for them: a round whose prompt is not ready, or fails the
+  checks (`TownPrompts.Problem`, then `IContentFilter`), uses a built-in one (`TownPrompts`).
+- **A round with fewer than two human answers** is skipped (one is enough when only one human is still connected): with only
+  AI cards on the table a pick would mean nothing, and the author of a lone human card could not help but find the AI. The
+  next Writing says so (`skipped`). A skipped last round gives the AI the game.
+- **Missing answers.** A player who writes nothing has no card and can still pick. A player who disconnects is not waited
+  for, after `DropGraceSeconds` (5) to come back.
+- **How many bots.** The night seats them (`GameCatalog.BotCountFor`): Turing Town's own rule is 1 bot for 2-4 humans and 2
+  for 5 or more (`TuringTownEngine.BotCountFor`), and the night adds enough for four players in all (Witty Bits), so 2
+  humans play with 2 bots. Only as many bots as Turing Town's own rule says write a card (`WritingBots`), so those two take
+  turns, and the one with no card stays out of the chat. How many cards are an AI's (`aiCards`) is public; which ones is not.
+
+## Scoring
+
+`CardScoring` works on cards and picks only. A round is worth V: `RoundPoints` (250), 250, 500, 750.
+
+- **Spot:** V to a player who picked an AI's card.
+- **Fool:** V to a human author for each player who picked their card.
+- **The AI team:** `V x (players who missed / players) x (cards - 1) / (human cards - 1)`, as a side award. No pick is a
+  miss. Every pick pays some human V, so the humans' average is the same however well they guess; this factor makes blind
+  guessing pay the AI exactly V too, so the humans win a round by guessing better than chance.
+- **The game:** the last round's most-picked card is the accused. An AI's card means **the humans win**, anything else
+  (including no picks) means the AI does, and the winner gets `WinPoints` (1000). An AI's card among the
+  most-picked counts even in a tie. A tie between human cards accuses the author picked most in the earlier rounds, or
+  nobody.
+- **The Saboteur.** When the night has one (a human secretly playing for the AI, see
+  [game-night.md](game-night.md#the-saboteur)), their job here is to write like an AI. The AI team earns
+  `SaboteurSuspectPoints` the first time their card tops a round alone and `SaboteurEliminatedPoints` when it is the last
+  round's accused (side awards, so nobody's standings point at them). Results still shows them as a human: they are
+  revealed at the night's Finale. The bots are told one may exist, never who or whether.
 
 ## The secret
 
-Whether a player is a bot is the one thing the game depends on. `Player.IsBot` and the engine's role knowledge stay on
-the server; clients only get `PlayerInfo {id, alias, color, characterId, alive, connected, ready, leader}`, made by
-one projection (`PlayerSeat.ToInfo`). Roles first appear in `Reveal` (the eliminated player) and `Results` (everyone).
-The roster is sorted by alias so seat order is no tell. `SecrecyAndIdentityTests` and `IntegrityTests` serialise every
-broadcast and fail if a role or token appears early, or if any field value only bots have. **Never add a role, token
-or "is bot" flag to a DTO, a log line sent to clients, or a chat message.**
+Two things stay on the server until Results: **who is a bot, and who wrote which card**. `Player.IsBot` and the
+authors never reach a DTO before then; clients get `PlayerInfo {id, alias, color, characterId, alive, connected, ready,
+leader}`, made by one projection (`PlayerSeat.ToInfo`). The Reveal marks *cards* as an AI's and never names an author.
+`SecrecyAndIdentityTests`, `IntegrityTests` and the Turing Town secrecy tests serialise every broadcast and fail if a
+role, token or author appears early, or if any field value only bots have. **Never add a role, an author, a token or an
+"is bot" flag to a DTO, a log line sent to clients, or a chat message.**
 
-What the server does so that nothing else gives a bot away (the number of bots is public, which seats are bots is not):
+What the server does so that nothing else gives a bot away:
+- **Card numbers mean nothing.** They are dealt after a shuffle, fresh each round.
+- **A phone learns only its own card**, privately (`YourTurn`, see [hub-contract.md](hub-contract.md)), so it can be marked
+  and not picked. The join result's `yours` carries the same after a refresh.
+- **Bots do not answer first or last on purpose.** A bot starts once half the humans have answered and finishes after a random pause.
+- **No early tallies per player.** How often each player's cards were picked is only shown at Results.
+- **Progress counts every seat.** A bot's pick moves the count and nothing else: it scores nothing and is never in a
+  tally, and nobody waits for it.
 - **The lobby is anonymous.** Bots join only when the game starts, so a name or face seen in the lobby would mark
   everyone else as a bot. In the lobby `Room.GetRoster` lists anonymous seats (`PlayerSeat.ToLobbyInfo`): the id is a
   random lobby key used nowhere else, and alias, color and face are empty. The seats are ordered by that key. Each phone
   finds its own seat through `youKey` in its join result. `ChangeCharacter` returns the caller's own `PlayerInfo`.
 - **Bots and humans look the same in a game.** Bots are seated ready, faces are picked the same way for both (from the 7
-  human sprites, uniformly, so two players can share a face), and aliases are unique for everyone.
-- **Progress counts every seat.** Onboarding counts bots as done, so `total` is the seat count like every other stage.
+  human sprites, uniformly, so two players can share a face), aliases are unique for everyone, and the roster is sorted
+  by alias. Robot art (`robot_01..03`) is drawn only for a bot in the state's `unmasked` list.
 - **Unmasking is part of a publication.** `Room.SetState(state, unmask)` publishes the stage, its `seq` and the newly
   unmasked ids under one lock, and every state carries the night's `unmasked` list from then on (omitted while it is
   empty). A join builds its result from one `Room.Snapshot()`, so it can never hold an unmasked id that is newer than its
-  state. Revealing one bot never names another.
+  state. In Turing Town every bot is unmasked at Results, together.
 
-Still visible by design, and reported rather than hidden: a player who misses an answer, times out in Shout Out or
-drops is always a human, and so are typing patterns.
-
-**How a bot looks.** Bots are given a human-looking character like everyone else (the server only hands out the
-`character_NN` sprites, never the robots), so appearance is no tell. The robot art (`robot_01..03`) is drawn only after
-a bot is unmasked, which the client learns from the state's own `unmasked` list (the Reveal that voted a bot out,
-Results, and the Finale add to it). The one exception to "no role before the reveal" is that list, the ids of bots
-whose reveal has already been published, also in the join result, so a refreshed screen keeps showing them as robots
-(see "Unmasking is part of a publication" above).
+Still visible by design: a player who misses an answer or drops is always a human, and so are typing patterns. Players in
+one room can also say which card is theirs and find the AI by elimination. Lying about it pays, which is the counterweight;
+only playtests show whether it is enough.
 
 ## Actions
 
 The hub contract every game shares (joining, events, `Act`, coming back) is in [hub-contract.md](hub-contract.md).
-Each game declares its actions (`IHasActions`, for example `TuringTownActions`). Turing Town's:
+Turing Town's actions (`TuringTownActions`):
 
 | Action | Payload | Who | When |
 |---|---|---|---|
-| `onboarding` | `{answers}` | player | Onboarding. One `{questionId, text, optionIds}` per question: `text` for a `Text` question, `optionIds` for a choice question. Checked on the server against the questions asked (unknown option, wrong number of picks, text on a choice, over-long or leaky text) |
-| `rapid-answer` | `{questionId, text}` | player | RapidFire. `q1` to `q5`, same filters as chat; can be changed until the stage ends |
-| `hot-topic` | `{text}` | player | HotTopic. Same filters |
-| `transition-done` | `{beat}` | host, or the leader | Transition |
-| `chat.send` | `{text}` | living player | Discussion |
-| `chat.typing` | `{typing}` | living player | Discussion. Sent while the chat box has text, repeated every 4 s, and `false` on send. Never refused: a late signal is dropped |
-| `vote` | `{target}` | living player | Voting. Can be changed until the stage ends |
+| `answer` | `{text}` | player | Writing. Same filters as chat; can be changed until the stage ends |
+| `pick` | `{cardId}` | player | Lineup. Not your own card; can be changed until the stage ends |
+| `chat.send` | `{text}` | player | Lineup, from round 2 |
+| `chat.typing` | `{typing}` | player | Lineup, from round 2. Sent while the chat box has text, repeated every 4 s, and `false` on send. Never refused: a late signal is dropped |
 
-## What a bot knows
+## The bots
 
-A bot knows that **it** is a bot, the rules, and everything a human seat sees: the roster by alias, the chat, and the
-Reveal outcomes and tallies. It is not told how many bots there are. While answering its own form it also gets the
-humans' onboarding answers as anonymous style samples; after that, only style numbers. It is **never told which other
-player is human or a bot**, and with two bots neither knows the other exists. So a bot may accuse or vote for the other
-bot without knowing it, and that is intended. Bot requests never carry an `IsBot` flag for anyone (`BotKnowledgeTests`).
-Each bot's memory and context are its own: no shared state.
+**What a bot knows.** That **it** is an AI, the rules, its own cards and lines, and what everyone sees: the aliases, the
+chat, and the earlier rounds as the Reveal showed them (each card, its picks and whether it was an AI's). It also gets
+this round's answers so far, with no names, because it has to write a card that sits next to them (another bot's card is
+among them and not marked). It is **never told who
+wrote a card, which player is a bot, or how many bots there are** (`BotContext`, `BotKnowledgeTests`).
 
-**How a bot votes.** It rates every candidate from 0 to 1 on how much they seem like an AI, from what they said (the
-`vote-task` prompt: accusing or being accused is not evidence, and neither is writing differently from the bot), and
-`VoteChoice` draws the vote from those ratings: weight `0.15 + score²`, so the strongest suspect is the likely pick, never
-a sure one, and two bots draw independently. A bot never votes back at whoever accused it: humans do most of the
-accusing, so that would pick out the humans. The scripted bot rates by how much the room has accused each player. Check
-it in the playground with `/votes` (`scripts/votes-neutral.txt` should land near chance).
+**Writing a card.** `IBotAgent.WriteAnswerAsync` gets the others' answers so far as quoted, sanitised data, and one human
+answer whose form it copies (length, capitals, punctuation; never its words). Two bots write one after the other, so they
+do not pick the same thing. The card is checked like a human's and must not be a near copy of another one
+(`NearCopy`: twins side by side point at the bot). The agent gets two tries, then a scripted card fills in
+(`TownPrompts.ScriptedAnswer`). A card that a human later happens to match is replaced when the writing
+ends if the prompt is a built-in one; for any other prompt it stays, since the only replacement would be an "idk".
 
-Every request carries a `BotContext` (`Services/Games/TuringTown/Ai/BotContext.cs`): the bot's `BotKey` (a storage key, never put in a
-prompt), the bot count, its own persona (its onboarding answers) and latest lines, the other living players by alias, the
-finished rounds as the Reveal showed them (`RoundOutcome`, which includes the role of a player who was already voted out,
-as every player saw), and a `StyleProfile` of how the humans wrote. For the bot's own form (round 0) the profile also holds
-what they picked and short samples of what they wrote (with `TextAnswers`, their answers per text question); from the first
-Discussion on it is `WithoutAnswers()`, numbers only. Free text in the style samples is
-untrusted player input: `PromptText.Sanitize` strips invisible and direction-changing characters and caps it, and it must
-only ever reach a model as quoted data.
+**Chat.** At most `BotMessagesPerRound` (2) lines per Lineup.
+- With `BotPaceToHumans` a bot never says much more than the humans do, so in a silent room it is silent too, unless it is
+  @mentioned. Of two bots the second needs more human lines before it joins in; which one that is changes every round.
+- `BotOutputGuard` drops a line that claims a card ("3 is mine") or points at the bot's own card, true or not.
+- A bot's pause is shortened by how long its agent usually takes, and length-based typing time is added at a stable
+  per-bot rate. "Typing" is shown only once the line exists, so a bot that stays quiet never shows as typing.
+- In the last `BotLastLineMs` a bot starts no new line, and a line that is ready near the end is typed faster, to post
+  `BotEndMarginMs` before the timer.
+
+**When the AI is slow or down,** a card comes from the scripted pool and a chat turn is silence: a canned line in the
+middle of an AI conversation is a tell.
+
+**How well they hide.** At Results the server logs, per round, how many picks found the AI next to what blind guessing would
+score (numbers only). The playground's `--cards` mode measures the same without a room
+(`TuringTown.Playground/README.md`). Aim for a rate close to chance.
 
 ## Chat rules
 
 Players are only ever their alias and character. Enforced in `ChatFilter` and the engine, for humans and bots alike:
-length limit, per-player rate limit, living players only, Discussion only, and **no contact details, links or
-"my name is..."**. Messages also pass `IContentFilter`, the hook for Azure AI Content Safety (currently allows all).
-The server cannot detect an arbitrary real name; that is covered by the bots' instructions and by
-`QuestionValidator`, which rejects onboarding questions that ask for a name, age, location, school, workplace or contact.
+length limit, per-player rate limit, the Lineup only, and **no contact details, links or "my name is..."**. Messages also
+pass `IContentFilter` (Azure AI Content Safety when it is on). The server cannot detect an arbitrary real name.
 
 ### @mentions
 
@@ -168,56 +153,10 @@ server finds them (`MentionParser.Find`) and puts their ids in the message's `me
 - Humans and bots mention the same way. A bot's reply goes through the same parsing and filters.
 - **A bot that is mentioned answers soon.** It is woken from its usual wait and replies after a short pause
   (`BotMentionReplyMinDelayMs`/`MaxDelayMs`) instead of ignoring the question. The lines that mentioned it are passed to
-  the agent in `ChatRequest.Mentions`, and `ChatRequest.OtherPlayers` lists everyone else by alias (no roles, so a bot
-  can mention anyone, including a teammate it cannot identify).
-- Screens: on phones, typing `@` opens a list of the other living players (filtered by what follows; tap, or
+  the agent in `ChatRequest.Mentions`, and `BotContext.OtherPlayers` lists everyone else by alias (no roles).
+- Screens: on phones, typing `@` opens a list of the other players (filtered by what follows; tap, or
   arrows + Enter/Tab, inserts `@Alias `), show a message that mentions you in gold,
   and buzz the phone if it can. The TV draws a mentioning message in a golden bubble.
-
-## AI boundary
-
-Two roles, both in `Services/Games/TuringTown/Ai/`, and every call takes the room's `ContentPolicy`:
-
-- `IBotAgent` is a **player**: answer the onboarding form (as text or option ids), say the next chat line, cast a vote.
-- `IQuestionGenerator` is **not a player**: it writes the onboarding form (the mix of `Text`, `SingleChoice` and
-  `MultiChoice` questions) during the Tutorial. It has no persona and no game context.
-
-- `ScriptedBotAgent` and `BuiltInQuestionGenerator` work offline and are the defaults. They are also the fallbacks.
-  The built-in questions (`BuiltInQuestions.Form`) are opinion questions of every kind; the scripted bot
-  answers every kind validly, picking from what the humans picked. It is built not to be predictable: each bot has its
-  own `BotVoice` (casing, punctuation, pet fillers, the odd typo or emoji, how chatty it is, leaning towards how the room
-  wrote), chooses what to say by intent from large pools (react, answer, accuse with a reason, defend, joke), brings up
-  its own form answers (never anyone else's), never repeats one of its recent lines, and votes weighted towards whoever the room (or an
-  accuser of its own) has been pointing at.
-- `FallbackBotAgent` and `FallbackQuestionGenerator` wrap a real one and answer with a safe fallback on a timeout or
-  error, so a game never stalls. Each kind of call has its own timeout (`AgentTimeouts`). A failed **vote** or **onboarding
-  answer** is answered by the scripted agent; a failed **chat** turn is **silence** (a canned line in the middle of an AI
-  conversation is a tell); a failed end-of-round call is ignored.
-- **Memory.** `IBotMemoryStore` (`Services/Storage/`) holds each bot's own notes under its `BotKey`. It has no way to list
-  keys, so an agent can only touch its own. It is in memory, also in production (rooms are lost on restart anyway), and the
-  engine clears the game's memory when the game ends.
-- **End of round.** After each vote the engine calls `IBotAgent.EndRoundAsync` for every living bot, in the background,
-  with the round's public chat, so the agent can condense its notes. It never holds up the Reveal.
-- **Pacing.** The engine shortens a bot's pause by how long its agent usually takes (so a slow model does not make it
-  slower than its pause), adds length-based typing time at a stable per-bot rate with small variation
-  (`BotTypingMsPerChar`, capped by `BotTypingMaxMs`), sometimes leaves an @mention for its next normal turn
-  (`BotMentionIgnorePercent`), and with `BotPaceToHumans` never says much more than the humans do. "Typing" is shown
-  only once the agent has returned a line, so a bot that stays quiet never shows as typing.
-- **The end of a discussion.** In the last `BotLastLineMs` a bot starts no new line (one it could not finish would be
-  lost). It just shows the typing animation until the timer runs out and sends nothing, like a person caught
-  mid-sentence. A line that is ready near the end is typed faster so it is posted `BotEndMarginMs` before the timer.
-- The engine **validates** generated questions (`QuestionValidator`: the mix, option counts, ids and lengths, no
-  personal details in a question or an option, nothing mature in a family room) and every answer, human or bot
-  (`OnboardingAnswerValidator`). A bad question set is replaced by the built-in one; a bad bot answer is replaced
-  per question. Replacements also pass validation and content filtering. The engine searches built-in question alternatives
-  for at most two passes and ten seconds; if no acceptable form or bot answer can be prepared, it reports an error and returns
-  the room to the lobby.
-- **The real agent and generator** (`FoundryBotAgent`, `FoundryQuestionGenerator`) run on Azure AI Foundry when `Ai:Provider=Foundry`. They are
-  off by default. Everything about them (configuration, secrets, prompts, limits, abuse protections, testing) is in [ai-agents.md](ai-agents.md).
-- At the Results stage the engine can hand the finished game (aliases and game text only) to an opt-in `IGameArchive` (`Storage:ArchiveTranscripts`),
-  for tuning the bots. Development enables local JSON files with bot/human labels; other environments default to
-  archiving off, and local-file archiving cannot be enabled outside Development. See [ai-agents.md](ai-agents.md#local-training-transcripts).
-  No bot ever reads the archive.
 
 ## Configuration
 
@@ -225,30 +164,32 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 
 | Key | Default | Meaning |
 |---|---|---|
-| `TutorialMaxSeconds` / `OnboardingSeconds` | 180 / 60 | |
-| `DiscussionSeconds` / `VotingSeconds` | 120 / 30 | |
-| `RevealSeconds` / `ResultsSeconds` | 8 / 20 | |
-| `RapidFireSeconds` | 120 | the five questions; 0 skips them and their vote |
-| `HotTopicSeconds` / `HotSeatSeconds` | 40 / 60 | 0 for the topic skips the hot seat |
-| `HotSeatSwapPercent` | 75 | how often the hot seat shows another player's answer |
-| `TransitionMaxSeconds` | 15 | the longest a transition waits for the TV; 0 turns them off |
-| `BotRapidMinDelayMs` / `MaxDelayMs`, `BotTopicMinDelayMs` / `MaxDelayMs` | 25000 / 80000, 6000 / 20000 | when a bot's answers come in |
+| `Rounds` | 4 | the last one decides the winner |
+| `TutorialMaxSeconds` | 30 | safety limit for the hook |
+| `DropGraceSeconds` | 5 | a stage waits this long for a player who just dropped before it goes on without them |
+| `WritingSeconds` | 40 | |
+| `QuietLineupSeconds` / `LineupSeconds` / `FinalLineupSeconds` | 45 / 70 / 80 | a Lineup without chat, with chat, and the last one |
+| `LineupMinSeconds` | 25 | a Lineup with chat stays open this long even when everyone has picked |
+| `ChatFromRound` | 2 | |
+| `RevealSeconds` / `ResultsSeconds` | 12 / 25 | |
+| `RoundPoints` | 250 | V; the round before the last is worth twice this and the last three times |
 | `WinPoints` | (unset: 1000) | the winning side's bonus. Unset, the older `GameNight:TuringTownWinPoints` is read, then 1000 |
-| `RoundPoints` | 100 | what the first round is worth, doubling each round. The side that gains from a vote's top suspect earns it (humans for a bot); added to the win bonus |
-| `TextQuestions` / `SingleChoiceQuestions` / `MultiChoiceQuestions` | 1 / 1 / 1 | onboarding questions of each kind |
-| `EraQuestions` | 1 | era questions on top (the form length is the sum of all four) |
-| `ChatMaxLength` / `AnswerMaxLength` | 200 / 300 | |
+| `SaboteurSuspectPoints` / `SaboteurEliminatedPoints` | 150 / 500 | see Scoring |
+| `AnswerMaxLength` / `ChatMaxLength` | 80 / 200 | |
 | `ChatMinIntervalMs` | 1500 | per-player chat rate limit |
-| `BotMessagesPerRound` | 5 | cost control per bot |
 | `MaxMentionsPerMessage` | 3 | players one message may @mention |
+| `BotAnswerMinDelayMs` / `BotAnswerMaxDelayMs` | 2000 / 7000 | a bot's pause once half the humans have answered |
+| `BotAnswerLatestMs` | 14000 | with this long left a bot stops waiting for the humans |
+| `BotPickMinDelayMs` / `BotPickMaxDelayMs` | 6000 / 25000 | when a bot counts as having picked |
+| `BotMessagesPerRound` | 2 | |
+| `BotChatMinDelayMs` / `BotChatMaxDelayMs` | 4000 / 12000 | before each line |
 | `BotMentionReplyMinDelayMs` / `BotMentionReplyMaxDelayMs` | 1500 / 5000 | how soon a mentioned bot answers |
-| `BotChatMinDelayMs` / `BotChatMaxDelayMs` | 4000 / 12000 | bots wait a random time so they type like people |
-| `BotTypingMsPerChar` / `BotTypingMaxMs` | 120 / 4000 | typing time before a line appears, shown once the line exists |
-| `BotLastLineMs` / `BotEndMarginMs` | 6000 / 1000 | in the last 6 s a bot only shows the typing animation (no message); a ready line is typed faster to post 1 s before the end |
 | `BotMentionIgnorePercent` | 15 | percent of @mentions a bot leaves for its next normal turn |
-| `BotPaceToHumans` | unset | the bot never says much more than the humans (about 1.3x, at least one line). Unset means on for a game on the real AI, off for the scripted bots |
-| `BotOwnLinesContext` | 5 | how many of its own latest lines a bot is shown, so it stays consistent |
-| `BotVoteMinDelayMs` / `BotVoteMaxDelayMs` | 3000 / 15000 | |
+| `BotTypingMsPerChar` / `BotTypingMaxMs` | 120 / 9000 | typing time before a line appears |
+| `BotLastLineMs` / `BotEndMarginMs` | 6000 / 1000 | see Chat |
+| `BotPaceToHumans` | unset | on for a game on the real AI, off for the scripted bots |
+| `BotOwnLinesContext` / `BotContextLines` | 5 / 25 | its own and the room's latest lines a bot is shown |
+| `TranscriptLimit` | 300 | lines kept for late joiners |
 
 The player limits (`Game:MaxPlayers`, `Game:MinPlayers`) are separate and belong to `GameOptions`. `MaxPlayers` is **4**
 for now: 4 humans plus 1 bot is 5 seats. Faces are picked uniformly from the 7 human sprites for humans and bots alike,
@@ -261,7 +202,7 @@ character picker scrolls once there are more characters than two rows hold.
 ## Client
 
 - `core/session.js` `GameSession`: owns the connection and everything the server sent. Scenes read it and listen to its
-  events (`state`, `roster`, `chat`, `transcript`, `progress`, `link`), and never create or stop the connection.
+  events (`state`, `roster`, `chat`, `transcript`, `progress`, `yours`, `link`), and never create or stop the connection.
   `session.yours()` is what this player already did in the current stage.
 - **Async work on a screen.** Phaser reuses a scene object when the scene starts again, so a flag on the scene cannot
   tell an old reply from a new one. Each visit gets a fresh token (`core/stage/visit.js`, `this.visit` on every stage
@@ -271,7 +212,7 @@ character picker scrolls once there are more characters than two rows hold.
   audio suspend on blur, and a timer steps the game while the tab is hidden). Browsers still throttle hidden tabs (about
   once a second, once a minute after 5 silent minutes in Chrome, not at all when frozen), and every TV acknowledgement
   has a server deadline, so the game always moves on.
-- `core/director.js`: on each `state`, starts the scene named `<GameId><Role><Stage>`, e.g. `TuringTownPlayerVoting`. It
+- `core/director.js`: on each `state`, starts the scene named `<GameId><Role><Stage>`, e.g. `TuringTownPlayerLineup`. It
   returns to `Host` / `PlayerLobby` on Lobby. There is no registry: the game exports its scenes (`SCENES` in its `index.js`)
   and `main.js` finds them by folder.
 - `core/stage/HostStage.js` and `PlayerStage.js`: base screens (fixed 16:9 TV, and the phone card). Subclasses implement `build()`
@@ -298,4 +239,3 @@ character picker scrolls once there are more characters than two rows hold.
 - Single instance only (rooms and SignalR groups are in memory).
 - A server restart ends every room; phones are told the game has ended.
 - Real names cannot be reliably detected in chat (see Chat rules).
-- Some art is still placeholder (tutorial slides).

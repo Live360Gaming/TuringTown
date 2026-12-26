@@ -1,9 +1,9 @@
 [
   {"key": "wb_welcome", "category": "introduction", "file": "witty-bits/narration/wb_welcome.mp3", "title": "Welcome to Witty Bits", "transcript": "The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.", "durationMs": 5120},
-  {"key": "wb_write", "category": "introduction", "file": "witty-bits/narration/wb_write.mp3", "title": "Write", "transcript": "You get two prompts on your phone. Write the funniest short answer you can. No names or personal details.", "durationMs": 5773},
-  {"key": "wb_faceoff", "category": "introduction", "file": "witty-bits/narration/wb_faceoff.mp3", "title": "Face off", "transcript": "Two answers to the same prompt go head to head, with no names. Everyone who did not write them votes.", "durationMs": 5590},
-  {"key": "wb_points", "category": "introduction", "file": "witty-bits/narration/wb_points.mp3", "title": "Score", "transcript": "Points are shared by votes. Get every vote for a bonus. Round two is worth double.", "durationMs": 4963},
-  {"key": "wb_lastbit", "category": "introduction", "file": "witty-bits/narration/wb_lastbit.mp3", "title": "The Last Bit", "transcript": "Finally, everyone answers one prompt and every vote counts. Your points go to your team: Humans or AI.", "durationMs": 6296},
+  {"key": "wb_cue_write", "category": "cue", "file": "witty-bits/narration/wb_cue_write.mp3", "title": "Write", "transcript": "Two prompts. Be funny, be quick.", "durationMs": 2403},
+  {"key": "wb_cue_vote", "category": "cue", "file": "witty-bits/narration/wb_cue_vote.mp3", "title": "Vote", "transcript": "Vote for the funnier one.", "durationMs": 1384},
+  {"key": "wb_cue_double", "category": "cue", "file": "witty-bits/narration/wb_cue_double.mp3", "title": "Double points", "transcript": "Double points.", "durationMs": 1071},
+  {"key": "wb_cue_lastbit", "category": "cue", "file": "witty-bits/narration/wb_cue_lastbit.mp3", "title": "The Last Bit", "transcript": "One prompt. Everyone votes.", "durationMs": 2273},
   {"key": "wb_end_subjective", "category": "game_end", "speaker": "mayor", "file": "witty-bits/narration/wb_end_subjective.mp3", "title": "Game over", "transcript": "Comedy is subjective. These scores are not.", "durationMs": 3527},
   {"key": "wb_end_well_written", "category": "game_end", "speaker": "neighbor", "file": "witty-bits/narration/wb_end_well_written.mp3", "title": "Game over", "transcript": "Some of those jokes were suspiciously well written.", "durationMs": 2795},
   {"key": "wb_end_analysis", "category": "game_end", "speaker": "computer", "file": "witty-bits/narration/wb_end_analysis.mp3", "title": "Game over", "transcript": "Humor analysis complete. Laughter detected. Source: unclear.", "durationMs": 4389},

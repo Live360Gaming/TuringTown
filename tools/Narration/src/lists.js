@@ -32,11 +32,3 @@ export function readLines(repoRoot = REPO_ROOT) {
     }
     return lines;
 }
-
-/** Turing Town's TransitionMaxSeconds default, read from its options class so there is one source. */
-export function transitionMaxSeconds(repoRoot = REPO_ROOT) {
-    const source = readFileSync(join(repoRoot, 'Services', 'Games', 'TuringTown', 'TuringTownOptions.cs'), 'utf8');
-    const match = source.match(/TransitionMaxSeconds\s*\{\s*get;\s*set;\s*\}\s*=\s*(\d+)/);
-    if (!match) throw new Error('Could not find TransitionMaxSeconds in TuringTownOptions.cs');
-    return Number(match[1]);
-}

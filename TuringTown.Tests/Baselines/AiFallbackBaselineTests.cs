@@ -24,13 +24,13 @@ public class AiFallbackBaselineTests
 
     private sealed class StubbornHost : IShowHost
     {
-        public Task<RunSheet> PlanAsync(ShowRequest request, CancellationToken ct) => Stubborn<RunSheet>();
+        public Task<IReadOnlyList<string>> PlanAsync(ShowRequest request, CancellationToken ct) => Stubborn<IReadOnlyList<string>>();
         public Task<string?> TopicAsync(TopicRequest request, CancellationToken ct) => Stubborn<string?>();
     }
 
     private sealed class BrokenHost : IShowHost
     {
-        public Task<RunSheet> PlanAsync(ShowRequest request, CancellationToken ct) => throw new InvalidOperationException("down");
+        public Task<IReadOnlyList<string>> PlanAsync(ShowRequest request, CancellationToken ct) => throw new InvalidOperationException("down");
         public Task<string?> TopicAsync(TopicRequest request, CancellationToken ct) => throw new InvalidOperationException("down");
     }
 
@@ -54,10 +54,10 @@ public class AiFallbackBaselineTests
     /// <summary>Honours its token, but would otherwise never answer.</summary>
     private sealed class PatientAgent : IBotAgent
     {
-        public async Task<IReadOnlyList<OnboardingAnswer>> AnswerOnboardingAsync(OnboardingAnswerRequest request, CancellationToken ct)
+        public async Task<string?> WriteAnswerAsync(AnswerRequest request, CancellationToken ct)
         {
             await Task.Delay(Timeout.Infinite, ct);
-            return [];
+            return "never";
         }
 
         public async Task<string?> NextChatMessageAsync(ChatRequest request, CancellationToken ct)
@@ -65,14 +65,6 @@ public class AiFallbackBaselineTests
             await Task.Delay(Timeout.Infinite, ct);
             return "never";
         }
-
-        public async Task<Guid?> CastVoteAsync(VoteRequest request, CancellationToken ct)
-        {
-            await Task.Delay(Timeout.Infinite, ct);
-            return null;
-        }
-
-        public Task EndRoundAsync(RoundEndRequest request, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
     }
 
     /// <summary>Counts the <c>ai.fallbacks</c> measurements by kind while it lives.</summary>
@@ -105,26 +97,26 @@ public class AiFallbackBaselineTests
     // ---------------------------------------------------------------- the show host
 
     [Fact]
-    public async Task A_show_host_that_ignores_its_token_is_answered_by_the_built_in_content_on_time()
+    public async Task A_show_host_that_ignores_its_token_leaves_it_to_the_built_in_content_on_time()
     {
         using FallbackCounter counter = new();
         FallbackShowHost host = new(new StubbornHost(), Short, Short, NullLogger.Instance);
 
-        RunSheet plan = await host.PlanAsync(new ShowRequest(Family), default).WaitAsync(Plenty);
+        IReadOnlyList<string> plan = await host.PlanAsync(new ShowRequest(Family, 4), default).WaitAsync(Plenty);
         string? topic = await host.TopicAsync(new TopicRequest(Family, []), default).WaitAsync(Plenty);
 
-        Assert.NotEmpty(plan.Questions);
-        Assert.Null(topic); // no live topic: the run sheet's stays
+        Assert.Empty(plan); // the engine plays on its built-in prompts
+        Assert.Null(topic); // no live prompt: the planned one stays
         Assert.Contains("show_plan", counter.Kinds);
         Assert.Contains("show_topic", counter.Kinds);
     }
 
     [Fact]
-    public async Task A_failing_show_host_is_answered_by_the_built_in_content()
+    public async Task A_failing_show_host_leaves_it_to_the_built_in_content()
     {
         FallbackShowHost host = new(new BrokenHost(), Long, Long, NullLogger.Instance);
 
-        Assert.NotEmpty((await host.PlanAsync(new ShowRequest(Family), default)).Questions);
+        Assert.Empty(await host.PlanAsync(new ShowRequest(Family, 4), default));
         Assert.Null(await host.TopicAsync(new TopicRequest(Family, []), default));
     }
 
@@ -133,7 +125,7 @@ public class AiFallbackBaselineTests
     {
         FallbackShowHost host = new(new StubbornHost(), Long, Long, NullLogger.Instance);
         using CancellationTokenSource cts = new();
-        Task<RunSheet> call = host.PlanAsync(new ShowRequest(Family), cts.Token);
+        Task<IReadOnlyList<string>> call = host.PlanAsync(new ShowRequest(Family, 4), cts.Token);
 
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(Plenty));
@@ -216,30 +208,27 @@ public class AiFallbackBaselineTests
     // ---------------------------------------------------------------- Turing Town's bot
 
     [Fact]
-    public async Task A_slow_bot_falls_back_to_silence_in_chat_and_to_the_scripted_vote_and_counts_each_kind()
+    public async Task A_slow_bot_gives_nothing_for_a_card_or_a_line_and_counts_each_kind()
     {
         using FallbackCounter counter = new();
-        FallbackBotAgent agent = new(new PatientAgent(), new ScriptedBotAgent(), Short);
-        Guid target = Guid.NewGuid();
+        FallbackBotAgent agent = new(new PatientAgent(), new AgentTimeouts(Short, Short));
+        BotContext context = TestContext.For("Red Apple");
 
-        Guid? vote = await agent.CastVoteAsync(new VoteRequest("Red Apple", Family, 1, [new VoteCandidate(target, "Blue Kiwi")], [], TestContext.For("Red Apple")), default)
-            .WaitAsync(Plenty);
-
-        Assert.Equal(target, vote);
-        Assert.Contains("vote", counter.Kinds);
+        // The engine writes the card itself.
+        Assert.Null(await agent.WriteAnswerAsync(AiKit.Answer(context), default).WaitAsync(Plenty));
+        Assert.Contains("answer", counter.Kinds);
 
         // A canned line in the middle of an AI conversation would itself be a tell, so a slow chat turn says nothing.
-        ChatRequest chat = new("Red Apple", Family, 1, [], [], ["Blue Kiwi"], TestContext.For("Red Apple"));
-        Assert.Null(await agent.NextChatMessageAsync(chat, default).WaitAsync(Plenty));
+        Assert.Null(await agent.NextChatMessageAsync(TestContext.Chat(context), default).WaitAsync(Plenty));
         Assert.Contains("chat", counter.Kinds);
     }
 
     [Fact]
     public async Task Cancelling_the_caller_of_the_bot_is_not_swallowed()
     {
-        FallbackBotAgent agent = new(new PatientAgent(), new ScriptedBotAgent(), Long);
+        FallbackBotAgent agent = new(new PatientAgent(), new AgentTimeouts(Long, Long));
         using CancellationTokenSource cts = new();
-        Task<Guid?> call = agent.CastVoteAsync(new VoteRequest("Red Apple", Family, 1, [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi")], [], TestContext.For("Red Apple")), cts.Token);
+        Task<string?> call = agent.WriteAnswerAsync(AiKit.Answer(TestContext.For("Red Apple")), cts.Token);
 
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(Plenty));

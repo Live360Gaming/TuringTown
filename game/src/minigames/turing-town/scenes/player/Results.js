@@ -1,50 +1,23 @@
-import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
-import {pressContinue} from '../../../../core/ui/continue.js';
-import {createTextButton} from '../../../../core/ui/Button.js';
-import {COLORS} from '../../../../core/theme.js';
+import {NightScreen} from '../../../../core/stage/NightScreen.js';
 
-// The end of the game, on the phone. The host, or the leader (the first player), decides when the night moves on.
-export class TuringTownPlayerResults extends PlayerStage {
+// The end of the game, on the phone: who won and your points. The leader (the first player) moves the night on.
+export class TuringTownPlayerResults extends NightScreen {
     constructor() {
         super('TuringTownPlayerResults');
+        this.continueLabel = 'Continue';
     }
 
     build() {
+        super.build();
         this.timerText.setVisible(false);
-
-        const {winner, hotSeatWasTheirs} = this.session.state.data ?? {};
-        const humansWon = winner === 'Humans';
-        this.title = this.addText(humansWon ? 'The humans win!' : 'The bots win!', {fontStyle: '800', align: 'center'});
-        this.subText = this.addText([humansWon ? 'A bot was caught.' : 'The bots blended in perfectly.',
-            hotSeatWasTheirs === true ? 'The hot seat answer really was theirs.' : hotSeatWasTheirs === false ? 'Somebody else wrote the hot seat answer.' : '',
-        ].filter(Boolean).join('\n'), {align: 'center'});
-        this.hintText = this.addText('Look at the TV to see who was who.', {align: 'center'}).setColor(COLORS.textMuted);
-
-        // Only the leader (the first player to join) can move the night on to the next game.
-        this.errorText = this.addText('', {align: 'center'}).setColor(COLORS.danger);
-        this.againBtn = createTextButton(this, 0, 0, 'Continue', () => this.playAgain(), {variant: 'primary'});
-        this.againBtn.setVisible(!!this.session.you?.leader);
-        this.stageSeq = this.session.state.stageSeq;
-        this.setActions([this.againBtn]);
     }
 
-    playAgain() {
-        // The press names this screen, so a second tap or a late one never moves the night on twice.
-        this.againBtn.setEnabled(false);
-        this.errorText.setText('');
-        pressContinue(this, this.stageSeq, message => {
-            this.againBtn.setEnabled(true);
-            this.errorText.setText(message);
-            this.relayout();
-        });
-    }
-
-    layout(m) {
-        const {content} = this.frame(m);
-        this.fitBlock(this.title, m.type.title + 6, content.w);
-        this.fitBlock(this.subText, m.type.body, content.w);
-        this.fitBlock(this.hintText, m.type.small + 1, content.w);
-        this.fitBlock(this.errorText, m.type.small, content.w);
-        this.stack([this.title, this.subText, this.hintText, this.errorText], content);
+    lines({winner, standings = []}) {
+        const me = this.myPoints(standings);
+        return {
+            title: winner === 'Humans' ? 'The humans win!' : 'The AI wins!',
+            body: 'Look at the TV to see who wrote what.',
+            detail: me ? `You scored ${me.points} points` : '',
+        };
     }
 }

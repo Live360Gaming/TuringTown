@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {scopeFor} from '../src/core/narration/scopes.js';
-import {endingKey, narrationScope, truthKey} from '../src/minigames/turing-town/narration.js';
+import {endingKey, narrationScope} from '../src/minigames/turing-town/narration.js';
 import {NarrationService} from '../src/core/narration/service.js';
 
 /** A service on a fake clock with fake sounds. `end()` finishes the line that is playing. */
@@ -89,16 +89,16 @@ test('moving on cancels the line and what was waiting, and brings the music back
 });
 
 test('a missing or blocked line is skipped without holding anything up', async () => {
-    const missing = setup({missing: ['rapid']});
-    assert.equal(await missing.service.play('rapid'), 'missing');
+    const missing = setup({missing: ['tt_cue_write']});
+    assert.equal(await missing.service.play('tt_cue_write'), 'missing');
     assert.equal(missing.log.duck, false);
 
-    assert.equal(await setup({locked: true}).service.play('rapid'), 'blocked');
+    assert.equal(await setup({locked: true}).service.play('tt_cue_write'), 'blocked');
 });
 
 test('a line that never reports its end times out', async () => {
     const t = setup();
-    const done = t.service.play('survey');
+    const done = t.service.play('tt_cue_pick');
     t.tick();
     assert.equal(await done, 'timeout');
     assert.equal(t.log.duck, false);
@@ -106,30 +106,28 @@ test('a line that never reports its end times out', async () => {
 
 test('a closing screen only stops its own line, and muting does not stop playback', () => {
     const t = setup();
-    t.service.play('tap');
-    t.service.stopKey('rapid');
+    t.service.play('tt_cue_bluff');
+    t.service.stopKey('tt_cue_write');
     assert.deepEqual(t.log.disposed, []);
     t.service.setMuted(true);
     assert.deepEqual(t.log.volumes, [0]);
-    t.service.stopKey('tap');
-    assert.deepEqual(t.log.disposed, ['tap']);
+    t.service.stopKey('tt_cue_bluff');
+    assert.deepEqual(t.log.disposed, ['tt_cue_bluff']);
 });
 
-test('the server result picks exactly one ending line and the truth line only when there is one', () => {
-    assert.equal(endingKey({eliminated: {id: 1}, wasBot: true}), 'humans_win');
-    assert.equal(endingKey({eliminated: {id: 1}, wasBot: false}), 'bots_win');
-    assert.equal(endingKey({eliminated: null, wasBot: null}), 'no_verdict');
-    assert.equal(truthKey(true), 'truth_theirs');
-    assert.equal(truthKey(false), 'truth_not_theirs');
-    assert.equal(truthKey(null), null);
-    assert.equal(truthKey(undefined), null);
+test('the accused card picks exactly one ending line', () => {
+    const cards = [{id: '1', wasAi: false}, {id: '2', wasAi: true}];
+    assert.equal(endingKey({accused: '2', cards}), 'humans_win');
+    assert.equal(endingKey({accused: '1', cards}), 'bots_win');
+    assert.equal(endingKey({accused: null, cards}), 'no_verdict');
+    assert.equal(endingKey(), 'no_verdict');
 });
 
-test('the verdict and the results are one part, so the ending runs on into the truth line', () => {
+test('the verdict and the results are one part, so the ending line runs on; every other stage is its own', () => {
     const scope = state => scopeFor(state, narrationScope);
-    assert.equal(scope({stage: 'Reveal', round: 3, data: {final: true}}), scope({stage: 'Results', round: 0}));
+    assert.equal(scope({stage: 'Reveal', round: 4, data: {final: true}}), scope({stage: 'Results', round: 0}));
     assert.notEqual(scope({stage: 'Reveal', round: 1, data: {final: false}}), 'ending');
-    assert.notEqual(scope({stage: 'Transition', round: 2, data: {beat: 'hotseat'}}), scope({stage: 'Transition', round: 2, data: {beat: 'answer'}}));
+    assert.notEqual(scope({stage: 'Lineup', round: 1}), scope({stage: 'Lineup', round: 2}));
 });
 
 test('a game without its own rule gets one part per stage and round, and the night keeps its parts', () => {
@@ -158,7 +156,7 @@ test('with music playing, the music goes down first and the line plays once it i
 
 test('stopping while the music goes down plays nothing and brings the music back', async () => {
     const t = setup({lead: 250});
-    const done = t.service.play('rapid');
+    const done = t.service.play('tt_cue_write');
     t.service.stop();
     assert.equal(await done, 'cancelled');
     assert.deepEqual(t.log.played, []);

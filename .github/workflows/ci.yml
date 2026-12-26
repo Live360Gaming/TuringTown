@@ -19,7 +19,7 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +46,20 @@ jobs:
       # Restores, builds and runs any tests (succeeds when there are none).
       - name: Build and test backend
         run: dotnet test TuringTown.slnx --configuration Release
+
+      # One short game in a real browser, on the frontend and server built above: a screen that throws passes every unit
+      # test. See tools/UiAudit/README.md.
+      - name: Install Chromium
+        shell: pwsh
+        run: tools/UiAudit/bin/Release/net11.0/playwright.ps1 install --with-deps --only-shell chromium
+
+      - name: Smoke test the game in a browser
+        timeout-minutes: 6
+        run: dotnet run --project tools/UiAudit --configuration Release --no-build -- smoke --start-server
+
+      - name: Show the browser smoke test's reports
+        if: failure()
+        run: tail -n 100 tools/UiAudit/out/server.log tools/UiAudit/out/smoke/*.txt || true
 
   # The image builds the frontend and the app itself, so it needs nothing from the job above and runs alongside it.
   docker:

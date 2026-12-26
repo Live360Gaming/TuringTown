@@ -108,18 +108,21 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             _random.Shuffle(order.AsSpan());
             int n = order.Length;
 
-            // The prompts are written during the tutorial so the AI's latency is hidden.
-            Task<IReadOnlyList<WittyPrompt>> generating = GeneratePromptsAsync(_opt.PairRounds * n + 1);
+            // The prompts are written during the opening. That is short, so a slow AI does not hold the room up: a round
+            // whose prompts are not ready is played on built-in ones, and the AI's come in from the next round.
+            int total = _opt.PairRounds * n + 1;
+            Task<IReadOnlyList<WittyPrompt>> generating = GeneratePromptsAsync(total);
             await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
-            IReadOnlyList<WittyPrompt> prompts = await generating;
+            await _clock.ContentReadyAsync(generating);
 
-            int next = 0;
+            HashSet<string> used = [];
             for (int round = 1; round <= _opt.PairRounds; round++)
             {
                 // Round r pairs each player with the one r seats along, so everyone answers two prompts a round.
                 int offset = (round - 1) % (n - 1) + 1;
+                IReadOnlyList<WittyPrompt> prompts = await NextPromptsAsync(generating, n, total, used);
                 WittyAssignment[] assignments = Enumerable.Range(0, n)
-                    .Select(i => new WittyAssignment($"r{round}p{i}", prompts[next++].Text, [order[i], order[(i + offset) % n]]))
+                    .Select(i => new WittyAssignment($"r{round}p{i}", prompts[i].Text, [order[i], order[(i + offset) % n]]))
                     .ToArray();
 
                 await RunWritingAsync(round, lastBit: false, assignments, TimeSpan.FromSeconds(_opt.WritingSeconds));
@@ -128,7 +131,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             }
 
             int last = _opt.PairRounds + 1;
-            WittyAssignment lastBit = new($"r{last}p0", prompts[next].Text, order);
+            WittyAssignment lastBit = new($"r{last}p0", (await NextPromptsAsync(generating, 1, total, used))[0].Text, order);
             await RunWritingAsync(last, lastBit: true, [lastBit], TimeSpan.FromSeconds(_opt.LastBitWritingSeconds));
             await RunMatchupAsync(last, lastBit: true, 0, 1, lastBit);
 
@@ -161,6 +164,21 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     }
 
     /// <summary>
+    /// The next <paramref name="count"/> prompts nobody has seen this game (<paramref name="used"/>): the generated ones
+    /// once they are ready, built-in ones until then. <paramref name="total"/> is what the whole game needs.
+    /// </summary>
+    private async Task<IReadOnlyList<WittyPrompt>> NextPromptsAsync(
+        Task<IReadOnlyList<WittyPrompt>> generating, int count, int total, HashSet<string> used)
+    {
+        IReadOnlyList<WittyPrompt> pool = generating.IsCompleted ? await generating : await BuiltInPromptsAsync(total);
+        List<WittyPrompt> next = pool.Where(p => !used.Contains(p.Text)).Take(count).ToList();
+        // Too few new ones (a very big room, or a filter that refuses most): repeat rather than stop the game.
+        for (int i = 0; next.Count < count; i++) next.Add(pool[i % pool.Count]);
+        used.UnionWith(next.Select(p => p.Text));
+        return next;
+    }
+
+    /// <summary>
     /// Prompts from the generator if they pass validation and the content filter, otherwise the built-in ones. If not
     /// even those pass, the game cannot be played.
     /// </summary>
@@ -186,6 +204,13 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             _logger.LogWarning(ex, "Room {Room}: Witty Bits prompts could not be generated", _room.Code);
         }
 
+        return await BuiltInPromptsAsync(count);
+    }
+
+    /// <summary>Built-in prompts that pass the content filter. If not even one does, the game cannot be played.</summary>
+    private async Task<IReadOnlyList<WittyPrompt>> BuiltInPromptsAsync(int count)
+    {
+        ContentPolicy policy = _room.ContentPolicy;
         List<WittyPrompt> fallback = [];
         foreach (WittyPrompt prompt in BuiltInWittyPrompts.Pick(policy, BuiltInWittyPrompts.Count(policy), _random))
         {

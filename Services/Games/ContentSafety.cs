@@ -79,7 +79,7 @@ public sealed class AzureContentSafetyClient : IContentSafetyClient
 }
 
 /// <summary>
-/// The content filter for every chat line, human or bot, every onboarding answer and every generated question. Stricter
+/// The content filter for every chat line, human or bot, every written answer and every generated question. Stricter
 /// when Family Friendly is on. Which categories relax in a mature room is in <see cref="ContentSafetyOptions"/>.
 /// </summary>
 public sealed class SeverityContentFilter(IContentSafetyClient client, IOptions<ContentSafetyOptions> options, ILogger<SeverityContentFilter> logger) : IContentFilter

@@ -24,15 +24,12 @@ public class StorageSafetyAndWiringTests
     [Fact]
     public async Task A_finished_game_is_archived_with_aliases_and_game_text_only()
     {
-        Harness h = new(humans: 2, o => o.BotMessagesPerRound = 0);
-        Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(TuringTownStages.Onboarding);
-        foreach (Player human in h.Humans) Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("my private pasta answer")));
-        await h.ToAsync(TuringTownStages.Discussion, 1);
+        Harness h = new(humans: 2, o => o.Rounds = 1);
+        await h.StartAsync();
+        await h.WriteAsync(i => $"pasta number {i}");
+        await h.ToAsync(TuringTownStages.Lineup, 1);
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "hello archive"));
-        await h.ToAsync(TuringTownStages.Voting, 1);
-        foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-        await h.ToAsync(TuringTownStages.Results);
+        await h.FinishAsync(h.SpotAsync);
         await h.UntilAsync(() => h.Archive.Archives.Count == 1, "the archive write");
 
         GameArchive archive = h.Archive.Archives.Single();
@@ -43,12 +40,13 @@ public class StorageSafetyAndWiringTests
         Assert.Equal(3, archive.Players.Count);
         Assert.Equal([(bot.Alias, "Bot")], archive.Players.Where(p => p.Role == "Bot").Select(p => (p.Alias, p.Role)));
         Assert.Contains(archive.Chat, l => l.Text == "hello archive" && l.Alias == h.Humans[0].Alias);
-        Assert.Equal(3, archive.Questions.Count);
-        Assert.Equal(bot.Alias, Assert.Single(archive.Rounds).EliminatedAlias);
+        ArchivedRound round = Assert.Single(archive.Rounds);
+        Assert.Equal(3, round.Cards.Count);
+        Assert.Contains(round.Cards, c => c.Alias == h.Humans[1].Alias && c.Text == "pasta number 1" && c.Picks == 0);
+        Assert.Contains(round.Cards, c => c.Alias == bot.Alias && c.Picks == 2);
 
         string json = BlobGameArchive.Serialize(archive);
-        // Not the onboarding answers, and no player id, token or room code.
-        Assert.DoesNotContain("my private pasta answer", json);
+        // No player id, token or room code.
         foreach (Player human in h.Humans)
         {
             Assert.DoesNotContain(human.Id.ToString(), json, StringComparison.OrdinalIgnoreCase);
@@ -64,11 +62,7 @@ public class StorageSafetyAndWiringTests
     {
         Harness h = new(humans: 2, archive: new BrokenArchive());
 
-        await h.ThroughOnboardingAsync();
-        await h.ToAsync(TuringTownStages.Voting, 1);
-        foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-
-        await h.ToAsync(TuringTownStages.Results);
+        await h.FinishAsync(h.SpotAsync);
         await h.ToAsync(NightStages.Lobby);
     }
 
@@ -87,11 +81,12 @@ public class StorageSafetyAndWiringTests
             Harness h = new(humans: 2, o =>
             {
                 o.BotMessagesPerRound = 1;
+                o.Rounds = 1;
                 o.TranscriptLimit = 1;
                 o.ChatMinIntervalMs = 0;
             }, archive: store);
             h.Agent.Chat = _ => "hello from the bot";
-            await h.ThroughOnboardingAsync();
+            await h.ToLineupAsync();
             await h.UntilAsync(() => h.Engine.GetTranscript().Any(m => m.Text == "hello from the bot"), "the bot's chat");
 
             foreach (string text in new[] { "first human line", "second human line", "last human line" })
@@ -100,8 +95,7 @@ public class StorageSafetyAndWiringTests
             Assert.Single(h.Engine.GetTranscript());
             Assert.Empty(Directory.GetFiles(directory.FullName, "*.json", SearchOption.AllDirectories));
 
-            await h.ToAsync(TuringTownStages.Voting, 1);
-            foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
+            await h.SpotAsync();
             await h.ToAsync(NightStages.Lobby);
             await h.Completion;
 
@@ -133,7 +127,7 @@ public class StorageSafetyAndWiringTests
         try
         {
             FileGameArchive store = new(directory.FullName, NullLogger<FileGameArchive>.Instance);
-            GameArchive archive = new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Humans", [], [], [], []);
+            GameArchive archive = new(Guid.NewGuid(), DateTimeOffset.UtcNow, "Humans", [], [], []);
             using CancellationTokenSource canceled = new();
             canceled.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ArchiveAsync(archive, canceled.Token));
@@ -159,10 +153,7 @@ public class StorageSafetyAndWiringTests
         Harness h = new(humans: 2, archive: store);
         try
         {
-            await h.ThroughOnboardingAsync();
-            await h.ToAsync(TuringTownStages.Voting, 1);
-            foreach (Player human in h.Humans) await h.VoteAsync(human, h.BotId);
-            await h.ToAsync(TuringTownStages.Results);
+            await h.FinishAsync(h.SpotAsync);
             await store.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             h.Engine.Cancel();
             await h.SettleAsync();
@@ -264,7 +255,7 @@ public class StorageSafetyAndWiringTests
 
         Assert.True(await filter.IsAllowedAsync("my secret answer", AiKit.Family, default));
         Assert.True(await filter.IsAllowedAsync("my secret answer", AiKit.Family, default));
-        // A batch of answers (the onboarding form) is players' text too.
+        // A batch of answers (a whole round) is players' text too.
         await filter.CheckAllAsync(["answer one", "answer two"], AiKit.Family, default);
 
         Assert.Equal(4, calls);
@@ -418,11 +409,10 @@ public class StorageSafetyAndWiringTests
 
         Assert.False(night.UsesAi);
         Assert.IsType<ScriptedBotAgent>(app.Services.GetRequiredService<AiAgent<IBotAgent>>().For(night));
-        Assert.IsType<BuiltInQuestionGenerator>(app.Services.GetRequiredService<AiAgent<IQuestionGenerator>>().For(night));
+        Assert.IsType<ScriptedShowHost>(app.Services.GetRequiredService<AiAgent<IShowHost>>().For(night));
         Assert.IsType<BuiltInTrivia>(app.Services.GetRequiredService<AiAgent<ITriviaGenerator>>().For(night));
         Assert.IsType<NullGameArchive>(app.Services.GetRequiredService<IGameArchive>());
         Assert.IsType<AllowAllContentFilter>(app.Services.GetRequiredService<IContentFilter>());
-        Assert.IsType<InMemoryBotMemoryStore>(app.Services.GetRequiredService<IBotMemoryStore>());
     }
 
     [Fact]
@@ -441,7 +431,7 @@ public class StorageSafetyAndWiringTests
         NightAi first = selector.Select();
         Assert.True(first.UsesAi);
         Assert.IsType<FallbackBotAgent>(app.Services.GetRequiredService<AiAgent<IBotAgent>>().For(first));
-        Assert.IsType<FallbackQuestionGenerator>(app.Services.GetRequiredService<AiAgent<IQuestionGenerator>>().For(first));
+        Assert.IsType<FallbackShowHost>(app.Services.GetRequiredService<AiAgent<IShowHost>>().For(first));
         Assert.IsType<FallbackWittyBotAgent>(app.Services.GetRequiredService<AiAgent<IWittyBotAgent>>().For(first));
         Assert.IsType<FallbackTriviaGenerator>(app.Services.GetRequiredService<AiAgent<ITriviaGenerator>>().For(first));
         Assert.IsType<FoundryGameNightPlanner>(app.Services.GetRequiredService<AiAgent<IGameNightPlanner>>().For(first));
@@ -456,7 +446,7 @@ public class StorageSafetyAndWiringTests
     [InlineData("RateLimits:RoomRequestsPerMinute", "0", "RoomRequestsPerMinute")]
     [InlineData("GameNight:ScoreboardSeconds", "-5", "GameNight:ScoreboardSeconds")]
     [InlineData("GameNight:SaboteurChance", "1.5", "SaboteurChance")]
-    [InlineData("TuringTown:DiscussionSeconds", "-1", "TuringTown:DiscussionSeconds")]
+    [InlineData("TuringTown:LineupSeconds", "-1", "TuringTown:LineupSeconds")]
     [InlineData("ShoutOut:BuzzSeconds", "-2", "ShoutOut:BuzzSeconds")]
     public void A_setting_out_of_range_refuses_to_start_and_says_which(string key, string value, string named)
     {
@@ -567,7 +557,7 @@ public class StorageSafetyAndWiringTests
                 .Where(Directory.Exists)
                 .SelectMany(prompts => Directory.GetFiles(prompts, "*.md")))
             .Select(f => Path.GetFileNameWithoutExtension(f)).Order().ToArray();
-        Assert.Equal(28, files.Length);
+        Assert.Equal(24, files.Length);
         Assert.Equal(files, new BotPrompts().All.Select(t => t.Name).Order());
         Assert.All(files, f => Assert.Matches(new Regex(@"^[a-z-]+$"), f));
     }

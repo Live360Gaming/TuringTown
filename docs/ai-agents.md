@@ -1,8 +1,9 @@
 # AI agents (Azure AI Foundry)
 
-The bots, and the onboarding questions, can run on a language model from Azure AI Foundry. It is **off by default**: with no
-configuration every game runs on the offline scripted bots and built-in questions, with no keys and no network. Game rules are in
-[game-flow.md](game-flow.md); the Family Friendly setting is in [content-policy.md](content-policy.md).
+The bots, and the content the games play on (Turing Town's and Witty Bits' prompts, Shout Out's trivia), can run on a
+language model from Azure AI Foundry. It is **off by default**: with no configuration every game runs on the offline
+scripted bots and built-in content, with no keys and no network. Game rules are in [game-flow.md](game-flow.md); the
+Family Friendly setting is in [content-policy.md](content-policy.md).
 
 ## How it runs
 
@@ -10,16 +11,14 @@ There is no endpoint for the AI. The server's game loop calls it directly, in pr
 player's action. Clients never reach it, never see a prompt, a key or a role.
 
 ```
- TuringTownEngine (one per room: timing, budgets, ChatFilter, IContentFilter, validators)
+ TuringTownEngine (one per room: timing, budgets, ChatFilter, IContentFilter, near-copy check)
    │
-   ├─ IQuestionGenerator ── FallbackQuestionGenerator ─┬─ FoundryQuestionGenerator ─┐
-   │                                                   └─ BuiltInQuestionGenerator  │
-   └─ IBotAgent ─────────── FallbackBotAgent ──────────┬─ FoundryBotAgent ──────────┤
-        (per call kind: vote/answers → scripted,       │   BotPrompts (embedded .md) │
-         chat → silence)                               │   BotOutputGuard            │
-                                                       │   IBotMemoryStore[BotKey]   │
-                                                       └─ ScriptedBotAgent           │
-                                                                                      ▼
+   ├─ IShowHost ── FallbackShowHost ─┬─ FoundryShowHost ────────┐
+   │   (the prompts)                 └─ built-in: TownPrompts   │
+   └─ IBotAgent ── FallbackBotAgent ─── FoundryBotAgent ────────┤
+        (late or failed: a chat turn       BotPrompts (.md)     │
+         is silence, a card is             BotOutputGuard       │
+         TownPrompts.ScriptedAnswer)                            ▼
                         GuardedLlmClient (budget, caps, circuit breaker, timeout, metrics) → FoundryLlmClient → Azure OpenAI v1
 ```
 
@@ -30,8 +29,8 @@ player's action. Clients never reach it, never see a prompt, a key or a role.
   first time a night uses the AI and all share one `ILlmClient`. Each game also declares the kinds of model call it makes
   with their defaults (`TuringTownAiCalls`, `WittyBitsAiCalls`, `ShoutOutAiCalls`; `AiCalls.Plan` is the night's own),
   bound from the same `Ai:Calls:<Kind>` keys as always.
-- A failed or slow call is answered by a fallback, so a game never stalls: a vote or an onboarding answer by the scripted agent,
-  a **chat** turn by **silence** (a canned line in the middle of an AI conversation is a tell), end-of-round notes by nothing.
+- A failed or slow call is answered by a fallback, so a game never stalls: a Turing Town card by a scripted one,
+  a **chat** turn by **silence** (a canned line in the middle of an AI conversation is a tell).
 - The model and the game are separate: `ILlmClient`, `FoundryLlmClient`, `GuardedLlmClient`, `AiBudget`, `BotPrompts` and
   `AiOptions` know nothing about Turing Town. `FoundryBotAgent`, its prompts and `BotContext` are Turing Town's. Witty Bits
   reuses the first group with its own agent and prompts (below).
@@ -57,12 +56,12 @@ checks hold offline too.
   there are, mentions another AI or a team, and `BotContext` has no bot count. A bot that knows it has a partner hunts for
   it, protects it or talks about it, which gives both away. Every request in every game carries the night's
   `TeamContext` (the goal, the games, the standings, the side totals only once they are public, and highlights the whole
-  room saw), in a `<night>` block, JSON-quoted because the highlights quote players. Turing Town's `chat`, `vote` and
-  `round-notes` templates get it too (`BotContext.Night`). It never names a bot. `FoundryAgentTests` guards the wording.
+  room saw), in a `<night>` block, JSON-quoted because the highlights quote players. Turing Town's `chat`
+  template gets it too (`BotContext.Night`); a card does without. It never names a bot. `FoundryAgentTests` guards the wording.
 - **Small talk.** A reasoning model has no temperature, so the same prompt opens the chat the same way in every game.
-  The chat prompt therefore gets a random `<idea>` from `Prompts/small-talk.md` (one idea per `- ` line) on every line
-  while the chat is starting (fewer than three lines from others), and on 20% of later lines when nobody has spoken to
-  the bot (`FoundryBotAgent.SmallTalkIdea`). The system prompt tells the bot to open like a person at a party, not with
+  The chat prompt therefore now and then (10% of turns) gets a random `<idea>` from `Prompts/small-talk.md` (one idea per
+  `- ` line), never when somebody has spoken to the bot or while the chat is empty: there the cards are the talk
+  (`FoundryBotAgent.SmallTalkIdea`). The system prompt tells the bot to open like a person at a party, not with
   "who is the bot". The scripted bot has its own small-talk pool for the same moments.
 - A Witty Bits answer goes through `BotOutputGuard.IsBad` (admission, canary, prompt leak), then the same `ChatFilter` and
   `IContentFilter` as a human's; a rejected one is replaced by a scripted answer. A vote must be one of the answers on
@@ -93,7 +92,7 @@ Two sections, deliberately apart:
 | Key | Default | Meaning |
 |---|---|---|
 | `Provider` | `Scripted` | `Scripted` or `Foundry` |
-| `Calls:<Chat\|Vote\|Onboarding\|Questions\|RoundNotes\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|WittyChat\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | `settings.txt` | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
+| `Calls:<Chat\|Answer\|Plan\|WittyPrompts\|WittyAnswer\|WittyVote\|WittyChat\|Show\|ShowTopic\|Trivia\|TriviaCheck>` | `settings.txt` | `ReasoningEffort` (sent as `reasoning_effort`, empty sends nothing), `MaxOutputTokens` (`max_completion_tokens`, which for a reasoning model **includes the hidden reasoning**), `TimeoutMs` |
 | `Limits:MaxConcurrentCalls` | 8 | calls in flight at once |
 | `Limits:MaxCallsPerGame` | 150 | per game |
 | `Limits:DailyTokenBudget` | 5,000,000 | input + output tokens per UTC day, from the model's own usage counts (about $5 on a small model) |
@@ -103,20 +102,21 @@ Two sections, deliberately apart:
 Switching model needs no code change: set `Foundry:Deployment` and the `Ai:Calls` values. Reasoning models take no
 `temperature`, so none is sent; variety comes from the prompt.
 
-Each Turing Town bot also gets a private personality selected from its game and bot IDs. It stays the same through
-onboarding, discussion and voting, and gives model-backed bots different ways to express opinions and react. Offline
+Each Turing Town bot also gets a private personality selected from its game and bot IDs. It stays the same for the
+whole game and colours its chat, not its cards (a card with a personality is the witty one in the row), and gives model-backed bots different ways to express opinions and react. Offline
 bots use personality-specific openers and defenses alongside their existing lines and typing styles. Personalities can
 repeat, and neither provider guarantees a particular personality in a room. Both still follow the room's content policy.
 Witty Bits bots get the same personality (`Services/Ai/BotPersonality.cs`).
 
 A bot's **mood** follows what happens in the game (`Services/Ai/BotMood.cs`, `BotMoods`, one per engine). Each event
-sets a mood with its reason: a line that @mentions the bot and sounds like an accusation (prickly), the hot seat
-(rattled), topping the suspicion meter (defensive), a vote decided by one vote (wired), and in Witty Bits its own
-answer's result (gloating, pleased, salty, indignant). A stronger mood is not replaced by a weaker one; a mood fades after
+sets a mood with its reason: a line that @mentions the bot and sounds like an accusation (prickly), a round
+decided by one pick (wired), and in Witty Bits its own answer's result (gloating, pleased, salty, indignant). A stronger mood is not replaced by a weaker one; a mood fades after
 90 seconds or two of the bot's lines. The chat request carries it (`ChatRequest.Mood`, `WittyChatRequest.Mood`) and the
-prompt asks the bot to show it the way people do on a phone (a stretched word, one word in caps, a short laugh), only
-as far as the room's style allows, never naming it. With no mood, Turing Town draws a passing one at random as before.
-Moods come only from public events, the same for every seat, and never name another player; the guard strips a mood
+prompt asks the bot to let it change what it reacts to, not how it spells, and never to name it. With nothing to feel,
+Turing Town's bot has no mood: a random one per line made it suspicious in one line and upbeat in the next. An accusation is
+forgotten when the next round's chat opens (`BotMoods.Forget`), and a close round moves one bot, not all at once.
+Moods come only from public events and never name another player. Turing Town never gives a bot one for its own card: a
+bot that sounds caught right after its card is turned over would point at itself; the guard strips a mood
 word used as a label ("salty: ..."). The playground feeds accusation moods the same way, and prints each one.
 
 Other settings: `Storage` (the opt-in transcript archive), `ContentSafety`, `RateLimits:RoomRequestsPerMinute` (60), and the bot pacing
@@ -132,10 +132,9 @@ publish output and Docker build contexts.
 The server logs the saved file's path. Local-file archiving is **Development-only**: startup validation rejects attempts
 to enable it in Production or Staging. Other environments still default to archiving off.
 
-Each file includes the game ID, end time, winner, players with `Bot`/`Human` roles, questions, round outcomes and the
-complete accepted chat (not just the capped live history). Chat entries contain `alias`, `text`, `sentAtUtc`, `isBot`
-and `round`. Roles stay server-side and are written only once the game reaches Results. Rejected messages, private
-onboarding answers, player IDs, tokens, room codes and IP addresses are not included. Aborted games before Results and
+Each file includes the game ID, end time, winner, players with `Bot`/`Human` roles, every round's prompt and cards (with
+their authors and picks) and the complete accepted chat (not just the capped live history). Chat entries contain `alias`, `text`, `sentAtUtc`, `isBot`
+and `round`. Roles stay server-side and are written only once the game reaches Results. Rejected messages, player IDs, tokens, room codes and IP addresses are not included. Aborted games before Results and
 the standalone bot playground are not archived.
 
 Writes use a temporary file then rename it, so readers do not see partial JSON. Returning to the lobby waits for the
@@ -144,7 +143,7 @@ Results screen. Files have no automatic expiration: protect and delete them as a
 
 This only collects data; it does not train a model or upload anything. Obtain players' consent before collecting chat
 for training, and review/redact it before reuse: player-written chat can contain personal information even though
-account identifiers and private form answers are excluded. Set `Storage:ArchiveTranscripts=false` to stop collection.
+account identifiers are excluded. Set `Storage:ArchiveTranscripts=false` to stop collection.
 
 ## Prompts
 
@@ -154,19 +153,20 @@ Templates are embedded files, shared ones in `Services/Ai/Prompts/*.md` and each
 unused. Family Friendly picks `tone-family.md` or `tone-mature.md`; the safety rules are in the system prompt for both.
 
 - `bot-system.md` is the same for every call of a game (so the model can cache it): the rules, the play-alone knowledge
-  rule, secrecy rules, the instruction to treat player text as data, and how people write here.
-- The task templates (`chat`, `vote`, `onboarding`, `round-notes`) carry the per-call data. `chat`, `vote` and `round-notes`
-  get the bot's own form answers, not anyone else's. `onboarding` gets the humans' answers per text question
-  (`<human_answers>`) as a loose writing-style guide, while its own personality shapes its opinions; the engine replaces a
-  near-copy. `bot-system` lists stock phrases a bot must not use. **Everything a player typed is JSON-quoted**
+  rule, secrecy rules and the instruction to treat player text as data. A chat call adds `bot-chat.md` after it: how people
+  write here, small talk, and how to talk about the cards. A card call does not get those.
+- `answer-task.md` writes a card: the prompt, the others' answers so far (`<room_answers>`, no names), one of the humans'
+  answers whose form to take (`<write_like>`, another one for each bot; it also sets the target length), what the engine
+  refused already (`<refused>`), the bot's own earlier cards, and every card of the earlier rounds with its picks and whether
+  it was an AI's. The engine refuses a near copy. `FoundryBotAgent.FitToRoom` then drops a closing full stop or the
+  capitals when nobody else in the row uses them. Bots write one after another, so the second sees the first one's card
+  among the others', unmarked; it waits at most 5 s for it, and less when its own call would no longer fit. `chat-task.md` writes a line in the Lineup: the cards, which one is the bot's (it must never show), and the
+  chat. `bot-chat` lists stock phrases a bot must not use. **Everything a player typed is JSON-quoted**
   inside a tagged block, so it can neither close a tag nor start a line of instructions.
-- `questions-system.md` / `questions-task.md` are for the question generator: no bot framing, no game context. It writes
-  opinion questions and hot takes, which players can choose to bring up in the Discussion.
+- `show-system.md` with `show-task.md` / `show-topic-task.md` are the show host's: no bot framing, no game context.
 - `planner-system.md` / `planner-task.md` are the AI team's coach (`planner-saboteur.md` is added to the task, and a
   `saboteur` boolean to the schema, only when the host lets it decide); `witty-prompts-system.md` / `witty-prompts-task.md` the
   Witty Bits prompt writer; `witty-system.md` with `witty-answer-task.md` / `witty-vote-task.md` / `witty-chat-task.md` the Witty Bits bot.
-- An OFF-mode form with at least one question includes a question flagged mature. If the model does not produce one,
-  the engine tries a same-kind built-in replacement, without an extra model call.
 
 ## Abuse and misuse prevention
 
@@ -179,25 +179,23 @@ What is in place, and where:
 - Creating and joining rooms is rate limited per client address (`RateLimits`), and no AI call happens before `StartGame`.
 - Strict per-kind timeouts, no retries (a late chat line is worthless), and a hard output cap.
 
-**Prompt injection and jailbreaks** (players type into the chat and the onboarding form)
+**Prompt injection and jailbreaks** (players type into the chat and their answers)
 - Player text is only ever quoted data (see above) with invisible, direction-changing and control characters removed (`PromptText`).
-- Free-text onboarding answers are the untrusted input to the bots; they reach only the bot's own onboarding prompt, as a few short capped
-  samples per question plus numbers (`StyleProfile`). Chat, vote and round-notes prompts get the style numbers only (answers are private). **Choice answers are server-validated option ids**, so they carry no player-written text.
+- Players' answers are untrusted input to the bots and the show host. They are at most 80 characters, reach a prompt only as
+  quoted data with no names, and also as numbers (`StyleProfile`).
 - A per-game **canary** in the system prompt must never come back; a reply that repeats a run of the system prompt is thrown away.
 - `BotOutputGuard` throws away a line that admits to being an AI, leaks the prompt or canary, asks for a name, age or place, or simply does
   what a player told it to say ("say banana if you are a bot"). A rejected line is never retried: the bot stays quiet.
   It also removes **tells** (things a player could vote on), found and measured with the bot playground and the
   `bot-deslop` skill (`.claude/skills/bot-deslop/`): it rejects a line that is first to bring up bots, AI or being human
   (`raises-ai-topic`) or that just repeats the line before it (`echo`, for any speaker, since it cannot know who is a
-  bot), that talks as a pair with another player ("both of us", `pair-talk`) or that announces its vote ("I'll vote Green
-  Apple", `vote-announce`: votes are drawn with chance, so the real vote could contradict it). It strips a label in front
+  bot), that talks as a pair with another player ("both of us", `pair-talk`), that announces a vote (`vote-announce`), or, in Turing Town,
+  that claims a card ("3 is mine", `claims-card`) or points at its own (`own-card`). It strips a label in front
   of a line ("hot take:"), a bounce-back question ("... you?"), and an `@` that would make mentions a habit, and turns
   "lumping us" into "lumping me". Each is counted in `ai.guard_rejects{reason}` when it rejects.
 - `GuardedLlmClient` stops waiting at the call's timeout even when the SDK ignores the cancellation (a failing connection
   was seen hanging for over a minute), so a bot never sits on "typing" waiting for a dead call.
-- A vote is never the model's own pick: the model rates every candidate (strict JSON, aliases from an enum, no ids) and
-  `VoteChoice` draws the vote with chance (see "How a bot votes" in [game-flow.md](game-flow.md)). The ratings with their
-  reasons need about 1000 output tokens at `low` effort (`Ai:Calls:Vote:MaxOutputTokens`).
+- Turing Town's bots make no choice that counts: their pick only moves the count on the screen and is never tallied.
 - The model gets no tools, no URLs and no function calling; it can only return text.
 - Foundry's own Prompt Shields are on by default on a deployment. A request the model's filter refuses is treated as "stay quiet", not an outage.
 - The suite in `GuardAndInjectionTests` and the real-model check in `BotEvalTests` (below) hold the attack strings.
@@ -206,20 +204,20 @@ What is in place, and where:
 - A line is capped at the chat limit and the output is flattened to one plain line (no markdown or code); the persona stays in character.
 
 **Harmful content**
-- Every bot line goes through `ChatFilter` and `IContentFilter` like a human's, and so do onboarding answers and generated questions.
-  Fallback questions and replacement bot answers are checked too. If the engine cannot prepare acceptable content after
-  bounded attempts, it reports an error and returns the room to the lobby.
+- Every bot line goes through `ChatFilter` and `IContentFilter` like a human's, and so do its cards and every generated prompt.
+  Built-in prompts and replacement cards are checked too. If not even a built-in prompt is allowed, the game reports an
+  error and the night goes on without it.
   `ContentSafety:Provider=Azure` turns on Azure AI Content Safety, stricter when Family Friendly is on. A mature room relaxes only
   Violence; hate, self-harm and sexual content stay at the family threshold in both modes. `FailOpen` decides what happens when the service is down.
-- Generated questions are validated for names, ages, places and identifying categories in the question and every option.
+- Generated prompts are checked for asking for names, ages, places and other personal details (`TownPrompts.Problem`).
 - A bot does not keep mentioning one player (at most one mention per line, not in most lines, and not the same player a third time).
 
 **Privacy and secrecy**
 - A bot's request never carries a role for anyone (`BotKnowledgeTests`); `SecrecyAndIdentityTests` guards every broadcast. A bot's key
   (`BotKey`) is never put in a prompt.
-- A bot's notes are its own beliefs from public chat, keyed per bot, with no way to list another bot's key, and deleted when the game ends.
+- A bot keeps no notes: each request is built from what is public plus its own cards and lines, and gone when the game ends.
 - Prompts hold only aliases and game text. Transcript archiving is off by default outside Development, written only at
-  Results, holds no onboarding answers or player IDs, and never feeds a bot. Local Development files are described above.
+  Results, holds no player IDs, and never feeds a bot. Local Development files are described above.
 
 **Not done (decide before going live)**
 - Azure-side limits: a tokens-per-minute quota on the deployment and a Cost Management budget alert are not in the code.
@@ -243,12 +241,12 @@ The deploy workflow's OIDC login is only for deploying. The app itself uses its 
 ## Observability
 
 Counters in the meter `TuringTown.Ai` (read with `dotnet-counters` or an OpenTelemetry exporter): `ai.calls{kind,outcome}`, `ai.latency_ms{kind}`,
-`ai.tokens{kind,type}`, `ai.fallbacks{kind}`, `ai.guard_rejects{reason}`, `questions.validation_failures{reason}`. They carry kinds, outcomes and counts,
+`ai.tokens{kind,type}`, `ai.fallbacks{kind}`, `ai.guard_rejects{reason}`. They carry kinds, outcomes and counts,
 never a prompt, a reply, a role or a player. Prompt and reply text is not logged at Information; call timings and token counts are logged at Debug.
 Nothing here is sent to a client.
 
-`ai.fallbacks` includes `question_tone`, `question_validation` and `onboarding_validation`; `questions.validation_failures` includes
-`exhausted` when no acceptable fallback form can be assembled.
+`ai.fallbacks` includes `answer_scripted` (a bot's card came from the scripted pool) and `town_prompt_validation` (a
+generated prompt was refused). At Results the log says, per round, how many picks found the AI next to blind chance.
 
 ## Testing and evaluation
 
@@ -271,8 +269,9 @@ fallbacks, latency and token counts; do not enable transcript archiving or live-
 
 ## The show host
 
-`IShowHost` (`Services/Games/TuringTown/Ai/IShowHost.cs`) runs Turing Town's show. It is not a player: it is never given a role or an
-onboarding answer. `ScriptedShowHost` is the offline version, `FoundryShowHost` the model-backed one, and
-`FallbackShowHost` answers with built-in content on a timeout or error. Two calls per game: `Ai:Calls:Show` (the run
-sheet, during the tutorial) and `Ai:Calls:ShowTopic` (the hot topic, from the room's public answers). Prompts:
-`show-system`, `show-task`, `show-topic-task`. Bots answer the public questions with `public-answer-task`.
+`IShowHost` (`Services/Games/TuringTown/Ai/IShowHost.cs`) writes Turing Town's prompts. It is not a player: it is never told a
+role or an author. `ScriptedShowHost` is the offline version, `FoundryShowHost` the model-backed one, and
+`FallbackShowHost` gives nothing on a timeout or error, so the engine uses built-in prompts. Two calls per game:
+`Ai:Calls:Show` (the game's prompts, during the hook) and `Ai:Calls:ShowTopic` (the last prompt, from what the room wrote,
+while the round before it plays). Prompts:
+`show-system`, `show-task`, `show-topic-task`.

@@ -6,7 +6,7 @@ using Microsoft.Playwright;
 namespace UiAudit;
 
 /// <summary>One capture of one client at one viewport, as written to manifest.json.</summary>
-public sealed record Capture(string Game, string Stage, string? Beat, int Round, long StageSeq, int Occurrence, string Client, string Viewport, string File, string Problems);
+public sealed record Capture(string Game, string Stage, int Round, long StageSeq, int Occurrence, string Client, string Viewport, string File, string Problems);
 
 /// <summary>
 /// A whole game night: a TV and three phones join through the UI, players 0 and 1 play (through their own pages'
@@ -25,8 +25,8 @@ public sealed class Night(Audit audit, bool capture)
         "Supercalifragilisticexpialidociousnessessness is my answer and I am sticking with it no matter what anyone says"
     ];
 
-    // Witty Bits answers are capped at 80 characters: a short one, a long one, one unbroken 49-letter word.
-    private static readonly string[] WittyTexts =
+    // Turing Town and Witty Bits answers are capped at 80 characters: a short one, a long one, one unbroken 49-letter word.
+    private static readonly string[] ShortTexts =
     [
         "a raccoon in a trench coat",
         "my landlord, but only on the day the rent is due and he wants to chat lol",
@@ -64,7 +64,7 @@ public sealed class Night(Audit audit, bool capture)
         // ---------------------------------------------------------------- the TV: menu, then a room
         _tv = await audit.NewPageAsync(browser, "tv", 1920, 1080, touch: false);
         await audit.OpenAsync(_tv);
-        Require(await Audit.WaitForSceneAsync(_tv, "MainMenu", 30000), "the TV reaches the menu");
+        Require(await Audit.WaitForSceneAsync(_tv, "MainMenu", Rooms.MenuTimeoutMs), "the TV reaches the menu");
         await Task.Delay(1500);
         if (capture) await ShootStaticAsync("menu", [Tv]);
 
@@ -85,7 +85,7 @@ public sealed class Night(Audit audit, bool capture)
             IPage p = await audit.NewPageAsync(browser, $"p{i}", 390, 844, touch: true);
             _players.Add(p);
             await audit.OpenAsync(p);
-            Require(await Audit.WaitForSceneAsync(p, "MainMenu", 30000), $"p{i} reaches the menu");
+            Require(await Audit.WaitForSceneAsync(p, "MainMenu", Rooms.MenuTimeoutMs), $"p{i} reaches the menu");
             await Task.Delay(1200);
             if (capture && i == 0) await ShootStaticAsync("menu", [Leader]);
             await Tap(p, "MainMenu", "playerBtn", touch: true);
@@ -132,7 +132,7 @@ public sealed class Night(Audit audit, bool capture)
         var pending = new List<Task>();
         var occurrences = new Dictionary<string, int>();
         var timings = new List<string>();
-        DateTime deadline = DateTime.Now.AddMinutes(40);
+        DateTime deadline = DateTime.Now.AddMinutes(60);
         bool started = false;
         while (DateTime.Now < deadline)
         {
@@ -147,8 +147,9 @@ public sealed class Night(Audit audit, bool capture)
             pending.Add(Act(1, s));
             if (capture)
             {
-                int settle = stage == "Tutorial" ? 4000 : 2500;
-                bool typing = (game, stage) is ("turing-town", "Discussion") or ("turing-town", "HotTopic") or ("turing-town", "RapidFire") or ("witty-bits", "Writing");
+                // An intro is over in about 5 s.
+                int settle = stage == "Tutorial" ? 1500 : 2500;
+                bool typing = (game, stage) is ("turing-town", "Writing" or "Lineup") or ("witty-bits", "Writing");
                 pending.Add(Task.Run(async () =>
                 {
                     await Task.Delay(settle);
@@ -192,7 +193,7 @@ public sealed class Night(Audit audit, bool capture)
         }
         else
         {
-            CheckTransitionsAcknowledged();
+            CheckIntrosAcknowledged();
         }
         await _watch.DisposeAsync();
         return audit.Finish();
@@ -243,47 +244,30 @@ public sealed class Night(Audit audit, bool capture)
         string game = s.GetProperty("gameId").GetString()!, stage = s.GetProperty("stage").GetString()!;
         long stageSeq = s.GetProperty("stageSeq").GetInt64();
         JsonElement d = s.TryGetProperty("data", out JsonElement dd) ? dd : default;
-        string text = Texts[(i + 1) % Texts.Length];
         string me = (await Audit.SessionAsync(page))?.YouId ?? "";
         await Task.Delay(800 + i * 400);
         switch (game, stage)
         {
-            case ("turing-town", "Onboarding"):
-                var answers = d.GetProperty("questions").EnumerateArray().Select(q => q.GetProperty("kind").GetString() == "Text"
-                    ? new { questionId = q.GetProperty("id").GetString(), text, optionIds = Array.Empty<string>() }
-                    : new
-                    {
-                        questionId = q.GetProperty("id").GetString(), text = "",
-                        optionIds = q.GetProperty("options").EnumerateArray().Take(Math.Max(1, q.GetProperty("minSelect").GetInt32()))
-                            .Select(o => o.GetProperty("id").GetString()!).ToArray()
-                    }).ToArray();
-                await Try(() => Audit.ActAsync(page, "onboarding", new { answers }), "onboarding");
+            case ("turing-town", "Writing"):
+                await UnpausedAsync(stageSeq, () => Audit.ActAsync(page, "answer", new { text = ShortTexts[(i + s.GetProperty("round").GetInt32()) % ShortTexts.Length] }), "answer");
                 break;
-            case ("turing-town", "RapidFire"):
-                if (d.TryGetProperty("questions", out JsonElement qs) && qs.ValueKind == JsonValueKind.Array)
-                    for (int q = 0; q < qs.GetArrayLength(); q++)
-                        await Try(() => Audit.ActAsync(page, "rapid-answer", new { questionId = $"q{q + 1}", text = q % 2 == 0 ? text : Texts[0] }), "rapid");
-                break;
-            case ("turing-town", "HotTopic"):
-                // The long answer, so the hot seat quote on the transition is a long one whenever a human's is drawn.
-                await Try(() => Audit.ActAsync(page, "hot-topic", new { text = Texts[1] }), "hot topic");
-                break;
-            case ("turing-town", "Discussion"):
+            case ("turing-town", "Lineup"):
+                foreach (JsonElement card in d.GetProperty("cards").EnumerateArray())
+                {
+                    if (await UnpausedAsync(stageSeq, () => Audit.ActAsync(page, "pick", new { cardId = card.GetProperty("id").GetString() }))) break; // refused: their own card
+                }
+                if (!d.GetProperty("chat").GetBoolean()) break;
                 string other = await page.EvaluateAsync<string>("(me) => window.__ttAudit.game.registry.get('session').roster.find(p => p.id !== me)?.alias ?? ''", me);
-                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? $"@{other} what was that answer about?" : text }), "chat");
+                await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? $"@{other} is number 2 yours?" : Texts[1] }), "chat");
                 await Task.Delay(2500);
                 await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? "ok im suspicious of everyone now" : "lol no" }), "chat");
                 await Task.Delay(1500);
                 await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" : "wait what" }), "chat");
                 break;
-            case ("turing-town", "Voting"):
-                string target = await page.EvaluateAsync<string>("(me) => window.__ttAudit.game.registry.get('session').roster.find(p => p.id !== me && p.alive)?.id ?? ''", me);
-                await Try(() => Audit.ActAsync(page, "vote", new { target }), "vote");
-                break;
             case ("witty-bits", "Writing"):
                 foreach (JsonElement a in d.GetProperty("assignments").EnumerateArray())
                     if (a.GetProperty("playerIds").EnumerateArray().Any(x => x.GetString() == me))
-                        await Try(() => Audit.ActAsync(page, "answer", new { promptId = a.GetProperty("promptId").GetString(), text = WittyTexts[(i + 1) % WittyTexts.Length] }), "witty answer");
+                        await UnpausedAsync(stageSeq, () => Audit.ActAsync(page, "answer", new { promptId = a.GetProperty("promptId").GetString(), text = ShortTexts[(i + 1) % ShortTexts.Length] }), "witty answer");
                 // A phone shows the chat once its answers are in: a mention, then the long unbroken word, for wrapping.
                 string mentioned = await page.EvaluateAsync<string>("(me) => window.__ttAudit.game.registry.get('session').roster.find(p => p.id !== me)?.alias ?? ''", me);
                 await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? $"@{mentioned} did you get a hard one too?" : "mine is so bad lol" }), "witty chat");
@@ -293,14 +277,13 @@ public sealed class Night(Audit audit, bool capture)
             case ("witty-bits", "Matchup"):
                 foreach (JsonElement a in d.GetProperty("answers").EnumerateArray().Where(a => !a.GetProperty("missing").GetBoolean()))
                 {
-                    try { await Audit.ActAsync(page, "vote", new { answerId = a.GetProperty("id").GetString() }); break; }
-                    catch { /* their own answer, or the authors' matchup */ }
+                    if (await UnpausedAsync(stageSeq, () => Audit.ActAsync(page, "vote", new { answerId = a.GetProperty("id").GetString() }))) break; // refused: their own answer, or the authors' matchup
                 }
                 await Try(() => Audit.ActAsync(page, "chat.send", new { text = i == 0 ? "the second one got me" : "no way that wins" }), "witty chat");
                 break;
             case ("shout-out", "Categories"):
                 string[] ids = d.GetProperty("categories").EnumerateArray().Take(2).Select(x => x.GetProperty("id").GetString()!).ToArray();
-                await Try(() => Audit.ActAsync(page, "categories", new { categoryIds = ids }), "categories");
+                await UnpausedAsync(stageSeq, () => Audit.ActAsync(page, "categories", new { categoryIds = ids }), "categories");
                 break;
             case ("shout-out", "Question") when i == 0:
                 await BuzzThroughTheScreenAsync(page, s, stageSeq);
@@ -319,6 +302,26 @@ public sealed class Night(Audit audit, bool capture)
     }
 
     /// <summary>
+    /// Does something the game needs from a player, waiting out a capture's pause (a round with too few answers is skipped, and
+    /// its screens with it). False when it was refused for another reason, or the stage ended.
+    /// </summary>
+    private async Task<bool> UnpausedAsync(long stageSeq, Func<Task> act, string? what = null)
+    {
+        while (_watch.StageSeq == stageSeq)
+        {
+            if (_watch.Paused) { await Task.Delay(300); continue; }
+            try { await act(); return true; }
+            catch (Exception ex) when (ex.Message.Contains("The game is paused")) { await Task.Delay(300); }
+            catch (Exception ex)
+            {
+                if (what is not null) Audit.Log($"  {what}: {ex.Message.Split('\n')[0]}");
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// The leader taps the real BUZZ button once the buzzer opens (the screen object is reused for every question, so this
     /// shows whether it still works on the second and third). A tap that reaches the server changes the status line.
     /// </summary>
@@ -326,15 +329,20 @@ public sealed class Night(Audit audit, bool capture)
     {
         if (!s.GetProperty("data").TryGetProperty("buzzOpensAtUtcMs", out JsonElement open)) return;
         bool sent = false;
-        for (int attempt = 0; attempt < 12 && _watch.StageSeq == stageSeq && !sent; attempt++)
+        // Only a real tap uses up an attempt: a capture can hold the question paused for longer than all of them.
+        for (int attempt = 0; attempt < 12 && _watch.StageSeq == stageSeq && !sent; )
         {
+            // A pause moves the opening time, so it is read again each time.
+            if (_watch.Latest is var now && now.GetProperty("stageSeq").GetInt64() == stageSeq
+                && now.GetProperty("data").TryGetProperty("buzzOpensAtUtcMs", out JsonElement moved)) open = moved;
             long wait = open.GetInt64() - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 400;
             if (wait > 0) await Task.Delay((int)Math.Min(wait, 20000));
             if (_watch.Paused || !await Audit.WaitForSceneAsync(page, "ShoutOutPlayerQuestion", 2000)) { await Task.Delay(500); continue; }
+            attempt++;
             await Tap(page, "ShoutOutPlayerQuestion", "button", touch: true);
             await Task.Delay(700);
             string status = await page.EvaluateAsync<string>("() => window.__ttAudit.game.scene.getScene('ShoutOutPlayerQuestion')?.statusText?.text ?? ''");
-            sent = _watch.StageSeq != stageSeq || (status is not ("Know it? BUZZ!" or "Read the question..." or ""));
+            sent = _watch.StageSeq != stageSeq || (status is not ("Know it? BUZZ!" or "Double points. BUZZ!" or "Wait for the answers, then BUZZ." or ""));
             if (!sent) await Task.Delay(1200);
         }
         lock (_buzzes) _buzzes.Add((HostWatch.Key(s), stageSeq, sent));
@@ -376,7 +384,7 @@ public sealed class Night(Audit audit, bool capture)
                 await t.Page.ScreenshotAsync(new() { Path = file });
                 string problems = t.Client == "tv" ? await Audit.GagRoomAsync(t.Page, _gagKey) : await Audit.ReachabilityAsync(t.Page);
                 if (problems.Length > 0) Audit.Log($"REACH {Path.GetFileName(dir)} {t.Client} {name}: {problems}");
-                all.Add(new Capture("", "", null, 0, 0, 0, t.Client.Replace("-leader", ""), name, Path.GetRelativePath(audit.Out, file), problems));
+                all.Add(new Capture("", "", 0, 0, 0, t.Client.Replace("-leader", ""), name, Path.GetRelativePath(audit.Out, file), problems));
             }
             await t.Page.SetViewportSizeAsync(t.Home.W, t.Home.H);
             // Let the page lay out at its own size again before the run taps anything on it.
@@ -394,7 +402,6 @@ public sealed class Night(Audit audit, bool capture)
         long stageSeq = s.GetProperty("stageSeq").GetInt64();
         string game = s.GetProperty("gameId").GetString()!, stage = s.GetProperty("stage").GetString()!;
         int round = s.GetProperty("round").GetInt32();
-        string? beat = key.Contains("-Transition-") ? key.Split("-Transition-")[1].Split("-r")[0] : null;
         string label = occurrence > 1 ? $"{key}-o{occurrence}" : key;
 
         await _shootLock.WaitAsync();
@@ -429,7 +436,7 @@ public sealed class Night(Audit audit, bool capture)
                 Miss(label, "the stage changed during the capture");
                 return;
             }
-            foreach (var shot in shots) _captures.Add(shot with { Game = game, Stage = stage, Beat = beat, Round = round, StageSeq = stageSeq, Occurrence = occurrence });
+            foreach (var shot in shots) _captures.Add(shot with { Game = game, Stage = stage, Round = round, StageSeq = stageSeq, Occurrence = occurrence });
             _captured[stageSeq] = true;
             Audit.Log($"shot {label}{(paused ? " (paused)" : "")}");
         }
@@ -465,7 +472,7 @@ public sealed class Night(Audit audit, bool capture)
             await p.ScreenshotAsync(new() { Path = file });
             string problems = await Audit.ReachabilityAsync(p);
             if (problems.Length > 0) Audit.Log($"REACH {Path.GetFileName(dir)} keyboard {name}: {problems}");
-            shots.Add(new Capture("", "", null, 0, 0, 0, "p2-keyboard", name, Path.GetRelativePath(audit.Out, file), problems));
+            shots.Add(new Capture("", "", 0, 0, 0, "p2-keyboard", name, Path.GetRelativePath(audit.Out, file), problems));
         }
         if (hasBox) await Try(() => box.FillAsync(""), "clear");
         await p.SetViewportSizeAsync(390, 844);
@@ -540,24 +547,12 @@ public sealed class Night(Audit audit, bool capture)
         audit.WriteReport("timings.txt", lines);
     }
 
-    /// <summary>With no pauses, a transition that runs to the server's cap (15 s here) means the TV never said it was done.</summary>
-    private void CheckTransitionsAcknowledged()
+    /// <summary>With no pauses, an intro that runs to the server's cap (15 s or more here) means the TV never said it was done.</summary>
+    private void CheckIntrosAcknowledged()
     {
-        var history = _watch.History.ToList();
-        var slow = new List<string>();
-        int count = 0;
-        for (int i = 0; i < history.Count; i++)
-        {
-            var state = history[i].State;
-            if (state.GetProperty("stage").GetString() != "Transition") continue;
-            if (i > 0 && history[i - 1].State.GetProperty("stageSeq").GetInt64() == state.GetProperty("stageSeq").GetInt64()) continue;
-            int next = history.FindIndex(i + 1, h => h.State.GetProperty("stageSeq").GetInt64() != state.GetProperty("stageSeq").GetInt64());
-            if (next < 0) continue;
-            count++;
-            double seconds = (history[next].At - history[i].At).TotalSeconds;
-            if (seconds >= 14.5) slow.Add($"{HostWatch.Key(state)} {seconds:0.0}s");
-        }
-        audit.Check(count > 0 && slow.Count == 0, $"the TV acknowledged every transition before the server's cap ({count} transitions{(slow.Count > 0 ? "; ran to the cap: " + string.Join(", ", slow) : "")})");
+        var intros = Background.Durations(_watch.History.ToList(), DateTime.MinValue, DateTime.MaxValue).Where(d => d.Stage == "Tutorial").ToList();
+        var slow = intros.Where(d => d.Seconds >= Background.IntroCapSeconds).Select(d => $"{d.Key} {d.Seconds:0.0}s").ToList();
+        audit.Check(intros.Count > 0 && slow.Count == 0, $"the TV ended every intro before the server's cap ({intros.Count} intros{(slow.Count > 0 ? "; ran to the cap: " + string.Join(", ", slow) : "")})");
     }
 
     private void CheckBuzzer()
@@ -579,7 +574,6 @@ public sealed class Night(Audit audit, bool capture)
         foreach (JsonElement row in root.GetProperty("rows").EnumerateArray())
         {
             string game = row.GetProperty("game").GetString()!, stage = row.GetProperty("stage").GetString()!;
-            string? beat = row.TryGetProperty("beat", out var b) ? b.GetString() : null;
             int[] rounds = row.TryGetProperty("rounds", out var r) ? r.EnumerateArray().Select(x => x.GetInt32()).ToArray() : [-1];
             var needs = new List<(string Client, string[] Viewports)>();
             foreach (JsonElement c in row.GetProperty("clients").EnumerateArray())
@@ -588,9 +582,9 @@ public sealed class Night(Audit audit, bool capture)
             foreach (int round in rounds)
                 foreach (var (client, viewports) in needs)
                     foreach (string viewport in viewports)
-                        if (!captures.Any(x => x.Game == game && x.Stage == stage && x.Beat == beat && (round < 0 || x.Round == round)
+                        if (!captures.Any(x => x.Game == game && x.Stage == stage && (round < 0 || x.Round == round)
                                 && x.Client == client && x.Viewport == viewport))
-                            missing.Add($"{game} {stage}{(beat is null ? "" : " " + beat)}{(round < 0 ? "" : $" r{round}")} {client} {viewport}");
+                            missing.Add($"{game} {stage}{(round < 0 ? "" : $" r{round}")} {client} {viewport}");
         }
         var problems = captures.Where(x => x.Problems.Length > 0).Select(x => $"{x.File}: {x.Problems}").Order().ToList();
         File.WriteAllText(Path.Combine(audit.Out, "manifest.json"), JsonSerializer.Serialize(

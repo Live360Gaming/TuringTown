@@ -6,46 +6,41 @@ using TuringTown.Models;
 namespace TuringTown.Services.Ai;
 
 /// <summary>
-/// The show host on Azure AI Foundry. It writes the run sheet and, from the room's public answers, the hot topic. The
-/// engine validates both (<c>TuringTownEngine</c>), so a bad reply only means the built-in content. Wrap it in
-/// <see cref="FallbackShowHost"/>.
+/// The show host on Azure AI Foundry. It writes the game's prompts and, from the room's answers, the last one. The engine
+/// checks both, so a bad reply only means built-in prompts. Wrap it in <see cref="FallbackShowHost"/>.
 /// </summary>
 public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions<AiOptions> options) : IShowHost
 {
-    public async Task<RunSheet> PlanAsync(ShowRequest request, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> PlanAsync(ShowRequest request, CancellationToken ct)
     {
         string system = SystemPrompt(request.Policy);
         string user = prompts.Render("show-task", new Dictionary<string, string>
         {
-            ["beats"] = string.Join(", ", ShowBeats.All),
+            ["count"] = request.Count.ToString(),
             ["seed"] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4))
         });
+        JsonObject schema = AgentJson.Object(("prompts", new JsonObject { ["type"] = "array", ["items"] = AgentJson.String() }));
 
-        (string, JsonNode)[] lines = ShowBeats.All.Select(b => (b, (JsonNode)AgentJson.String())).ToArray();
-        JsonObject schema = AgentJson.Object(
-            ("questions", new JsonObject { ["type"] = "array", ["items"] = AgentJson.String() }),
-            ("topic", AgentJson.String()),
-            ("lines", AgentJson.Object(lines)));
-
-        JsonElement root = AgentJson.Parse(await CallAsync(TuringTownAiCalls.Show, system, user, "run_sheet", schema, ct));
-        return new RunSheet(
-            root.GetProperty("questions").EnumerateArray().Select(q => Clean(q.GetString(), 120)).ToArray(),
-            Clean(root.GetProperty("topic").GetString(), 120),
-            root.GetProperty("lines").EnumerateObject()
-                .Select(p => (p.Name, Text: Clean(p.Value.GetString(), 140)))
-                .Where(p => p.Text.Length > 0 && !BotOutputGuard.IsBad(p.Text, "", system))
-                .ToDictionary(p => p.Name, p => p.Text));
+        JsonElement root = AgentJson.Parse(await CallAsync(TuringTownAiCalls.Show, system, user, "prompts", schema, ct));
+        return root.GetProperty("prompts").EnumerateArray()
+            .Select(p => Clean(p.GetString()))
+            .Where(p => p.Length > 0 && !BotOutputGuard.IsBad(p, "", system))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     public async Task<string?> TopicAsync(TopicRequest request, CancellationToken ct)
     {
         string system = SystemPrompt(request.Policy);
-        string user = prompts.Render("show-topic-task", new Dictionary<string, string> { ["answers"] = PromptJson.Lines(request.Answers) });
-        JsonObject schema = AgentJson.Object(("topic", AgentJson.String()));
+        string user = prompts.Render("show-topic-task", new Dictionary<string, string>
+        {
+            ["answers"] = PromptJson.Serialize(request.Answers.Select(a => PromptText.Sanitize(a, 100)))
+        });
+        JsonObject schema = AgentJson.Object(("prompt", AgentJson.String()));
 
-        JsonElement root = AgentJson.Parse(await CallAsync(TuringTownAiCalls.ShowTopic, system, user, "hot_topic", schema, ct));
-        string topic = Clean(root.GetProperty("topic").GetString(), 120);
-        return topic.Length == 0 || BotOutputGuard.IsBad(topic, "", system) ? null : topic;
+        JsonElement root = AgentJson.Parse(await CallAsync(TuringTownAiCalls.ShowTopic, system, user, "last_prompt", schema, ct));
+        string prompt = Clean(root.GetProperty("prompt").GetString());
+        return prompt.Length == 0 || BotOutputGuard.IsBad(prompt, "", system) ? null : prompt;
     }
 
     private string SystemPrompt(ContentPolicy policy) =>
@@ -54,6 +49,7 @@ public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions
     private async Task<string> CallAsync(AiCall kind, string system, string user, string name, JsonObject schema, CancellationToken ct) =>
         (await llm.CompleteAsync(options.Value.Calls.Request(kind, system, user, LlmJsonSchema.Of(name, schema)), ct)).Text;
 
-    private static string Clean(string? text, int max) =>
-        PromptText.NormalizeDashes(PromptText.Sanitize(text?.ReplaceLineEndings(" "), max)).Trim();
+    // One more than the limit, so a prompt that is too long is refused rather than cut mid-sentence.
+    private static string Clean(string? text) =>
+        PromptText.NormalizeDashes(PromptText.Sanitize(text?.ReplaceLineEndings(" "), TownPrompts.MaxLength + 1)).Trim();
 }

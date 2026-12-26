@@ -11,25 +11,25 @@ using TuringTown.Services.Storage;
 namespace TuringTown.Playground;
 
 /// <summary>
-/// Chat with the bots outside the game. You play the humans; after every line you send, each living bot gets one turn
-/// (and may stay quiet), just as it would in a discussion. Commands start with "/" (see <see cref="Help"/>). Input comes
-/// from the keyboard, a pipe or <c>--script</c>, so a person and an agent can both drive it.
+/// Turing Town's rounds outside the game. You write and speak for the humans; the bots write their cards, and after every
+/// line you send each bot gets one turn (and may stay quiet), just as in a Lineup. Commands start with "/" (see
+/// <see cref="Help"/>). Input comes from the keyboard, a pipe or <c>--script</c>, so a person and an agent can both drive it.
 /// </summary>
 internal static class PlaygroundApp
 {
     internal const string Help = """
         Type a line to say it as the current human. Commands:
-          /as <alias|number>   speak as another human (a new alias adds a human)
+          /as <alias|number>   speak as another human
+          /answer <text>       the current human's card for this round (before /deal; the rest get a built-in answer)
+          /deal                the bots write their cards, and all cards are shown
+          /reveal              turn the cards over and start the next round
+          /round [prompt]      start a new round without a reveal, on a prompt of your own or a built-in one
+          /cards               this round's cards again
           /bots [n]            let every bot take n turns without anyone speaking (default 1)
-          /vote                every bot votes
-          /votes [n]           every bot votes n times (default 5); shows how often votes land on humans vs chance
-          {bot1} {human2}...   in any line, replaced by that player's alias (for scripts)
-          /out <alias>         vote that player out: ends the round, the bots write their notes
-          /round               end the round with nobody voted out
+          {bot1} {human2}...   in any line, replaced by that player's alias; {card1} is bot 1's card number (for scripts)
           /players             who is in the game (roles hidden)   /who   reveal the roles
-          /persona             the bots' onboarding answers         /notes  the bots' private notes
-          /prompt              the last prompt sent to the model    /raw    toggle raw model replies
-          /help                this help                            /quit   leave
+          /prompt              the last prompt sent to the model    /raw   toggle raw model replies
+          /help                this help                            /quit  leave
         Lines starting with # are comments (for scripts).
         """;
 
@@ -70,8 +70,15 @@ internal static class PlaygroundApp
             await OpenersAsync(opt, agents);
             return 0;
         }
+        if (opt.Cards > 0)
+        {
+            await BlindTestAsync(opt, agents);
+            return 0;
+        }
 
-        Session session = await Session.StartAsync(opt, agents);
+        Session session = new(opt, agents);
+        session.PrintPlayers();
+        session.StartRound(null);
         Out.Note("Type /help for commands.");
 
         TextReader input = opt.Script is null ? Console.In : new StreamReader(opt.Script);
@@ -93,14 +100,16 @@ internal static class PlaygroundApp
     }
 
     /// <summary>
-    /// Many fresh games, and each bot's first line into an empty chat. Shows at a glance whether openers repeat.
+    /// Many fresh games, and each bot's first line of a chat nobody has opened. Shows at a glance whether openers repeat.
     /// </summary>
     private static async Task OpenersAsync(Options opt, Agents agents)
     {
         List<string> lines = [];
         for (int game = 1; game <= opt.Openers; game++)
         {
-            Session session = await Session.StartAsync(opt with { Quiet = true }, agents);
+            Session session = new(opt, agents);
+            session.StartRound(null, print: false);
+            await session.DealAsync(print: false);
             foreach (string? line in await session.OpeningLinesAsync())
             {
                 Console.WriteLine($"game {game,2}: {line ?? "(quiet)"}");
@@ -112,10 +121,45 @@ internal static class PlaygroundApp
         Out.Note($"{lines.Count} opening lines, {distinct} different.");
         agents.PrintUsage();
     }
+
+    /// <summary>
+    /// The blind test: round after round of cards with no chat, and you say which one the AI wrote. Ends with how often you
+    /// were right, next to what guessing would score. Each round is a fresh game, so nothing carries over.
+    /// </summary>
+    private static async Task BlindTestAsync(Options opt, Agents agents)
+    {
+        int right = 0, guesses = 0;
+        double chance = 0;
+        for (int round = 1; round <= opt.Cards; round++)
+        {
+            Session session = new(opt, agents);
+            session.StartRound(null, print: false);
+            Out.Note($"--- {round} of {opt.Cards} ---");
+            foreach (string human in session.Humans)
+            {
+                if (!opt.Write) break;
+                Console.Write($"{session.Prompt}\n{human}, your answer (Enter for a built-in one)> ");
+                if (Console.ReadLine() is { Length: > 0 } text) session.Answer(human, text);
+            }
+            await session.DealAsync(print: true);
+            Console.Write("Which card did the AI write? (Enter to skip)> ");
+            string? line = Console.ReadLine();
+            if (line is null) break;
+            bool? wasAi = session.WasAi(line.Trim());
+            Out.Note($"{(wasAi is null ? "Skipped." : wasAi.Value ? "Right!" : "Fooled.")} The AI wrote {session.AiCardIds}.");
+            if (wasAi is null) continue;
+            guesses++;
+            if (wasAi.Value) right++;
+            chance += opt.Bots / (double)(opt.Bots + opt.Humans);
+        }
+
+        if (guesses > 0) Out.Note($"You found the AI {right} of {guesses} times ({right / (double)guesses:P0}); guessing finds it {chance / guesses:P0}.");
+        agents.PrintUsage();
+    }
 }
 
 /// <summary>Command-line options.</summary>
-internal sealed record Options(AiProvider Provider, int Humans, int Bots, ContentPolicy Policy, string? Script, int Openers, bool ShowPrompts, bool ShowUsage, bool Pace = true, bool Quiet = false)
+internal sealed record Options(AiProvider Provider, int Humans, int Bots, ContentPolicy Policy, string? Script, int Openers, int Cards, bool Write, bool ShowPrompts, bool ShowUsage, bool Pace)
 {
     public const string Usage = """
         dotnet run --project TuringTown.Playground -- [options]
@@ -124,6 +168,8 @@ internal sealed record Options(AiProvider Provider, int Humans, int Bots, Conten
           --bots <n>                    how many bots (default 1)
           --mature                      mature tone (default family friendly)
           --script <file>               read the input from a file instead of the keyboard
+          --cards <n>                   a blind test: n rounds of cards, you guess the AI's, then your score against chance
+          --write                       with --cards: write the humans' cards yourself (otherwise built-in answers)
           --openers <n>                 play n fresh games and print each bot's first line, then stop
           --show-prompts                print every prompt sent to the model
           --no-pace                     let bots speak on every turn (the game holds a bot to about 1.3x a human's lines)
@@ -132,8 +178,8 @@ internal sealed record Options(AiProvider Provider, int Humans, int Bots, Conten
     public static Options Parse(string[] args)
     {
         AiProvider? provider = null;
-        int humans = 3, bots = 1, openers = 0;
-        bool mature = false, prompts = false, usage = false, pace = true;
+        int humans = 3, bots = 1, openers = 0, cards = 0;
+        bool mature = false, prompts = false, usage = false, pace = true, write = false;
         string? script = null;
 
         for (int i = 0; i < args.Length; i++)
@@ -153,6 +199,8 @@ internal sealed record Options(AiProvider Provider, int Humans, int Bots, Conten
                 case "--humans": humans = Count(1, 8); break;
                 case "--bots": bots = Count(1, 4); break;
                 case "--openers": openers = Count(1, 100); break;
+                case "--cards": cards = Count(1, 100); break;
+                case "--write": write = true; break;
                 case "--mature": mature = true; break;
                 case "--show-prompts": prompts = true; break;
                 case "--no-pace": pace = false; break;
@@ -166,7 +214,7 @@ internal sealed record Options(AiProvider Provider, int Humans, int Bots, Conten
         }
 
         return new Options(provider ?? Config.Load().GetSection("Ai").Get<AiOptions>()?.Provider ?? AiProvider.Scripted,
-            humans, bots, new ContentPolicy(!mature), script, openers, prompts, usage, pace);
+            humans, bots, new ContentPolicy(!mature), script, openers, cards, write, prompts, usage, pace);
     }
 }
 
@@ -195,26 +243,23 @@ internal static class Config
     }
 }
 
-/// <summary>The bot agent, its memory store, and (on the real model) a recorder for the prompts and replies.</summary>
+/// <summary>The bot agent and (on the real model) a recorder for the prompts and replies.</summary>
 internal sealed class Agents
 {
-    private Agents(IBotAgent bot, string description, IBotMemoryStore store, RecordingLlm? llm)
+    private Agents(IBotAgent bot, string description, RecordingLlm? llm)
     {
         Bot = bot;
         Description = description;
-        Store = store;
         Llm = llm;
     }
 
     public IBotAgent Bot { get; }
     public string Description { get; }
-    public IBotMemoryStore Store { get; }
     public RecordingLlm? Llm { get; }
 
     public static Agents Build(Options opt)
     {
-        InMemoryBotMemoryStore store = new();
-        if (opt.Provider != AiProvider.Foundry) return new Agents(new ScriptedBotAgent(), "scripted (offline)", store, null);
+        if (opt.Provider != AiProvider.Foundry) return new Agents(new ScriptedBotAgent(), "scripted (offline)", null);
 
         IConfiguration config = Config.Load();
         AiOptions ai = config.GetSection("Ai").Get<AiOptions>() ?? new AiOptions();
@@ -229,8 +274,8 @@ internal sealed class Agents
         GuardedLlmClient guarded = new(llm, new AiBudget(aiOptions, TimeProvider.System), NullLogger<GuardedLlmClient>.Instance);
 
         // No fallback on purpose: the playground shows a failure instead of hiding it.
-        FoundryBotAgent bot = new(guarded, store, new BotPrompts(), aiOptions, NullLogger<FoundryBotAgent>.Instance);
-        return new Agents(bot, $"Foundry, chat effort {ai.Calls.Get(TuringTownAiCalls.Chat).ReasoningEffort}, vote effort {ai.Calls.Get(TuringTownAiCalls.Vote).ReasoningEffort}", store, llm);
+        FoundryBotAgent bot = new(guarded, new BotPrompts(), aiOptions, NullLogger<FoundryBotAgent>.Instance);
+        return new Agents(bot, $"Foundry, chat effort {ai.Calls.Get(TuringTownAiCalls.Chat).ReasoningEffort}, card effort {ai.Calls.Get(TuringTownAiCalls.Answer).ReasoningEffort}", llm);
     }
 
     private readonly GuardTally _guard = new();
@@ -325,22 +370,15 @@ internal sealed class GuardTally : IDisposable
     public void Dispose() => _listener.Dispose();
 }
 
-/// <summary>One Turing Town discussion: the seats, the chat, and the bots' personas, lines and notes.</summary>
+/// <summary>One Turing Town game: the seats, the rounds of cards, and the chat.</summary>
 internal sealed class Session
 {
-    private sealed class Seat(string alias, bool isBot)
-    {
-        public Guid Id { get; } = Guid.NewGuid();
-        public string Alias { get; } = alias;
-        public bool IsBot { get; } = isBot;
-        public bool Alive { get; set; } = true;
-    }
+    private sealed record Seat(Guid Id, string Alias, bool IsBot);
 
-    // The engine's defaults, so a chat here sees what a bot in a real game sees.
+    private sealed record Card(string Id, Seat Author, string Text);
+
+    // The engine's defaults, so a bot here sees what a bot in a real game sees.
     private static readonly TuringTownOptions Defaults = new();
-    private static readonly int ContextLines = Defaults.BotContextLines;
-    private static readonly int OwnLinesContext = Defaults.BotOwnLinesContext;
-    private static readonly int ChatMaxLength = Defaults.ChatMaxLength;
 
     private readonly Options _opt;
     private readonly Agents _agents;
@@ -348,98 +386,165 @@ internal sealed class Session
     private readonly List<Seat> _seats = [];
     private readonly List<ChatLine> _chat = [];
     private readonly List<RoundOutcome> _history = [];
-    private readonly Dictionary<Guid, IReadOnlyList<PersonaAnswer>> _personas = [];
-    private readonly Dictionary<Guid, List<string>> _own = [];
+    private readonly List<string> _humanTexts = [];
+    private readonly Dictionary<Guid, string> _answers = [];
+    private readonly Dictionary<Guid, List<OwnAnswer>> _ownAnswers = [];
+    private readonly Dictionary<Guid, List<string>> _ownLines = [];
     private readonly Dictionary<Guid, List<ChatLine>> _mentions = [];
-    // Moods as the engine moves them: here only an accusation that @mentions a bot (the playground has no hot seat).
+    // Moods as the engine moves them: here only an accusation that @mentions a bot.
     private readonly BotMoods _moods = new(() => DateTimeOffset.UtcNow);
-    private StyleProfile _style = StyleProfile.Empty;
-    private int _round = 1;
-    private int _roundStart;
-    private IReadOnlyList<VoteCount> _lastTally = [];
+    private readonly Queue<string> _prompts;
+    private Card[] _cards = [];
+    private int _round;
     private readonly Dictionary<Guid, int> _postedThisRound = [];
     private int _humanLinesThisRound;
+    // The bots in the order they join the round's chat (TuringTownEngine.PacedBudget).
+    private Guid[] _paceOrder = [];
 
-    private Session(Options opt, Agents agents)
+    public Session(Options opt, Agents agents)
     {
         _opt = opt;
         _agents = agents;
-    }
-
-    public string Speaker { get; private set; } = "";
-
-    private IEnumerable<Seat> Bots => _seats.Where(s => s.IsBot && s.Alive);
-
-    public static async Task<Session> StartAsync(Options opt, Agents agents)
-    {
-        Session s = new(opt, agents);
+        _prompts = new Queue<string>(TownPrompts.Shuffled(opt.Policy));
         // Bots and humans in a random order, as in the game, so a seat number gives nothing away.
         foreach (bool isBot in Enumerable.Repeat(false, opt.Humans).Concat(Enumerable.Repeat(true, opt.Bots)).OrderBy(_ => Random.Shared.Next()))
-            s._seats.Add(new Seat(Aliases.PickRandom(s._seats.Select(x => x.Alias)).Name, isBot));
-        s.Speaker = s._seats.First(x => !x.IsBot).Alias;
-
-        await s.OnboardAsync();
-        if (!opt.Quiet) s.PrintPlayers();
-        return s;
+            _seats.Add(new Seat(Guid.NewGuid(), Aliases.PickRandom(_seats.Select(x => x.Alias)).Name, isBot));
+        Speaker = _seats.First(x => !x.IsBot).Alias;
     }
 
-    /// <summary>The form: the humans get scripted answers, then the bots answer like in the game (they see the humans' answers).</summary>
-    private async Task OnboardAsync()
+    public string Speaker { get; private set; }
+    public string Prompt { get; private set; } = "";
+    public IEnumerable<string> Humans => _seats.Where(s => !s.IsBot).Select(s => s.Alias);
+    public string AiCardIds => string.Join(" and ", _cards.Where(c => c.Author.IsBot).Select(c => $"number {c.Id}"));
+
+    private Seat[] Bots => _seats.Where(s => s.IsBot).ToArray();
+
+    /// <summary>Whether an AI wrote the card with this number, or null when there is no such card.</summary>
+    public bool? WasAi(string cardId) => _cards.FirstOrDefault(c => c.Id == cardId)?.Author.IsBot;
+
+    public void Answer(string alias, string text) => _answers[_seats.First(s => s.Alias == alias).Id] = text;
+
+    // ---------------------------------------------------------------- rounds
+
+    public void StartRound(string? prompt, bool print = true)
     {
-        IReadOnlyList<OnboardingQuestion> questions = BuiltInQuestions.Form(_opt.Policy, new QuestionMix(2, 1, 1));
-        List<OnboardingAnswer> human = [];
-        foreach (Seat _ in _seats.Where(x => !x.IsBot))
-            human.AddRange(questions.Select(q => ScriptedBotAgent.ScriptedAnswer(q, human)));
-        _style = StyleProfile.From(questions, human);
-
-        await Task.WhenAll(Bots.Select(async bot =>
-        {
-            IReadOnlyList<OnboardingAnswer> given;
-            try
-            {
-                given = await _agents.Bot.AnswerOnboardingAsync(new OnboardingAnswerRequest(bot.Alias, _opt.Policy, questions, human, Context(bot, round: 0)), CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                Out.Error($"{bot.Alias}'s onboarding failed ({ex.Message}); using scripted answers.");
-                given = [];
-            }
-
-            OnboardingAnswer[] answers = questions
-                .Select(q => given.FirstOrDefault(a => a.QuestionId == q.Id) ?? ScriptedBotAgent.ScriptedAnswer(q, human, bot.Id))
-                .ToArray();
-            lock (_personas) _personas[bot.Id] = Persona(questions, answers);
-        }));
-    }
-
-    private static PersonaAnswer[] Persona(IReadOnlyList<OnboardingQuestion> questions, IReadOnlyList<OnboardingAnswer> answers) =>
-        questions.Zip(answers, (q, a) => new PersonaAnswer(q.Text, q.Kind, a.Text,
-            q.Options.Where(o => a.OptionIds?.Contains(o.Id) == true).Select(o => o.Text).ToArray())).ToArray();
-
-    private BotContext Context(Seat bot, int? round = null) =>
-        new(new BotKey(_gameId, bot.Id), bot.Alias, _personas.GetValueOrDefault(bot.Id, []), round ?? _round,
-            _seats.Where(s => s.Alive && s.Id != bot.Id).Select(s => s.Alias).ToArray(),
-            _history.ToArray(),
-            _own.GetValueOrDefault(bot.Id, []).TakeLast(OwnLinesContext).Select(t => new ChatLine(bot.Alias, t)).ToArray(),
-            (round ?? _round) == 0 ? _style : _style.WithoutAnswers(),
-            ChatMaxLength);
-
-    public async Task<string?[]> OpeningLinesAsync()
-    {
-        List<string?> lines = [];
-        foreach (Seat bot in Bots.ToArray()) lines.Add(await BotTurnAsync(bot, print: false));
-        return lines.ToArray();
+        if (_prompts.Count == 0)
+            foreach (string p in TownPrompts.Shuffled(_opt.Policy)) _prompts.Enqueue(p);
+        Prompt = string.IsNullOrWhiteSpace(prompt) ? _prompts.Dequeue() : prompt;
+        _round++;
+        _answers.Clear();
+        _cards = [];
+        // As in the engine: a bot is shown this round's chat only, and an old accusation is forgotten.
+        _chat.Clear();
+        _mentions.Clear();
+        _moods.Forget(MoodEvent.Accused);
+        _paceOrder = Bots.OrderBy(_ => Random.Shared.Next()).Select(b => b.Id).ToArray();
+        _postedThisRound.Clear();
+        _humanLinesThisRound = 0;
+        if (print) Out.Note($"--- round {_round}: {Prompt}\n/answer <text> writes {Speaker}'s card, /deal shows them all.");
     }
 
     /// <summary>
-    /// Replaces {bot1}, {bot2}, ... and {human1}, {human2}, ... with those players' aliases (in seat order), so a script
-    /// can speak to a bot by name without knowing the random aliases. Only the typed line sees them, never a bot.
+    /// The humans' missing cards are filled in, then the bots write theirs one after another as in the game: each sees what
+    /// some of the humans (at least half) and the bots before it wrote, takes the form of one human answer, and gets a second try.
+    /// </summary>
+    public async Task DealAsync(bool print)
+    {
+        foreach (Seat human in _seats.Where(s => !s.IsBot && !_answers.ContainsKey(s.Id)))
+            _answers[human.Id] = TownPrompts.ScriptedAnswer(Prompt, _answers.Values.ToArray(), human.Id);
+        string[] room = _answers.Values.ToArray();
+        _humanTexts.AddRange(room);
+
+        string[] shown = _ownAnswers.Values.SelectMany(a => a).Select(a => a.Text).ToArray();
+        string[] forms = room.OrderBy(_ => Random.Shared.Next()).ToArray();
+        List<string> botCards = [];
+        foreach (Seat bot in Bots)
+        {
+            string form = forms[botCards.Count % forms.Length];
+            string[] rest = room.Except([form]).OrderBy(_ => Random.Shared.Next()).ToArray();
+            string[] seen = [form, .. rest.Take(Random.Shared.Next(rest.Length / 2, rest.Length + 1)), .. botCards];
+            List<string> refused = [];
+            string? card = null;
+            for (int attempt = 0; attempt < 2 && card is null; attempt++)
+            {
+                try
+                {
+                    card = await _agents.Bot.WriteAnswerAsync(new AnswerRequest(_opt.Policy, Prompt, seen, Defaults.AnswerMaxLength, Context(bot))
+                    {
+                        WriteLike = form,
+                        Refused = refused.ToArray()
+                    }, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    Out.Error($"A bot's card failed: {ex.Message}");
+                    continue;
+                }
+
+                if (card is null) Out.Error("A bot had no usable card.");
+                else if (ChatFilter.Check(PromptText.NormalizeDashes(card), Defaults.AnswerMaxLength, out string clean) != ChatCheck.Ok || NearCopy.IsNearCopy(clean, _answers.Values))
+                {
+                    Out.Error($"A bot's card was refused (a near copy, too long or filtered): {card}");
+                    refused.Add(card);
+                    card = null;
+                }
+                else card = clean;
+            }
+            if (card is null) Out.Error("Both tries failed: a built-in card, as in a game.");
+            card ??= TownPrompts.ScriptedAnswer(Prompt, _answers.Values.ToArray(), bot.Id, shown: shown);
+            botCards.Add(card);
+            _answers[bot.Id] = card;
+            OwnedBy(_ownAnswers, bot).Add(new OwnAnswer(Prompt, _answers[bot.Id]));
+        }
+
+        _cards = _seats.OrderBy(_ => Random.Shared.Next()).Select((s, i) => new Card((i + 1).ToString(), s, _answers[s.Id])).ToArray();
+        if (print) PrintCards();
+    }
+
+    private void PrintCards()
+    {
+        Console.WriteLine(Prompt);
+        foreach (Card card in _cards) Console.WriteLine($"  {card.Id}. {card.Text}");
+    }
+
+    /// <summary>Turns the cards over as the Reveal does (nobody's picks are counted here) and starts the next round.</summary>
+    private void Reveal()
+    {
+        foreach (Card card in _cards) Out.Note($"  {card.Id}. {card.Text}  <- {(card.Author.IsBot ? "AI" : "human")} ({card.Author.Alias})");
+        _history.Add(new RoundOutcome(_round, Prompt, _cards.Select(c => new RevealedCard(c.Id, c.Text, 0, c.Author.IsBot)).ToArray()));
+        StartRound(null);
+    }
+
+    private BotContext Context(Seat bot) =>
+        new(new BotKey(_gameId, bot.Id), bot.Alias, _round,
+            _seats.Where(s => s.Id != bot.Id).Select(s => s.Alias).ToArray(),
+            _history.ToArray(),
+            OwnedBy(_ownAnswers, bot).ToArray(),
+            OwnedBy(_ownLines, bot).TakeLast(Defaults.BotOwnLinesContext).Select(t => new ChatLine(bot.Alias, t)).ToArray(),
+            StyleProfile.From(_humanTexts),
+            Defaults.ChatMaxLength);
+
+    private static List<T> OwnedBy<T>(Dictionary<Guid, List<T>> all, Seat bot)
+    {
+        if (!all.TryGetValue(bot.Id, out List<T>? mine)) all[bot.Id] = mine = [];
+        return mine;
+    }
+
+    // ---------------------------------------------------------------- input
+
+    /// <summary>
+    /// Replaces {bot1}, {human1} and so on with those players' aliases (in seat order), and {card1} with the number of bot 1's
+    /// card, so a script can speak to and about a bot without knowing what was drawn. Only the typed line sees them, never a bot.
     /// </summary>
     public string Expand(string line)
     {
         if (!line.Contains('{')) return line;
-        Seat[] bots = _seats.Where(s => s.IsBot).ToArray(), humans = _seats.Where(s => !s.IsBot).ToArray();
-        for (int i = 0; i < bots.Length; i++) line = line.Replace($"{{bot{i + 1}}}", bots[i].Alias);
+        Seat[] bots = Bots, humans = _seats.Where(s => !s.IsBot).ToArray();
+        for (int i = 0; i < bots.Length; i++)
+        {
+            line = line.Replace($"{{bot{i + 1}}}", bots[i].Alias);
+            line = line.Replace($"{{card{i + 1}}}", _cards.FirstOrDefault(c => c.Author == bots[i])?.Id ?? "?");
+        }
         for (int i = 0; i < humans.Length; i++) line = line.Replace($"{{human{i + 1}}}", humans[i].Alias);
         return line;
     }
@@ -449,6 +554,7 @@ internal sealed class Session
     {
         if (!line.StartsWith('/'))
         {
+            if (!Dealt()) return true;
             Say(Speaker, line, bot: false);
             await BotsRespondAsync();
             return true;
@@ -461,31 +567,30 @@ internal sealed class Session
             case "/quit" or "/exit": return false;
             case "/help": Console.WriteLine(PlaygroundApp.Help); break;
             case "/as": SwitchSpeaker(arg); break;
+            case "/answer":
+                if (_cards.Length > 0) Out.Error("The cards are dealt. /reveal or /round starts the next round.");
+                else if (arg.Length == 0 || arg.Length > Defaults.AnswerMaxLength) Out.Error($"Usage: /answer <up to {Defaults.AnswerMaxLength} characters>");
+                else Answer(Speaker, arg);
+                break;
+            case "/deal":
+                if (_cards.Length == 0) await DealAsync(print: true);
+                else PrintCards();
+                break;
+            case "/cards":
+                if (Dealt()) PrintCards();
+                break;
+            case "/reveal":
+                if (Dealt()) Reveal();
+                break;
+            case "/round": StartRound(arg); break;
             case "/bots":
+                if (!Dealt()) break;
                 int turns = int.TryParse(arg, out int n) && n > 0 ? Math.Min(n, 20) : 1;
                 for (int i = 0; i < turns; i++) await BotsRespondAsync();
                 break;
-            case "/vote": await VoteAsync(); break;
-            case "/votes": await VoteSampleAsync(int.TryParse(arg, out int k) && k > 0 ? Math.Min(k, 20) : 5); break;
-            case "/out": await OutAsync(arg); break;
-            case "/round": await EndRoundAsync(null); break;
             case "/players": PrintPlayers(); break;
             case "/who":
-                foreach (Seat s in _seats) Out.Note($"{s.Alias}: {(s.IsBot ? "BOT" : "human")}{(s.Alive ? "" : " (out)")}");
-                break;
-            case "/persona":
-                foreach (Seat b in _seats.Where(s => s.IsBot))
-                foreach (PersonaAnswer p in _personas.GetValueOrDefault(b.Id, []))
-                    Out.Note($"{b.Alias} | {p.Question} -> {(p.Kind == QuestionKind.Text ? p.Text : string.Join(", ", p.ChosenOptions))}");
-                break;
-            case "/notes":
-                foreach (Seat b in Bots)
-                {
-                    BotMemory? m = await _agents.Store.LoadAsync(new BotKey(_gameId, b.Id), CancellationToken.None);
-                    Out.Note(m is null
-                        ? $"{b.Alias}: no notes yet (they are written at the end of a round)"
-                        : $"{b.Alias}: {m.Summary}\n  suspects: {string.Join("; ", m.Suspicions.Select(x => $"{x.Alias} {x.Score:0.0} {x.Why}"))}\n  claims: {string.Join("; ", m.Claims)}");
-                }
+                foreach (Seat s in _seats) Out.Note($"{s.Alias}: {(s.IsBot ? "BOT" : "human")}{(_cards.FirstOrDefault(c => c.Author == s) is { } c ? $", card {c.Id}" : "")}");
                 break;
             case "/prompt":
                 if (_agents.Llm?.LastCall is { } call)
@@ -505,28 +610,23 @@ internal sealed class Session
         return true;
     }
 
+    private bool Dealt()
+    {
+        if (_cards.Length == 0) Out.Error("No cards yet: /deal first.");
+        return _cards.Length > 0;
+    }
+
     private void SwitchSpeaker(string arg)
     {
-        Seat[] humans = _seats.Where(s => !s.IsBot && s.Alive).ToArray();
+        Seat[] humans = _seats.Where(s => !s.IsBot).ToArray();
         Seat? pick = int.TryParse(arg, out int n) && n >= 1 && n <= humans.Length
             ? humans[n - 1]
             : humans.FirstOrDefault(h => h.Alias.Equals(arg, StringComparison.OrdinalIgnoreCase));
-
-        if (pick is null && arg.Length > 0)
-        {
-            if (_seats.Any(s => s.Alias.Equals(arg, StringComparison.OrdinalIgnoreCase)))
-            {
-                Out.Error($"{arg} is not a living human you play.");
-                return;
-            }
-            pick = new Seat(arg, isBot: false);
-            _seats.Add(pick);
-            Out.Note($"{arg} joins as a human.");
-        }
-
-        if (pick is null) Out.Error("Usage: /as <alias or number>");
+        if (pick is null) Out.Error("Usage: /as <alias or number of a human you play>");
         else Speaker = pick.Alias;
     }
+
+    // ---------------------------------------------------------------- the chat
 
     private void Say(string alias, string text, bool bot)
     {
@@ -535,8 +635,7 @@ internal sealed class Session
         // Queue the line for every bot it @mentions, as the engine does.
         foreach (Seat b in Bots.Where(b => b.Alias != alias && text.Contains("@" + b.Alias, StringComparison.OrdinalIgnoreCase)))
         {
-            if (!_mentions.TryGetValue(b.Id, out List<ChatLine>? list)) _mentions[b.Id] = list = [];
-            list.Add(line);
+            OwnedBy(_mentions, b).Add(line);
             if (BotMoods.IsAccusation(text)) _moods.Feel(b.Id, MoodEvent.Accused);
         }
         if (bot) Out.Bot(alias, text);
@@ -545,21 +644,20 @@ internal sealed class Session
 
     /// <summary>
     /// How many lines a bot may have said this round, as the engine's PaceBudget with BotPaceToHumans on (the real-AI
-    /// default): about 1.3x what a living human has said, at least one, at most BotMessagesPerRound.
+    /// default): about 1.3x what a human has said, none while they are silent, at most BotMessagesPerRound.
     /// </summary>
-    private int PaceBudget()
-    {
-        if (!_opt.Pace) return int.MaxValue;
-        return TuringTownEngine.PacedBudget(_humanLinesThisRound, _seats.Count(s => !s.IsBot && s.Alive), Defaults.BotMessagesPerRound);
-    }
+    private int PaceBudget(Seat bot) => _opt.Pace
+        ? TuringTownEngine.PacedBudget(_humanLinesThisRound, _seats.Count(s => !s.IsBot), Defaults.BotMessagesPerRound,
+            Array.IndexOf(_paceOrder, bot.Id), _paceOrder.Length)
+        : int.MaxValue;
 
-    /// <summary>Every living bot gets one turn, the ones that were @mentioned first.</summary>
+    /// <summary>Every bot gets one turn, the ones that were @mentioned first.</summary>
     private async Task BotsRespondAsync()
     {
-        foreach (Seat bot in Bots.OrderByDescending(b => _mentions.GetValueOrDefault(b.Id)?.Count > 0).ThenBy(_ => Random.Shared.Next()).ToArray())
+        foreach (Seat bot in Bots.OrderByDescending(b => OwnedBy(_mentions, b).Count > 0).ThenBy(_ => Random.Shared.Next()).ToArray())
         {
             // As in the engine: a bot that has said its share waits, unless someone @mentioned it.
-            if (_postedThisRound.GetValueOrDefault(bot.Id) >= PaceBudget() && !_mentions.ContainsKey(bot.Id))
+            if (_postedThisRound.GetValueOrDefault(bot.Id) >= PaceBudget(bot) && OwnedBy(_mentions, bot).Count == 0)
             {
                 Out.Note($"{bot.Alias} waits (pacing: it has said its share this round; --no-pace turns this off)");
                 continue;
@@ -568,11 +666,19 @@ internal sealed class Session
         }
     }
 
+    public async Task<string?[]> OpeningLinesAsync()
+    {
+        List<string?> lines = [];
+        foreach (Seat bot in Bots) lines.Add(await BotTurnAsync(bot, print: false));
+        return lines.ToArray();
+    }
+
     private async Task<string?> BotTurnAsync(Seat bot, bool print)
     {
-        ChatLine[] mentions = _mentions.Remove(bot.Id, out List<ChatLine>? pending) ? pending.ToArray() : [];
-        BotContext ctx = Context(bot);
-        ChatRequest request = new(bot.Alias, _opt.Policy, _round, _chat.TakeLast(ContextLines).ToArray(), mentions, ctx.AlivePlayers, ctx)
+        ChatLine[] mentions = OwnedBy(_mentions, bot).ToArray();
+        _mentions.Remove(bot.Id);
+        ChatRequest request = new(_opt.Policy, Prompt, _cards.Select(c => new LineupCard(c.Id, c.Text)).ToArray(),
+            _cards.First(c => c.Author == bot).Id, _chat.TakeLast(Defaults.BotContextLines).ToArray(), mentions, Context(bot))
         {
             Mood = _moods.Describe(bot.Id)
         };
@@ -598,8 +704,7 @@ internal sealed class Session
 
         line = PromptText.NormalizeDashes(line.Trim());
         _moods.Spoke(bot.Id);
-        if (!_own.TryGetValue(bot.Id, out List<string>? own)) _own[bot.Id] = own = [];
-        own.Add(line);
+        OwnedBy(_ownLines, bot).Add(line);
         _postedThisRound[bot.Id] = _postedThisRound.GetValueOrDefault(bot.Id) + 1;
         if (print)
         {
@@ -610,119 +715,10 @@ internal sealed class Session
         return line;
     }
 
-    private async Task VoteAsync()
+    public void PrintPlayers()
     {
-        Dictionary<string, int> tally = [];
-        foreach (Seat bot in Bots.ToArray())
-        {
-            VoteCandidate[] candidates = _seats.Where(s => s.Alive && s.Id != bot.Id).Select(s => new VoteCandidate(s.Id, s.Alias)).ToArray();
-            try
-            {
-                Guid? choice = await _agents.Bot.CastVoteAsync(
-                    new VoteRequest(bot.Alias, _opt.Policy, _round, candidates, _chat.TakeLast(ContextLines).ToArray(), Context(bot)), CancellationToken.None);
-                string target = candidates.FirstOrDefault(c => c.Id == choice).Alias ?? "ABSTAIN";
-                Out.Note($"{bot.Alias} votes {target}");
-                if (choice is not null) tally[target] = tally.GetValueOrDefault(target) + 1;
-            }
-            catch (Exception ex)
-            {
-                Out.Error($"{bot.Alias}'s vote failed: {ex.Message} (in a game: the scripted fallback votes)");
-            }
-        }
-        _lastTally = tally.Select(kv => new VoteCount(kv.Key, kv.Value)).ToArray();
-        Out.Note("Add the humans' votes yourself, then /out <alias> or /round.");
-    }
-
-    /// <summary>
-    /// Asks every bot to vote <paramref name="times"/> times on the same chat (nothing is recorded) and shows, with roles,
-    /// where the votes land. A bot that knows nothing lands on humans about as often as chance (humans / candidates); a bot
-    /// far above chance is reading roles from somewhere.
-    /// </summary>
-    private async Task VoteSampleAsync(int times)
-    {
-        int onHumans = 0, total = 0;
-        double chanceSum = 0;
-        foreach (Seat bot in Bots.ToArray())
-        {
-            Seat[] candidates = _seats.Where(s => s.Alive && s.Id != bot.Id).ToArray();
-            double chance = candidates.Count(c => !c.IsBot) / (double)candidates.Length;
-            Dictionary<string, int> picks = [];
-            // One at a time: a burst of parallel calls runs into the deployment's token rate limit (HTTP 429).
-            List<Seat> votedList = [];
-            for (int i = 0; i < times; i++)
-            {
-                try
-                {
-                    Guid? choice = await _agents.Bot.CastVoteAsync(new VoteRequest(bot.Alias, _opt.Policy, _round,
-                        candidates.Select(c => new VoteCandidate(c.Id, c.Alias)).ToArray(), _chat.TakeLast(ContextLines).ToArray(), Context(bot)), CancellationToken.None);
-                    if (candidates.FirstOrDefault(c => c.Id == choice) is { } seat) votedList.Add(seat);
-                }
-                catch (Exception ex)
-                {
-                    Out.Error($"{bot.Alias}'s vote failed: {ex.Message}");
-                }
-            }
-            Seat[] voted = votedList.ToArray();
-
-            foreach (Seat v in voted) picks[$"{v.Alias} ({(v.IsBot ? "BOT" : "human")})"] = picks.GetValueOrDefault($"{v.Alias} ({(v.IsBot ? "BOT" : "human")})") + 1;
-            int human = voted.Count(v => !v.IsBot);
-            onHumans += human;
-            total += voted.Length;
-            chanceSum += chance * voted.Length;
-            Out.Note($"{bot.Alias} (BOT): {string.Join(", ", picks.OrderByDescending(p => p.Value).Select(p => $"{p.Key} x{p.Value}"))}"
-                + $" | on humans {human}/{voted.Length}, chance {chance:P0}");
-        }
-        if (total > 0) Out.Note($"All bots: on humans {onHumans}/{total} ({onHumans / (double)total:P0}), chance {chanceSum / total:P0}");
-    }
-
-    private async Task OutAsync(string alias)
-    {
-        Seat? seat = _seats.FirstOrDefault(s => s.Alive && s.Alias.Equals(alias, StringComparison.OrdinalIgnoreCase));
-        if (seat is null)
-        {
-            Out.Error("Usage: /out <alias of a living player>");
-            return;
-        }
-        seat.Alive = false;
-        Out.Note($"{seat.Alias} is voted out and was {(seat.IsBot ? "a BOT" : "a human")}.");
-        await EndRoundAsync(seat);
-
-        if (!Bots.Any()) Out.Note("No bot is left: the humans win. Keep chatting or /quit.");
-        if (!_seats.Any(s => !s.IsBot && s.Alive && s.Alias == Speaker))
-            Speaker = _seats.FirstOrDefault(s => !s.IsBot && s.Alive)?.Alias ?? Speaker;
-    }
-
-    /// <summary>Records the round as the Reveal would show it, then lets each bot write its notes (as the engine does).</summary>
-    private async Task EndRoundAsync(Seat? eliminated)
-    {
-        _history.Add(new RoundOutcome(_round, eliminated?.Alias, eliminated?.IsBot, _lastTally));
-        ChatLine[] transcript = _chat.Skip(_roundStart).ToArray();
-
-        await Task.WhenAll(Bots.Select(async bot =>
-        {
-            try
-            {
-                await _agents.Bot.EndRoundAsync(new RoundEndRequest(Context(bot), _opt.Policy, transcript), CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                Out.Error($"{bot.Alias}'s round notes failed: {ex.Message}");
-            }
-        }));
-
-        _round++;
-        _roundStart = _chat.Count;
-        _lastTally = [];
-        _postedThisRound.Clear();
-        _humanLinesThisRound = 0;
-        Out.Note($"--- round {_round} ---");
-    }
-
-    private void PrintPlayers()
-    {
-        Seat[] humans = _seats.Where(s => !s.IsBot && s.Alive).ToArray();
-        Out.Note($"Players: {string.Join(", ", _seats.Where(s => s.Alive).Select(s => s.Alias))}");
-        Out.Note($"You play: {string.Join(", ", humans.Select((h, i) => $"{i + 1}={h.Alias}"))}. Speaking as {Speaker}.");
+        Out.Note($"Players: {string.Join(", ", _seats.Select(s => s.Alias))}");
+        Out.Note($"You play: {string.Join(", ", Humans.Select((h, i) => $"{i + 1}={h}"))}. Speaking as {Speaker}.");
     }
 }
 

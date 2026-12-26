@@ -10,17 +10,17 @@ namespace TuringTown.Tests;
 public class RulesTests
 {
     [Fact]
-    public async Task Chat_is_closed_outside_the_discussion()
+    public async Task Chat_is_closed_outside_the_lineup()
     {
         Harness h = new(humans: 2);
 
-        // Still in the tutorial.
+        // Still in the hook.
         Assert.Equal("Chat is closed right now.", await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
 
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
 
-        await h.ToAsync(TuringTownStages.Voting, 1);
+        await h.ToAsync(TuringTownStages.Reveal, 1);
         Assert.Equal("Chat is closed right now.", await h.Engine.SendChatAsync(h.Humans[0].Id, "too late"));
     }
 
@@ -28,7 +28,7 @@ public class RulesTests
     public async Task Chat_is_rate_limited_per_player()
     {
         Harness h = new(humans: 2);
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         Guid a = h.Humans[0].Id, b = h.Humans[1].Id;
 
         Assert.Null(await h.Engine.SendChatAsync(a, "first"));
@@ -44,7 +44,7 @@ public class RulesTests
     public async Task Chat_that_leaks_who_you_are_is_rejected_and_never_broadcast()
     {
         Harness h = new(humans: 2);
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         Guid a = h.Humans[0].Id;
 
         string[] leaks = ["my name is Sam", "mail me sam@example.com", "call 555 123 4567", "see www.example.com"];
@@ -61,7 +61,7 @@ public class RulesTests
     public async Task A_chat_line_shows_the_senders_alias_and_nothing_that_identifies_them()
     {
         Harness h = new(humans: 2);
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         Player a = h.Humans[0];
 
         Assert.Null(await h.Engine.SendChatAsync(a.Id, "  hello    there  "));
@@ -82,7 +82,7 @@ public class RulesTests
         int calls = 0;
         h.Agent.Chat = _ => ++calls == 1 ? "my name is Bot" : calls == 2 ? "an ordinary line" : "this line is far longer than the limit allows";
 
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         await h.UntilAsync(() => h.Engine.GetTranscript().Count >= 1, "a bot line");
 
         ChatMessage line = Assert.Single(h.Engine.GetTranscript());
@@ -91,66 +91,100 @@ public class RulesTests
     }
 
     [Fact]
-    public async Task Voting_rules_are_enforced()
-    {
-        Harness h = new(humans: 3);
-        Guid a = h.Humans[0].Id, b = h.Humans[1].Id;
-
-        // Not in the voting stage yet.
-        Assert.Equal("Voting is closed.", await h.Engine.CastVoteAsync(a, b));
-
-        await h.ThroughOnboardingAsync();
-        await h.ToAsync(TuringTownStages.Voting, 1);
-
-        Assert.Equal("Pick another player who is still in.", await h.Engine.CastVoteAsync(a, a));
-        Assert.Equal("Pick another player who is still in.", await h.Engine.CastVoteAsync(a, Guid.NewGuid()));
-        // Bots cannot be impersonated: the hub only ever passes the caller's own player id.
-        Assert.Equal("Unknown player.", await h.Engine.CastVoteAsync(h.BotId, b));
-        Assert.Null(await h.Engine.CastVoteAsync(a, b));
-    }
-
-    [Fact]
-    public async Task A_player_who_is_voted_out_can_only_watch()
-    {
-        Harness h = new(humans: 3);
-        Player a = h.Humans[0], b = h.Humans[1], c = h.Humans[2];
-        h.Agent.Vote = _ => a.Id;
-
-        await h.ThroughOnboardingAsync();
-        await h.ToAsync(TuringTownStages.Voting, 1);
-        await h.VoteAsync(a, b.Id);
-        await h.VoteAsync(b, a.Id);
-        await h.VoteAsync(c, a.Id);
-        await h.ToAsync(TuringTownStages.Reveal, 1);
-
-        // Clients must be told who is out: a roster saying so is sent before the reveal. The room is in Reveal a moment
-        // before its broadcast is recorded, so wait for the message itself.
-        await h.UntilAsync(() => { lock (h.Messages) return h.Messages.Any(m => m.Kind == "state" && m.Json.Contains("\"Reveal\"")); }, "the Reveal broadcast");
-        List<Harness.Sent> sent;
-        lock (h.Messages) sent = h.Messages.ToList();
-        int reveal = sent.FindIndex(m => m.Kind == "state" && m.Json.Contains("\"Reveal\""));
-        Assert.Contains(sent.Take(reveal), m => m.Kind == "roster" && m.Json.Contains(a.Id.ToString()) && m.Json.Contains("\"alive\":false"));
-
-        Assert.False(h.Room.GetRoster().First(p => p.Id == a.Id).Alive);
-
-        // Refused for being out, not just because chat is closed during the Reveal (that check comes after this one).
-        Assert.Equal("You have been voted out. You can only watch now.", await h.Engine.SendChatAsync(a.Id, "let me speak"));
-        Assert.Equal("Chat is closed right now.", await h.Engine.SendChatAsync(c.Id, "still here"));
-    }
-
-    [Fact]
-    public async Task The_form_closes_early_once_everyone_connected_has_answered()
+    public async Task Writing_rules_are_enforced()
     {
         Harness h = new(humans: 2);
-        Assert.Null(h.Engine.TutorialDone());
-        await h.ToAsync(TuringTownStages.Onboarding);
+        Guid a = h.Humans[0].Id;
+        Assert.Equal("Writing time is over.", await h.Engine.SubmitAnswerAsync(a, "too early"));
 
-        DateTimeOffset before = h.Time.GetUtcNow();
-        foreach (Player human in h.Humans)
-            Assert.Null(await h.Engine.SubmitOnboardingAsync(human.Id, h.Answers("x")));
-        await h.ToAsync(TuringTownStages.Discussion, 1);
+        await h.StartAsync();
+        Assert.Equal("Unknown player.", await h.Engine.SubmitAnswerAsync(h.BotId, "as the bot"));
+        Assert.Equal("That answer is too long.", await h.Engine.SubmitAnswerAsync(a, new string('x', h.Options.AnswerMaxLength + 1)));
+        foreach (string? bad in new[] { null, "", "   ", "call me Dave", "mail me sam@example.com" })
+            Assert.NotNull(await h.Engine.SubmitAnswerAsync(a, bad));
+        Assert.False(h.Engine.YourTurn(a, h.Room.StageSeq)!.Submitted);
 
-        Assert.True((h.Time.GetUtcNow() - before).TotalSeconds < h.Options.OnboardingSeconds);
+        // It can be rewritten until the time is up; the last one counts.
+        Assert.Null(await h.Engine.SubmitAnswerAsync(a, "  first   thought "));
+        Assert.Equal(["first thought"], h.Engine.YourTurn(a, h.Room.StageSeq)!.Answers);
+        Assert.Null(await h.Engine.SubmitAnswerAsync(a, "second thought"));
+        Assert.Null(await h.Engine.SubmitAnswerAsync(h.Humans[1].Id, "someone else's answer"));
+        await h.ToAsync(TuringTownStages.Lineup, 1);
+        Assert.Contains(h.Lineup.Cards, c => c.Text == "second thought");
+        Assert.DoesNotContain(h.Lineup.Cards, c => c.Text == "first thought");
+        Assert.Equal("Writing time is over.", await h.Engine.SubmitAnswerAsync(a, "too late"));
+    }
+
+    [Fact]
+    public async Task Picking_rules_are_enforced()
+    {
+        Harness h = new(humans: 3);
+        Player a = h.Humans[0];
+        Assert.Equal("Picking is over.", await h.Engine.PickAsync(a.Id, "1"));
+
+        await h.ToLineupAsync();
+        Assert.Equal("That one is yours. Pick another.", await h.Engine.PickAsync(a.Id, h.CardOf(a)));
+        foreach (string? none in new[] { null, "", "9", h.BotId.ToString() })
+            Assert.Equal("Pick one of the cards.", await h.Engine.PickAsync(a.Id, none));
+        // Bots cannot be impersonated: the hub only ever passes the caller's own player id.
+        Assert.Equal("Unknown player.", await h.Engine.PickAsync(h.BotId, h.CardOf(a)));
+
+        // A pick can be changed until the Lineup ends, and only the last one counts.
+        await h.PickAsync(a, h.CardOf(h.Humans[1]));
+        await h.PickAsync(a, h.AiCards[0]);
+        await h.PickAsync(h.Humans[1], h.AiCards[0]);
+        LineupRevealData reveal = await h.RevealAsync(1);
+        Assert.Equal(2, reveal.Cards.Sum(c => c.Picks));
+        Assert.Equal(2, reveal.Spotted);
+        Assert.Equal("Picking is over.", await h.Engine.PickAsync(a.Id, "1"));
+    }
+
+    [Fact]
+    public async Task Nothing_is_taken_while_the_game_is_paused()
+    {
+        Harness h = new(humans: 2);
+        await h.StartAsync();
+        Assert.Null(await h.Engine.SetPausedAsync(true));
+        Assert.Equal("The game is paused.", await h.Engine.SubmitAnswerAsync(h.Humans[0].Id, "hello"));
+        Assert.Null(await h.Engine.SetPausedAsync(false));
+
+        await h.ToLineupAsync();
+        Assert.Null(await h.Engine.SetPausedAsync(true));
+        Assert.Equal("The game is paused.", await h.Engine.PickAsync(h.Humans[0].Id, h.AiCards[0]));
+        Assert.Equal("The game is paused.", await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
+    }
+
+    /// <summary>A human cannot type during a pause, so a name that started to would be a bot's.</summary>
+    [Fact]
+    public async Task A_bot_whose_line_arrives_during_a_pause_does_not_start_typing()
+    {
+        Harness h = new(humans: 2, o => o.BotMessagesPerRound = 1);
+        TaskCompletionSource<string?> thinking = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Agent.ChatAsync = (_, _) => thinking.Task;
+        await h.ToLineupAsync();
+        await h.UntilAsync(() => { lock (h.Agent.ChatRequests) return h.Agent.ChatRequests.Count > 0; }, "the bot asks for a line");
+        Assert.Null(await h.Engine.SetPausedAsync(true));
+        thinking.SetResult("an ordinary line");
+        await h.SettleAsync();
+        lock (h.TypingEvents) Assert.Empty(h.TypingEvents);
+
+        Assert.Null(await h.Engine.SetPausedAsync(false));
+        await h.UntilAsync(() => h.Engine.GetTranscript().Count == 1, "the line, once the game goes on");
+    }
+
+    [Fact]
+    public async Task Chat_lines_carry_their_round_and_a_bot_reads_only_its_own_rounds()
+    {
+        Harness h = new(humans: 2, o => o.BotMessagesPerRound = 1);
+        await h.ToLineupAsync(1);
+        Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, "3 is so fake"));
+        await h.ToLineupAsync(2);
+        Assert.Null(await h.Engine.SendChatAsync(h.Humans[1].Id, "this time its 1"));
+        Assert.Equal([1, 2], h.Engine.GetTranscript().Select(m => m.Round));
+
+        await h.UntilAsync(() => { lock (h.Agent.ChatRequests) return h.Agent.ChatRequests.Any(r => r.Context.Round == 2 && r.Recent.Count > 0); }, "a request in round 2");
+        lock (h.Agent.ChatRequests)
+            Assert.All(h.Agent.ChatRequests.Where(r => r.Context.Round == 2), r => Assert.DoesNotContain(r.Recent, l => l.Text.Contains("fake")));
     }
 
     [Fact]
@@ -161,7 +195,7 @@ public class RulesTests
         Assert.Equal(2, h.Room.State.Step);
         Assert.Equal("That tutorial step does not exist.", await h.Engine.TutorialStepAsync(-1));
 
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         Assert.Equal("The tutorial is not running.", await h.Engine.TutorialStepAsync(3));
         Assert.Equal("The tutorial is not running.", h.Engine.TutorialDone());
         Assert.Equal("The game is not over yet.", h.Engine.EndResults());
@@ -173,7 +207,7 @@ public class RulesTests
     public async Task A_mention_is_an_at_sign_and_an_exact_alias_and_nothing_else_counts()
     {
         Harness h = new(humans: 2);
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         Player a = h.Humans[0], b = h.Humans[1];
         PlayerSeat bot = h.Room.GetSeats().First(s => s.IsBot);
 
@@ -189,7 +223,7 @@ public class RulesTests
     public async Task A_message_without_mentions_has_an_empty_list()
     {
         Harness h = new(humans: 2);
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
 
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, $"I wonder who {h.Humans[1].Alias} is"));
 
@@ -200,7 +234,7 @@ public class RulesTests
     public async Task Only_a_few_players_can_be_mentioned_in_one_message()
     {
         Harness h = new(humans: 4);
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
 
         string everyone = string.Join(" ", h.Room.GetSeats().Where(s => s.Id != h.Humans[0].Id).Select(s => $"@{s.Alias}"));
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, everyone));
@@ -226,7 +260,7 @@ public class RulesTests
             return $"@{request.Mentions[0].Alias} I hear you";
         };
 
-        await h.ThroughOnboardingAsync();
+        await h.ToLineupAsync();
         Player a = h.Humans[0];
         PlayerSeat bot = h.Room.GetSeats().First(s => s.IsBot);
 
@@ -240,8 +274,8 @@ public class RulesTests
         // What the bot was shown: the line that mentioned it, and everyone else by alias only (no roles).
         Assert.NotNull(seen);
         Assert.Equal(a.Alias, seen.Mentions[0].Alias);
-        Assert.Equal(h.Humans.Select(p => p.Alias).Order(), seen.OtherPlayers.Order());
-        Assert.DoesNotContain(bot.Alias, seen.OtherPlayers);
+        Assert.Equal(h.Humans.Select(p => p.Alias).Order(), seen.Context.OtherPlayers.Order());
+        Assert.DoesNotContain(bot.Alias, seen.Context.OtherPlayers);
     }
 
     // ---------------------------------------------------------------- chat filter
@@ -269,37 +303,5 @@ public class RulesTests
         Assert.Equal(ChatCheck.TooLong, ChatFilter.Check(new string('a', 11), 10, out _));
         Assert.Equal(ChatCheck.Ok, ChatFilter.Check("a\tb\n c", 10, out string cleaned));
         Assert.Equal("ab c", cleaned);
-    }
-
-    // ---------------------------------------------------------------- onboarding questions
-
-    [Fact]
-    public void Questions_must_not_ask_for_personal_details()
-    {
-        ContentPolicy policy = new(FamilyFriendly: true);
-        OnboardingQuestion Q(string id, string text, bool mature = false) => new(id, text, mature);
-
-        Assert.True(QuestionValidator.IsValid([Q("a", "What is your favourite snack?"), Q("b", "Pick a superpower.")], policy, 2));
-        Assert.False(QuestionValidator.IsValid([Q("a", "What is your name?")], policy, 1));
-        Assert.False(QuestionValidator.IsValid([Q("a", "How old are you?")], policy, 1));
-        Assert.False(QuestionValidator.IsValid([Q("a", "Where do you live?")], policy, 1));
-        Assert.False(QuestionValidator.IsValid([Q("a", "What is your email?")], policy, 1));
-    }
-
-    [Fact]
-    public void Questions_must_match_the_expected_shape_and_the_content_policy()
-    {
-        OnboardingQuestion Q(string id, string text, bool mature = false) => new(id, text, mature);
-        ContentPolicy family = new(true), mature = new(false);
-
-        Assert.False(QuestionValidator.IsValid(null, family, 1));
-        Assert.False(QuestionValidator.IsValid([Q("a", "Fine?")], family, 2));
-        Assert.False(QuestionValidator.IsValid([Q("a", "Same id?"), Q("a", "Same id again?")], family, 2));
-        Assert.False(QuestionValidator.IsValid([Q("a", "")], family, 1));
-        Assert.False(QuestionValidator.IsValid([Q("a", new string('x', QuestionValidator.MaxTextLength + 1))], family, 1));
-
-        // A family room never accepts a question flagged mature; a mature room may.
-        Assert.False(QuestionValidator.IsValid([Q("a", "Spicy one?", mature: true)], family, 1));
-        Assert.True(QuestionValidator.IsValid([Q("a", "Spicy one?", mature: true)], mature, 1));
     }
 }

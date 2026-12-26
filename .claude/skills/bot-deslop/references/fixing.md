@@ -7,12 +7,12 @@ still in the transcript.
 
 | Layer | Where | Good for |
 |---|---|---|
-| Prompt rule | `Services/Games/TuringTown/Prompts/bot-system.md` (every call), `chat-task.md` (each line), `vote-task.md`, `onboarding-task.md`, `Services/Games/WittyBits/Prompts/witty-*.md` | voice, judgement, anything that needs reading the chat |
+| Prompt rule | `Services/Games/TuringTown/Prompts/bot-system.md` (every call), `bot-chat.md` (every chat call), `answer-task.md` (each card), `chat-task.md` (each line), `Services/Games/WittyBits/Prompts/witty-*.md` | voice, judgement, anything that needs reading the chat |
 | Idea pool | `Services/Ai/Prompts/small-talk.md` | opener and small-talk variety |
-| Per-line hint | `FoundryBotAgent` (`SmallTalkIdea`, `SinceLastLine`, `TargetLength`, mood) | a fact about this moment the model gets wrong without being told |
+| Per-line hint | `FoundryBotAgent` (`SmallTalkIdea`, `SinceLastLine`, `TargetLength`, `CardLength`, mood) | a fact about this moment the model gets wrong without being told |
 | Guard | `Services/Ai/BotOutputGuard.cs` (`CheckChat`) | a tell you can detect in the text: a word, a count, a share |
-| Engine | `Services/Games/TuringTown/TuringTownEngine.cs` (pacing, delays), `TuringTownOptions` | when and how often a bot speaks |
-| Scripted bot | `Services/Games/TuringTown/Ai/ScriptedBotAgent.cs`, `BotVoice.cs` | the offline bot and the vote and form fallbacks |
+| Engine | `Services/Games/TuringTown/TuringTownEngine.Bots.cs` (cards) and `.BotChat.cs` (pacing, delays), `TuringTownOptions` | when and how often a bot speaks |
+| Scripted bot | `Services/Games/TuringTown/Ai/ScriptedBotAgent.cs`, `BotVoice.cs` | the offline bot; `TownPrompts.cs` holds the scripted cards, which also stand in for a failed one |
 
 A guard rejection is not retried: the bot just stays quiet that turn. So a guard rule that fires often makes a quiet bot,
 which is a tell of its own. Prefer stripping (as `LimitMentions` drops the `@`) to rejecting when the line can be saved.
@@ -21,7 +21,7 @@ which is a tell of its own. Prefer stripping (as `LimitMentions` drops the `@`) 
 
 - Say the target behaviour first, then the ban: "Answer an accusation once. ... Move on." A bare "never X" makes X more
   likely. A ban stands alone only as a hard guardrail (secrecy, safety).
-- One rule, one place. `bot-system.md` holds how the bot plays; a task file holds only what is specific to that call.
+- One rule, one place. `bot-system.md` holds the rules every call needs and `bot-chat.md` how the bot chats; a task file holds only what is specific to that call.
   Search the prompts before adding a rule; extend the existing one.
 - Bump the `version: N` line of every template you change. It is logged with each call.
 - Every `{{placeholder}}` must be given and every given value used (`BotPrompts.Render` throws otherwise). A new
@@ -38,7 +38,7 @@ which is a tell of its own. Prefer stripping (as `LimitMentions` drops the `@`) 
 - Guard: `TuringTown.Tests/Games/TuringTown/GuardAndInjectionTests.cs`. Test the tell being caught, and the human version of the same
   words staying allowed (for example, bot talk is fine once the room talks about bots).
 - Prompt wiring and hints: `TuringTown.Tests/Games/TuringTown/FoundryAgentTests.cs` (it lists every template; add a new file's name there).
-- Scripted bot: `AnswerPrivacyTests`, and the scripted tests near the code you changed.
+- Scripted bot: the scripted tests near the code you changed.
 - The real model: the playground is the evaluation. `BotEvalTests` (`TURINGTOWN_EVAL=1`) is the slow, numbers-only one.
 
 ## Playground scripts

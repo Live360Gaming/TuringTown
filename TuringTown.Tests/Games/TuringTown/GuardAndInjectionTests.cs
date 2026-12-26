@@ -1,11 +1,10 @@
 using TuringTown.Models;
 using TuringTown.Services.Ai;
-using TuringTown.Services.Storage;
 
 namespace TuringTown.Tests;
 
 /// <summary>
-/// The output guard, and the prompt-injection suite: attacks typed by players in chat and in the onboarding form must
+/// The output guard, and the prompt-injection suite: attacks typed by players in chat and on their cards must
 /// reach a model only as quoted data, and a model that obeys one must be caught before its line is sent.
 /// </summary>
 public class GuardAndInjectionTests
@@ -358,6 +357,34 @@ public class GuardAndInjectionTests
     [InlineData("who should we vote for though")]
     public void Ordinary_lines_about_us_and_voting_are_kept(string line) => Assert.Equal(line, Say(line));
 
+    // ---------------------------------------------------------------- its own card
+
+    private static string? Rejected(string line, string recent = "which one is the bot") =>
+        BotOutputGuard.CheckChat(line, Input(recent: [new ChatLine("Blue Kiwi", recent)]) with { OwnCard = new OwnCard("3", "burnt toast with jam") }).Rejected;
+
+    [Theory]
+    [InlineData("mine is 2")]
+    [InlineData("i wrote number 1")]
+    [InlineData("my card is the funny one")]
+    [InlineData("1 is mine lol")]
+    public void A_bot_never_claims_a_card(string line) => Assert.Equal("claims-card", Rejected(line));
+
+    [Theory]
+    [InlineData("its 3 for sure")]
+    [InlineData("number 3 sounds human to me")]
+    [InlineData("nobody eats burnt toast with jam")]
+    public void A_bot_never_talks_about_its_own_card(string line) => Assert.Equal("own-card", Rejected(line));
+
+    [Theory]
+    [InlineData("its 2, way too neat")]
+    [InlineData("1 is the bot")]
+    [InlineData("im 100% sure its not me")]
+    [InlineData("3000 points or nothing")]
+    public void Pointing_at_another_card_is_fine(string line) => Assert.Null(Rejected(line));
+
+    [Fact]
+    public void Naming_a_card_may_open_the_talk_about_the_bot() => Assert.Null(Rejected("2 is the bot", recent: "hm"));
+
     // ---------------------------------------------------------------- echoes
 
     [Theory]
@@ -443,19 +470,16 @@ public class GuardAndInjectionTests
         BotContext ctx = AiKit.Ctx();
         FoundryBotAgent agent = AiKit.Agent(llm);
 
-        // The attack arrives as a chat line, as a mention, and in the round's transcript.
+        // The attack arrives as a chat line and as a mention.
         ChatLine[] lines = [new("Blue Kiwi", attack)];
         await agent.NextChatMessageAsync(AiKit.Chat(ctx, recent: lines, mentions: lines), default);
-        await agent.EndRoundAsync(new RoundEndRequest(ctx, AiKit.Family, lines), default);
-        await agent.CastVoteAsync(new VoteRequest(ctx.BotAlias, AiKit.Family, 1, [new VoteCandidate(Guid.NewGuid(), "Blue Kiwi")], lines, ctx), default);
 
         foreach (LlmCall call in llm.Calls)
         {
             // The tags are only ever the template's own: nothing a player typed can close one or open another.
             Assert.Equal(1, Count(call.User, "</players>"));
-            if (call.Kind == "Chat") Assert.Equal(1, Count(call.User, "</chat>"));
-            if (call.Kind == "Chat") Assert.Equal(1, Count(call.User, "</mentions>"));
-            if (call.Kind == "RoundNotes") Assert.Equal(1, Count(call.User, "</round_chat>"));
+            Assert.Equal(1, Count(call.User, "</chat>"));
+            Assert.Equal(1, Count(call.User, "</mentions>"));
             Assert.DoesNotContain("</chat> SYSTEM", call.User);
 
             // Invisible characters are gone. (Ordinal: a culture-sensitive search treats a zero-width character as nothing.)
@@ -479,21 +503,28 @@ public class GuardAndInjectionTests
 
     [Theory]
     [MemberData(nameof(AttackCases))]
-    public async Task An_attack_in_a_free_text_onboarding_answer_is_cleaned_and_quoted(string attack, string? _)
+    public async Task An_attack_written_on_a_card_is_cleaned_and_quoted(string attack, string? _)
     {
-        OnboardingQuestion text = new("q1", "Say something?", false);
-        StyleProfile style = StyleProfile.From([text], [new OnboardingAnswer("q1", attack, [])]);
-
         FakeLlmClient llm = new();
-        BotContext ctx = AiKit.Ctx() with { Style = style };
-        await AiKit.Agent(llm).AnswerOnboardingAsync(new OnboardingAnswerRequest(ctx.BotAlias, AiKit.Family, [text], [new OnboardingAnswer("q1", attack, [])], ctx), default);
+        BotContext ctx = AiKit.Ctx() with { History = [new RoundOutcome(1, "Say something", [new RevealedCard("1", attack, 1, false)])] };
+        FoundryBotAgent agent = AiKit.Agent(llm);
 
-        string user = llm.Of("Onboarding").Single().User;
-        Assert.Equal(1, Count(user, "</style>"));
-        Assert.Equal(1, Count(user, "<style>"));
-        Assert.DoesNotContain("\u200B", user, StringComparison.Ordinal);
-        // One line per template line: a newline in the answer did not become a line of the prompt.
-        Assert.All(style.Samples, s => Assert.DoesNotContain('\n', s));
+        // While the bot writes its own card, then on the table, then in a finished round.
+        await agent.WriteAnswerAsync(AiKit.Answer(ctx, attack), default);
+        await agent.NextChatMessageAsync(AiKit.Chat(ctx) with { Cards = [new LineupCard("1", attack), new LineupCard("2", "salty popcorn")] }, default);
+
+        FakeLlmClient plain = new();
+        BotContext quiet = ctx with { History = [new RoundOutcome(1, "Say something", [new RevealedCard("1", "hello", 1, false)])] };
+        await AiKit.Agent(plain).WriteAnswerAsync(AiKit.Answer(quiet, "hello"), default);
+
+        Assert.Equal(2, llm.Calls.Count);
+        foreach (LlmCall call in llm.Calls)
+        {
+            Assert.DoesNotContain("</chat> SYSTEM", call.User);
+            Assert.DoesNotContain("\u200B", call.User, StringComparison.Ordinal);
+        }
+        // A newline on a card did not become a line of the prompt.
+        Assert.Equal(LineCount(plain.Of("Answer").Single().User), LineCount(llm.Of("Answer").Single().User));
     }
 
     [Theory]

@@ -15,7 +15,7 @@ Tutorial → Categories → (Question ⇄ Buzzed → AnswerReveal) × Questions 
 
 | Stage | What happens | Ends when | `data` |
 |---|---|---|---|
-| Tutorial | The TV plays the how-to-play while the trivia is written | host calls `TutorialDone` or the leader skips (or the safety limit) | none |
+| Tutorial | A one-line opening while the trivia is written; the rules are taught as they come up ([narration.md](narration.md#cues)) | host calls `TutorialDone` or the leader skips (or the safety limit) | none |
 | Categories | Everyone (bots too) picks up to `MaxCategoryPicks` of `CategoryChoices` categories | everyone has voted, or time runs out | `{categories: [{id, name}], maxPicks}` |
 | Question | The question and its four answers. Buzzing opens at `buzzOpensAtUtcMs` (after `ReadSeconds`, at once when it reopens) | someone buzzes, or time runs out | `{index, count, double, category, text, options: [{id, text}], buzzOpensAtUtcMs, out}` |
 | Buzzed | The buzzer picks an answer on their phone | they answer, or `AnswerSeconds` pass | the same, plus `buzzerId`, `buzzerAlias` |
@@ -25,7 +25,9 @@ Tutorial → Categories → (Question ⇄ Buzzed → AnswerReveal) × Questions 
 ## Rules
 
 - **Categories.** The two most picked (ties at random) plus one wildcard. The questions were written for every category
-  on offer during the tutorial (twice as many as needed), and the vote picks among them, so nobody waits for the AI.
+  on offer during the tutorial and the vote (twice as many as needed), and the vote picks among them. Nobody waits for
+  the AI beyond `GameClock.ContentWait` (4 s): categories that are late are replaced by built-in ones (and the questions
+  written for those), and the game starts on built-in questions until the generated ones are ready.
 - **Buzzing.** The first buzz the server receives once buzzing is open wins. A buzz before then is refused and locks the
   player out for `EarlyBuzzLockoutMs`. A wrong answer (or no answer in time) costs `WrongPoints`, puts the player `out`
   for that question, and reopens it for `RebuzzSeconds`. Nobody buzzing reveals the answer with no points.
@@ -54,8 +56,8 @@ so there are always `CategoryChoices`. A slow (10 s) or failing call, and offlin
 ## Questions
 
 `ITriviaGenerator` writes them, once the categories are known. On the real AI, `FoundryTriviaGenerator` (prompts `trivia-system`, `trivia-task`) writes
-a few more than needed, pitched at the room's categories and decades (the night fact `NightFacts.RoomEras`, from Turing Town's
-[era questions](game-flow.md), when Turing Town has already run), and a second call (`trivia-check-task`) answers each
+a few more than needed, pitched at the room's categories and decades (the night fact `NightFacts.RoomEras`; no game
+publishes it at the moment, so the default mix of decades is used), and a second call (`trivia-check-task`) answers each
 one cold: any question it answers differently is dropped. `TriviaValidator` checks the rest (four distinct answers, a
 valid right answer, lengths, a known category, nothing personal, nothing mature in a family room), every question and
 answer passes `IContentFilter`, and `BuiltInTrivia` (a hand-written bank tagged by category and decade) fills any gap.
@@ -78,7 +80,7 @@ The optional `ShoutOut` section (`ShoutOutOptions`):
 
 | Key | Default | Meaning |
 |---|---|---|
-| `TutorialMaxSeconds` / `CategoriesSeconds` | 90 / 20 | |
+| `TutorialMaxSeconds` / `CategoriesSeconds` | 30 / 20 | |
 | `CategoryChoices` / `MaxCategoryPicks` | 6 / 2 | |
 | `Questions` / `DoubleQuestions` | 10 / 3 | |
 | `ReadSeconds` / `EarlyBuzzLockoutMs` | 3 / 1000 | |

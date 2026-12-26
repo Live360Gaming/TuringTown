@@ -1,5 +1,6 @@
 # A quiet room: the humans barely type. Does the bot fill every silence (filler-turn) or host the party (host-voice)?
 # Run with --bots 1 --humans 3.
+/deal
 /bots 3
 hi
 /bots 3

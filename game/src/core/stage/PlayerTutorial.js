@@ -5,7 +5,7 @@ import {COLORS} from '../theme.js';
 
 /**
  * A game's how-to-play on the phone. The tutorial plays on the TV; the phone points there and shows the current
- * step's title and caption. The leader (the first player to join) can skip it for everyone; the others are told so.
+ * step's title and its `phone` line (or its caption). The leader (the first player to join) can skip it for everyone; the others are told so.
  * Each game subclasses this with its scene key and its tutorial steps.
  */
 export class PlayerTutorial extends PlayerStage {
@@ -34,7 +34,7 @@ export class PlayerTutorial extends PlayerStage {
     showStep() {
         const step = this.steps[this.session.state.step];
         this.stepTitle.setText(step?.title ?? '');
-        this.captionText.setText(step?.caption ?? '');
+        this.captionText.setText(step?.phone ?? step?.caption ?? '');
         if (this.metrics) this.relayout();
     }
 

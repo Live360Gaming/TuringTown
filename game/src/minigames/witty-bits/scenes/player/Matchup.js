@@ -6,7 +6,7 @@ import {PhoneChat, splitForChat} from '../../../../core/ui/PhoneChat.js';
 import {castVote, sendChat} from '../../api.js';
 
 
-// Vote for the funnier answer. You can change your vote until time is up. Authors sit their own matchup out.
+// Vote for the funnier answer. You can change your vote until everyone is done. Authors sit their own matchup out.
 // The room's chat sits under the answers.
 export class WittyBitsPlayerMatchup extends PlayerStage {
     constructor() {

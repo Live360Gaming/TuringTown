@@ -11,6 +11,14 @@ export function acceptsProgress(state, progress) {
     return !!progress && !(state && progress.stageSeq < state.stageSeq);
 }
 
+/**
+ * What is this player's own, after a join result brought `incoming` (null for nothing) as of stage entry `stageSeq`: a
+ * YourTurn for a later stage that overtook the join result stays.
+ */
+export function newerYours(current, incoming, stageSeq = 0) {
+    return current && current.stageSeq > (incoming?.stageSeq ?? stageSeq) ? current : incoming ?? null;
+}
+
 /** The lobby lists anonymous seats (no alias); a game lists players. */
 export function isLobbyRoster(roster) {
     return roster.length > 0 && roster.every(p => !p.alias);

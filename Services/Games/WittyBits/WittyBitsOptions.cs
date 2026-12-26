@@ -9,7 +9,7 @@ public sealed class WittyBitsOptions
     public const string SectionName = "WittyBits";
 
     /// <summary>Safety limit for the tutorial. The host normally ends it earlier.</summary>
-    public int TutorialMaxSeconds { get; set; } = 120;
+    public int TutorialMaxSeconds { get; set; } = 30;
 
     /// <summary>Time to write both answers in a paired round.</summary>
     public int WritingSeconds { get; set; } = 75;

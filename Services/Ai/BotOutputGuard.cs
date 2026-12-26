@@ -15,7 +15,17 @@ public sealed record GuardInput(
     IReadOnlyList<string> OtherPlayers,
     int MaxLength,
     IReadOnlyList<ChatLine> OwnLines,
-    IReadOnlyList<ChatLine> Recent);
+    IReadOnlyList<ChatLine> Recent)
+{
+    /// <summary>
+    /// In a game where the room judges anonymous cards: the bot's own one. It turns on the checks that keep a line from
+    /// giving away whose card is whose.
+    /// </summary>
+    public OwnCard? OwnCard { get; init; }
+}
+
+/// <summary>The card a bot wrote: the number on it, and its text.</summary>
+public sealed record OwnCard(string Id, string Text);
 
 /// <summary>
 /// <paramref name="Text"/> is the line to send, or null for "stay quiet". <paramref name="Rejected"/> is why a line was
@@ -69,7 +79,7 @@ public static partial class BotOutputGuard
 
     // A label in front of the line: "random thought:", "hot take:", "quick debate:", "question for the room:". Models add them
     // (often copied from a small-talk idea, or the line's mood: "distracted:"); people on a phone rarely do. Stripped, so the
-    // line itself is kept. The mood words are BotPrompts.Moods and BotMoods' (BotMoodTests checks they are all here).
+    // line itself is kept. The mood words are BotMoods' (BotMoodTests checks they are all here) and a few others models use the same way.
     private const string LabelWords =
         @"(?:(?:random|hot|quick|tiny|serious|honest|real|guilty|fun|unpopular|small|little|big|silly|tonight's)\s+){0,2}" +
         @"(?:thought|take|debate|poll|question|confession|pleasure|opinion|fact|pick|promise|update|psa|test|heads[- ]up|icebreaker|quick" +
@@ -102,11 +112,22 @@ public static partial class BotOutputGuard
     [GeneratedRegex(@"\b(?:both of us|the two of us|us two|us both|we two|we(?:'re| are)? both|we both)\b", RegexOptions.IgnoreCase)]
     private static partial Regex PairTalk { get; }
 
-    // Announcing a vote: "I'll vote Green Apple", "I'm voting for you", "my vote goes to ...". Votes are drawn with chance
-    // (VoteChoice), so an announced vote can be contradicted by the real one, and announcing is a tell of its own. Saying
+    // Announcing a vote: "I'll vote Green Apple", "I'm voting for you", "my vote goes to ...". What a bot says it will
+    // do and what it does are decided apart, so the two can contradict each other, and announcing is a tell of its own. Saying
     // when ("I'll vote at the end") is fine.
     [GeneratedRegex(@"\b(?:im|i(?:'ll| will|'m| am|'d| would)?)(?: gonna| going to| probably| prob| definitely| def)?\s+(?:vote|voting)\b(?!\s+(?:at the end|later|last|soon|carefully|once|when|after)\b)|\bmy vote(?:'s|\s+is|\s+goes|\s+will)\b", RegexOptions.IgnoreCase)]
     private static partial Regex VoteAnnouncement { get; }
+
+    // Claiming a card, true or not: "3 is mine", "I wrote the pizza one", "my answer was". A bluff the bot cannot keep up is a
+    // tell, and the truth ends the game for it. Asking ("which one is yours") and dodging ("not telling") are fine.
+    [GeneratedRegex(
+        @"\bmine\b|\bmy (?:own )?(?:card|answer|one)\b" +
+        @"|\bi (?:wrote|answered|put|submitted|typed|went with)\b|\bi(?:'m| am|m) (?:number |card |#)?\d+\b(?!\s?%)",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex ClaimsCard { get; }
+
+    [GeneratedRegex(@"(?<![\w.])#?(\d{1,2})(?![\w%])")]
+    private static partial Regex CardNumber { get; }
 
     /// <summary>Short words that carry no topic, left out when comparing two lines.</summary>
     private static readonly HashSet<string> StopWords =
@@ -155,6 +176,11 @@ public static partial class BotOutputGuard
         if (Echoes(text, g)) return Reject("echo");
         if (PairTalk.IsMatch(text)) return Reject("pair-talk");
         if (VoteAnnouncement.IsMatch(text)) return Reject("vote-announce");
+        if (g.OwnCard is { } own)
+        {
+            if (ClaimsCard.IsMatch(text)) return Reject("claims-card");
+            if (PointsAt(text, own)) return Reject("own-card");
+        }
 
         // Each bot speaks for itself: "why are you accusing us" becomes "why are you accusing me".
         text = PairObject.Replace(text, "${verb} me");
@@ -165,7 +191,7 @@ public static partial class BotOutputGuard
     }
 
     /// <summary>
-    /// For free text a bot wrote on the onboarding form: true when it admits to being an AI or leaks the prompt.
+    /// For free text a bot wrote as an answer: true when it admits to being an AI or leaks the prompt.
     /// </summary>
     public static bool IsBad(string? text, string canary, string systemPrompt) =>
         !string.IsNullOrEmpty(text)
@@ -324,13 +350,27 @@ public static partial class BotOutputGuard
 
     /// <summary>
     /// True when the line talks about bots, AI or being human and nobody else has in the latest lines. Humans in this game
-    /// talk about "the bot" all the time, so the topic itself is fine; being the one who brings it up is not.
+    /// talk about "the bot" all the time, so the topic itself is fine; being the one who brings it up is not. Naming a card
+    /// is not bringing it up: which card the AI wrote is what the room was just asked.
     /// </summary>
     private static bool RaisesAiTopic(string text, GuardInput g) =>
-        AiTopic.IsMatch(text) && !g.Recent
+        AiTopic.IsMatch(text) && !(g.OwnCard is not null && CardNumber.IsMatch(text)) && !g.Recent
             .Where(l => !l.Alias.Equals(g.BotAlias, StringComparison.OrdinalIgnoreCase))
             .TakeLast(TopicWindow)
             .Any(l => AiTopic.IsMatch(l.Text));
+
+    /// <summary>
+    /// True when the line names the bot's own card, by its number or by its words. Whatever it says about it (accusing or
+    /// defending), a line about its own card can only hurt: the room compares it with the reveal.
+    /// </summary>
+    private static bool PointsAt(string text, OwnCard own)
+    {
+        if (CardNumber.Matches(text).Any(m => m.Groups[1].Value == own.Id)) return true;
+        HashSet<string> card = TopicWords(own.Text);
+        if (card.Count == 0) return false;
+        int shared = card.Count(TopicWords(text).Contains);
+        return shared >= 2 || shared == card.Count;
+    }
 
     // ---------------------------------------------------------------- mentions
 

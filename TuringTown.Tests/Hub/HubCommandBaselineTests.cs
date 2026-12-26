@@ -66,12 +66,12 @@ public partial class HubIntegrationTests
         await RefusedAsync(() => leader.Connection.InvokeAsync("StartGame"), "The game has already started.");
         // Another game's calls.
         await RefusedAsync(() => leader.GameAsync("Buzz"), "That is not part of this game.");
-        await RefusedAsync(() => leader.GameAsync("SubmitWittyAnswer", "p1", "hi"), "That is not part of this game.");
-        // An action another game also has goes to the running game's: Turing Town's vote, closed in the tutorial.
-        await RefusedAsync(() => leader.GameAsync("CastWittyVote", "a"), "Voting is closed.");
+        await RefusedAsync(() => leader.GameAsync("CastWittyVote", "a"), "That is not part of this game.");
+        // An action another game also has goes to the running game's: Turing Town's answer, closed in the tutorial.
+        await RefusedAsync(() => leader.GameAsync("SubmitWittyAnswer", "p1", "hi"), "Writing time is over.");
         await RefusedAsync(() => leader.GameAsync("ShoutOutCategories", new[] { "x" }), "That is not part of this game.");
         // This game's calls, at the wrong time.
-        await RefusedAsync(() => leader.GameAsync("CastVote", Guid.NewGuid()), "Voting is closed.");
+        await RefusedAsync(() => leader.GameAsync("PickCard", "1"), "Picking is over.");
         await RefusedAsync(() => leader.GameAsync("SendChat", "hi"), "Chat is closed right now.");
         // A host-only call from a player, and a leader call from someone else.
         await RefusedAsync(() => leader.Connection.InvokeAsync("TutorialStep", 1), "Only the host can do that.");

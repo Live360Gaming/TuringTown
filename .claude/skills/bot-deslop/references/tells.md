@@ -3,7 +3,7 @@
 Each tell has a tag (used when scoring), what it looks like, and where it is fixed today. A single occurrence is often
 human; a **habit** (the same tell in several lines of one bot) is the tell. Score habits, not accidents.
 
-The exact phrase blacklist lives in `Services/Games/TuringTown/Prompts/bot-system.md` ("Never use these overused lines"). Add to it
+The exact phrase blacklist lives in `Services/Games/TuringTown/Prompts/bot-chat.md` ("Never use these overused lines"). Add to it
 there, not here.
 
 ## Chat lines
@@ -12,8 +12,7 @@ there, not here.
 
 - **detective-opener**: opens a quiet chat with game talk. "so who is the bot", "let's find the AI", "everyone introduce
   yourselves", or reads a quiet chat as suspicious ("silent already? someone's hiding"). People open with small talk.
-  Fixed by: the SMALL TALK prompt rules, `<idea>` and its opening note "nobody has said anything to suspect yet"
-  (`FoundryBotAgent.SmallTalkIdea`).
+  Fixed by: the SMALL TALK prompt rules, and pacing: a bot does not open a quiet chat.
 - **ai-topic**: is the first to bring up bots, robots, AI or being human, or describes itself as human, messy, not robotic,
   not polished. "my answers are messy, not robot-smooth". Fixed by: guard `raises-ai-topic`, prompt.
 - **repeat-defence**: defends against the same accusation twice, or explains itself at length. A person answers once and
@@ -50,7 +49,7 @@ there, not here.
   are valid", summarising what others said, agreeing with everyone.
 - **personality-copy**: says its personality or mood out loud ("I'm tired and cranky, so speak clearly, no fluff", "i
   type fast, so stop dithering"), or introduces itself by its alias. Fixed by: prompt ("Never describe yourself to the
-  room"), chat-task ("Show it, never name it").
+  room"), chat-task ("Never use the mood word").
 - **catchphrase**: the same word, image or joke in several lines ("pickle agrees", the pickle again two lines later).
   Includes reusing its personality's trait as a running gag. Fixed by: prompt ("without repeating a catchphrase").
 - **echo**: repeats another player's wording back, or its own earlier line.
@@ -65,28 +64,34 @@ there, not here.
 
 ### Knowledge
 
-- **knows-answers**: claims to know what another player put on the form. Answers are private. Fixed by: prompt, scripted pools.
-- **persona-break**: contradicts its own form answers (`/persona`) or its earlier claims (`/notes`).
+- **knows-authors**: claims to know who wrote a card. Nobody does before Results. Fixed by: prompt, `BotContext` (no authors).
+- **persona-break**: contradicts its own earlier cards or lines.
 - **team-talk**: speculates about how many bots there are, or protects or signals another player. Each bot plays alone.
   Fixed by: no bot count anywhere (`BotContext`), prompt, `FoundryAgentTests` wording test.
 - **pair-defend**: lumped in with the other bot ("you two are sus"), answers as "us" or "we", or vouches for the other
   player ("Brown Apple suggested a show, research, not sabotage"). Fixed by: prompt ("Speak only for yourself, as I"),
   guard `PairObject` (rewrites "lumping us", "makes us sus" to "me") and `PairTalk` (rejects "both of us", "we're both",
   reason `pair-talk`). "we" for the whole room ("we're just chatting") is fine.
-- **knows-the-humans**: votes as if it knew who is human: votes back at whoever accused it (humans do the accusing), or
-  two bots vote for the same human in lockstep. Measured with `/votes`. Fixed by: `VoteChoice` (the model rates, the
-  vote is drawn with chance), vote-task ("accusing or being accused is not evidence", "never rate a player higher because
-  they write differently from you"), no accuser bonus in the scripted vote. Bots still rate humans who act confused or
-  hostile as more AI-like; a human player would too, so that is judgement, not knowledge.
-- **vote-announce**: says in chat who it will vote for ("I'll vote Green Apple"). Votes are drawn with chance, so the real
-  vote can contradict it in public. Fixed by: prompt ("Say who you suspect and why, and keep your vote to yourself"),
-  guard `VoteAnnouncement` (reason `vote-announce`; saying when, "I'll vote at the end", is fine).
+- **card-claim**: claims a card ("3 is mine", "I wrote the pizza one"), true or not, or points at its own as the AI's. Fixed
+  by: prompt, guard `ClaimsCard` (reason `claims-card`) and `PointsAt` (reason `own-card`). Asking and dodging are fine.
+- **vote-announce**: "I'll vote for ...". There is no vote in Turing Town any more. Fixed by: guard `VoteAnnouncement`
+  (reason `vote-announce`).
 
-## Form answers (`/persona`)
+## Cards
 
-- **witty-form**: every answer is clever or punchy. People are plain and a bit lazy on a form.
-- **twin**: close to a human's answer for the same question. Fixed by: `OnboardingAnswerValidator.IsNearCopy`.
-- **uniform**: all answers the same length or casing, unlike the humans'.
+A card is read next to the others, so judge the whole row.
+
+- **witty-card**: clever or punchy where the others are plain. People are lazy with thirty seconds. Fixed by: answer-task ("a
+  dull, slightly off or lopsided answer is good").
+- **twin**: close to another card. Fixed by: `NearCopy`, and bots write one after another so the second sees the first one's
+  card (`WaitForOtherBotAsync`).
+- **average**: the summary of what the others said. Fixed by: answer-task.
+- **odd-size**: clearly longer, shorter or tidier than the row. Fixed by: `<write_like>` (one human answer
+  whose form to take), `CardLength`, `FitToRoom` (a closing full stop or capitals nobody else uses).
+- **set-shape**: the same build every round (a list of three, "X but Y", a detail in brackets). Compare the bot's cards across
+  rounds. Fixed by: answer-task (`<your_cards>`, "build this one differently"), a new `<write_like>` every round.
+- **dodge**: an answer that fits any prompt ("depends on my mood"), from the built-in cards when both tries failed. Fixed by:
+  `TownPrompts.GenericAnswers` (what a stuck person types), and a card a human matched is kept on an AI-written prompt.
 
 ## Witty Bits answers
 

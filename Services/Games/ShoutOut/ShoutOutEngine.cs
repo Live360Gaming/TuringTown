@@ -103,28 +103,63 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
             await _broadcaster.RosterChanged(_room);
 
             // The AI makes up this game's categories, then writes the questions across every one on offer (twice as many
-            // as needed), all while the room watches the tutorial, so the vote only picks among them and nobody waits.
+            // as needed) during the opening and the category vote. Both are short, so a slow AI does not hold the room up:
+            // the vote starts on built-in categories, and the questions on built-in ones until the AI's are ready.
+            int total = Math.Max(1, _opt.Questions);
+            bool tooLate = false;
             Task<IReadOnlyList<TriviaCategory>> offering = OfferCategoriesAsync();
-            Task<IReadOnlyList<TriviaQuestion>> generating = GenerateAsync(offering, Math.Max(1, _opt.Questions) * 2);
+            Task<IReadOnlyList<TriviaQuestion>> generating = WriteForOfferAsync();
 
             await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
-            IReadOnlyList<TriviaCategory> offered = await offering;
+            IReadOnlyList<TriviaCategory> offered;
+            if (await _clock.ContentReadyAsync(offering)) offered = await offering;
+            else
+            {
+                tooLate = true;
+                offered = TriviaCategories.Offer([], CategoryCount, _random);
+                generating = GenerateAsync(offered, total * 2);
+            }
             lock (_gate) _offered = offered;
             IReadOnlyList<string> chosen = await RunCategoriesAsync(offered);
             // A question the built-in bank filled in for an AI-made category carries its genre.
             string[] wanted = [.. chosen, .. offered.Where(c => chosen.Contains(c.Id)).Select(TriviaCategories.GenreOf)];
-            IReadOnlyList<TriviaQuestion> questions = Order(await generating, wanted, Math.Max(1, _opt.Questions), _random);
+            bool generated = await _clock.ContentReadyAsync(generating);
+            List<TriviaQuestion> questions =
+                [.. Order(generated ? await generating : await CompleteAsync([], offered, total * 2), wanted, total, _random)];
 
             // Each question is read aloud; the next one is made while this one plays, so it is ready when it comes up.
             Task<SpeechClip?> reading = ReadAloudAsync(questions[0]);
             for (int i = 0; i < questions.Count; i++)
             {
                 Task<SpeechClip?> now = reading;
+                if (!generated && generating.IsCompleted)
+                {
+                    generated = true;
+                    UseFrom(i + 1, await generating);
+                }
                 if (i + 1 < questions.Count) reading = ReadAloudAsync(questions[i + 1]);
                 await RunQuestionAsync(i, questions.Count, questions[i], doubled: i >= questions.Count - _opt.DoubleQuestions, now);
             }
 
             await RunResultsAsync();
+
+            // The questions for the AI's own categories, unless the vote has started without them.
+            async Task<IReadOnlyList<TriviaQuestion>> WriteForOfferAsync()
+            {
+                IReadOnlyList<TriviaCategory> made = await offering;
+                return tooLate ? [] : await GenerateAsync(made, total * 2);
+            }
+
+            // The AI's questions came in mid-game: they take over from question `from` on.
+            void UseFrom(int from, IReadOnlyList<TriviaQuestion> late)
+            {
+                HashSet<string> asked = questions.Take(from).Select(q => q.Text).ToHashSet();
+                int left = questions.Count - from;
+                IReadOnlyList<TriviaQuestion> rest = Order(late.Where(q => !asked.Contains(q.Text)).ToArray(), wanted, left, _random);
+                if (rest.Count < left) return;
+                questions.RemoveRange(from, left);
+                questions.AddRange(rest);
+            }
 
             lock (_gate)
                 return new GameResult(true, _points.Awards("points"), []) with
@@ -150,13 +185,15 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         return GameResult.Failed;
     }
 
+    private int CategoryCount => Math.Clamp(_opt.CategoryChoices, 2, TriviaCategories.All.Length);
+
     /// <summary>
     /// The categories to vote on: the ones the AI made up for this room (passing the content filter, never last game's),
     /// topped up with built-in ones, so there are always <see cref="ShoutOutOptions.CategoryChoices"/>.
     /// </summary>
     private async Task<IReadOnlyList<TriviaCategory>> OfferCategoriesAsync()
     {
-        int count = Math.Clamp(_opt.CategoryChoices, 2, TriviaCategories.All.Length);
+        int count = CategoryCount;
         ContentPolicy policy = _room.ContentPolicy;
         ShoutOutRoomMemory memory = _room.GameMemory<ShoutOutRoomMemory>(GameKey);
         IReadOnlyList<string> recent = memory.RecentCategories;
@@ -178,9 +215,6 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         return offered;
     }
 
-    private async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(Task<IReadOnlyList<TriviaCategory>> offering, int count) =>
-        await GenerateAsync(await offering, count);
-
     /// <summary>Questions from the generator (validated, topped up from the built-in bank), each passing the content filter.</summary>
     private async Task<IReadOnlyList<TriviaQuestion>> GenerateAsync(IReadOnlyList<TriviaCategory> categories, int count)
     {
@@ -197,6 +231,18 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
             generated = [];
         }
 
+        return await CompleteAsync(generated, categories, count);
+    }
+
+    /// <summary>
+    /// The usable ones of <paramref name="generated"/> topped up from the built-in bank to <paramref name="count"/>, each
+    /// passing the content filter. With none generated, it is all built-in.
+    /// </summary>
+    private async Task<IReadOnlyList<TriviaQuestion>> CompleteAsync(
+        IReadOnlyList<TriviaQuestion> generated, IReadOnlyList<TriviaCategory> categories, int count)
+    {
+        ContentPolicy policy = _room.ContentPolicy;
+        TriviaRequest request = new(categories, _night?.GetOrDefault(NightFacts.RoomEras, []) ?? [], count, policy);
         IReadOnlyList<TriviaQuestion> questions = BuiltInTrivia.Complete(generated, request, _random);
         int kept = questions.Count(generated.Contains);
         if (kept < generated.Count)

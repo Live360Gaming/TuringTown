@@ -4,6 +4,7 @@ import {drawPlate} from '../../../../core/ui/Plate.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {staggerDelays} from '../../../../core/ui/motionMath.js';
+import {CUES} from '../../data/cues.js';
 import {saboteurLine} from '../../../../core/lineup.js';
 
 // The roster stands near the bottom, high enough that a gag's caption fits under its name tags; everything else stays
@@ -16,6 +17,8 @@ const ROSTER_TOP = ROSTER_Y - ROSTER_SIZE / 2 - 16;
 export class GameNightHostPlanning extends HostStage {
     constructor() {
         super('GameNightHostPlanning');
+        // The night enters Planning twice (choosing, then the chosen games): one screen, so the opening gag is not cut off.
+        this.spansEntries = true;
     }
 
     build() {
@@ -28,10 +31,10 @@ export class GameNightHostPlanning extends HostStage {
         this.time.addEvent({delay: 400, loop: true, callback: () => this.tick()});
 
         this.createRosterRow(ROSTER_Y, {size: ROSTER_SIZE});
-        // One of the town cast opens the night.
-        this.sayGag('night_start', undefined, 300);
         this.listen(this.session, 'state', () => this.show());
         this.show();
+        // One of the town cast opens the night (unless the night's own cue is being said: a gag never cuts in).
+        this.sayGag('night_start', undefined, 300);
     }
 
     tick() {
@@ -50,7 +53,10 @@ export class GameNightHostPlanning extends HostStage {
         this.thinking.setVisible(!chosen);
         // While the AI chooses: the night's rule, or the warning when a saboteur may be among the players (the same words
         // whether or not there really is one).
-        this.setInstruction(chosen ? 'Tonight the AI wants to beat you at...' : saboteurLine(this.session.room) || 'Humans vs AI: whoever scores more tonight wins');
+        const saboteur = saboteurLine(this.session.room);
+        if (chosen) this.setInstruction('Tonight the AI wants to beat you at...');
+        else if (saboteur) this.setInstruction(saboteur);
+        else this.teach(CUES.sides);
         // The planning time is not worth counting down; the reveal is short.
         this.timerText.setVisible(chosen);
         if (!chosen) return;

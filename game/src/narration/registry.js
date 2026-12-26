@@ -10,7 +10,7 @@ const entries = [nightLines, ...gameLines].flat();
 /**
  * A gag line has a `speaker`, one of the town cast below (tools/Narration gives each its own voice); the rest are the
  * announcer's.
- * @typedef {{key: string, category: 'introduction'|'transition'|'ending'|'goodbye'|'lobby_join'|'lobby_wait'|'lobby_ready'|'night_start'|'game_end'|'scoreboard'|'nobody_buzzed'|'writing_hurry'|'bot_caught'|'bots_escaped'|'sweep'|'close_matchup'|'buzz_right'|'buzz_wrong'|'highlights', speaker?: string, file: string, title: string, transcript: string, durationMs: number}} NarrationEntry
+ * @typedef {{key: string, category: 'introduction'|'ending'|'goodbye'|'lobby_join'|'lobby_wait'|'lobby_ready'|'night_start'|'game_end'|'scoreboard'|'nobody_buzzed'|'writing_hurry'|'bot_caught'|'bots_escaped'|'sweep'|'close_matchup'|'buzz_right'|'buzz_wrong'|'highlights'|'cue', speaker?: string, file: string, title: string, transcript: string, durationMs: number}} NarrationEntry
  */
 
 /** The town cast, as their names show on a caption. */

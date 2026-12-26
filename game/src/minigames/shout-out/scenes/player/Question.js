@@ -47,11 +47,12 @@ export class ShoutOutPlayerQuestion extends PlayerStage {
 
     tick() {
         const live = !this.out && !this.sent;
-        const open = this.session.serverNow() >= (this.session.state.data?.buzzOpensAtUtcMs ?? 0);
+        const {buzzOpensAtUtcMs = 0, double = false} = this.session.state.data ?? {};
+        const open = this.session.serverNow() >= buzzOpensAtUtcMs;
         this.ringBox.setVisible(live && open && !!this.ringSwell);
         if (!live) return;
         this.button.setFillStyle(open ? BUZZ_READY : BUZZ_WAIT);
-        if (!this.locked) this.statusText.setText(open ? 'Know it? BUZZ!' : 'Read the question...');
+        if (!this.locked) this.statusText.setText(open ? double ? 'Double points. BUZZ!' : 'Know it? BUZZ!' : 'Wait for the answers, then BUZZ.');
     }
 
     buzz() {

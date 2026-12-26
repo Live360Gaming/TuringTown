@@ -10,14 +10,14 @@ Out, and Close Call, which ships disabled). What is built:
   `players`; the rest (`description`, `content`, `tones`) is documentation, and no prompt reads it.
 - The `family`/`mature` tone mapping from `ContentPolicy`, in one place on the server.
 - Generated content, each game with its own prompt files (`Services/Games/<Game>/Prompts/*.md`), a JSON schema built in
-  code, validation in code (`QuestionValidator` for onboarding questions), and a built-in bank in code as the fallback
+  code, validation in code (for example `TownPrompts.Problem`, `TriviaValidator`), and a built-in bank in code as the fallback
   (see [ai-agents.md](ai-agents.md)).
 
 **Not built:** the `content.schema.json` files, the pack envelope, the built-in packs as files, one shared prompt
 template and the pack cache. The sections below describe the design; where the code differs, the code is right. It
 extends [content-policy.md](content-policy.md), which owns the Family Friendly toggle (`Room.ContentPolicy`).
 
-Turing Town also uses the AI at runtime for the bots' chat and votes, not only for content. That goes through the same
+Turing Town also uses the AI at runtime for the bots' answers and chat, not only for content. That goes through the same
 `IBotAgent` and the same `ContentPolicy`, but it is conversation, not a content pack, so it is described in
 [game-flow.md](game-flow.md).
 
@@ -83,18 +83,7 @@ required in all of them:
 }
 ```
 
-Turing Town's item is an onboarding question, so it adds `kind`, `options` and the selection limits:
-
-```json
-{ "id": "q2", "kind": "SingleChoice", "text": "Pick a superpower.", "mature": false,
-  "options": [ { "id": "a", "text": "Flying", "mature": false }, { "id": "b", "text": "Invisibility", "mature": false } ],
-  "minSelect": 1, "maxSelect": 1 }
-```
-
-`kind` is `Text` (no options, `minSelect = maxSelect = 0`), `SingleChoice` (2-6 options, `1`/`1`) or `MultiChoice` (3-6
-options, `1 <= minSelect <= maxSelect <= options`, `maxSelect >= 2`). Option ids are `a`..`f` and unique, option text is at
-most 40 characters and unique, and each option carries its own `mature` flag. **There is no correct answer and no
-scoring.** Validation is `QuestionValidator`; the agent's output uses a schema without ids, which the server assigns.
+Turing Town's item needs nothing more: it is one short prompt that everyone answers.
 
 A game adds its own fields next to these (answers, options, difficulty). `mature` is the flag that
 [content-policy.md](content-policy.md) already requires on static pools. The server uses it to filter, and the
@@ -229,8 +218,7 @@ Conventions:
 
 ## Open decisions
 
-- Turing Town's item is an onboarding question with a `kind` and options. If a later game needs more fields, extend the
-  item schema per game; `id`, `text` and `mature` stay required.
+- If a game needs more fields, extend the item schema per game; `id`, `text` and `mature` stay required.
 - Whether the content prompts should read `description` and `constraints` from `game.json`, or the fields go.
 
 Settled since the design: output that fails validation is dropped item by item and the game tops up from its built-in

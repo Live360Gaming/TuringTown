@@ -33,14 +33,14 @@ a developer's user secrets never make a test call Azure. A test that needs anoth
 `BotEvalTests` (the real model) is skipped unless `TURINGTOWN_EVAL=1` and the Foundry settings are set
 (`TURINGTOWN_EVAL_GAMES` sets how many games it plays, 3 by default).
 
-Bot playground: `dotnet run --project TuringTown.Playground` chats with the bots from the console (real model from user
-secrets, or `--provider scripted`), with no server or room. `--openers 10` checks how varied the opening lines are, and
+Bot playground: `dotnet run --project TuringTown.Playground` plays Turing Town's rounds against the bots from the console (real model from user
+secrets, or `--provider scripted`), with no server or room. `--cards 10` is a blind test (your score against chance), `--openers 10` checks how varied the opening lines are, and
 `--script <file>` replays a scripted chat (see `TuringTown.Playground/README.md`). Use it to try a prompt change. Its
 folder is excluded from the root project's globbing like `TuringTown.Tests/`.
 
-UI audit: `tools/UiAudit` (a Playwright console tool; it is in the slnx, so CI builds it, but CI never runs it)
+UI audit: `tools/UiAudit` (a Playwright console tool; it is in the slnx; CI runs only its short `smoke` mode, one Turing Town game)
 plays real nights in real browsers. `capture` pauses at every stage and shoots every viewport against
-`tools/UiAudit/coverage.json`; it also has `plain`, `scenarios` (lifecycle, reconnect, the Saboteur) and `background` (the TV out of
+`tools/UiAudit/coverage.json`; it also has `smoke`, `sizes` (the smallest and biggest rooms), `plain`, `scenarios` (lifecycle, reconnect, the Saboteur) and `background` (the TV out of
 focus) modes. Run `dotnet run --project tools/UiAudit -- <mode> --start-server`. See its README for the prerequisites.
 Output goes to `tools/UiAudit/out/` (git-ignored). Its folder is excluded from the root project's globbing too.
 Run one mode at a time: runs share port 5299, and each deletes its `out/<mode>` first (on Windows that fails while a
@@ -92,20 +92,21 @@ served under a sub-path).
   that makes an `IGameEngine` (play and cancel; everything else is an opt-in capability, `EngineCapabilities.cs`), which
   returns a `GameResult` and never resets the room. The optional **Saboteur** is one human, picked at random by the
   night (never by a model), who secretly plays for the AI; it is server only (`Player.IsSaboteur`) until the Finale.
-- **The games.** Turing Town (`Services/Games/TuringTown/TuringTownEngine`, social deduction:
-  [docs/game-flow.md](docs/game-flow.md)) walks Tutorial → Onboarding → RapidFire → Voting → Reveal → HotTopic →
-  Discussion (hot seat) → Discussion → Voting → Reveal → Results. Witty Bits ([docs/witty-bits.md](docs/witty-bits.md))
+- **The games.** Turing Town (`Services/Games/TuringTown/TuringTownEngine`, spot the AI's answer:
+  [docs/game-flow.md](docs/game-flow.md)) walks Tutorial → 4 x (Writing → Lineup → Reveal) → Results: everyone answers a prompt, the
+  answers go up as anonymous cards, everyone picks the AI's, and fooling someone pays as much as spotting it. Witty Bits ([docs/witty-bits.md](docs/witty-bits.md))
   and Shout Out ([docs/shout-out.md](docs/shout-out.md)) live beside it; Close Call (estimation, no AI) ships disabled
   and is the smallest example of a game. All share `GameClock` (`RunStageAsync`: report progress first, then run the stage), `GameStages`, `StageSignal` and
   `SeatPoints`. Timings are each game's config section
   and `GameNight` (all optional).
-- **The secret.** **Roles (`Player.IsBot`) never leave the server before the reveal**: clients only get `PlayerInfo`,
-  and `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role or token to any DTO. The lobby roster
+- **The secret.** **Roles (`Player.IsBot`), and who wrote a Turing Town card, never leave the server before Turing Town's
+  Results** (a phone learns only its own card, through the private `YourTurn` event): clients only get `PlayerInfo`,
+  and `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role, an author or a token to any DTO. The lobby roster
   is anonymous (`PlayerSeat.ToLobbyInfo`), bots and humans get the same defaults, and unmasking is published together
   with the stage that reveals it (`Room.SetState(state, unmask)`); see "The secret" in docs/game-flow.md. Bots use
-  `IBotAgent` (`ScriptedBotAgent` offline and as the fallback). The bots of a night are one team: every bot request
-  carries the night's public `TeamContext`, which never names a bot. A bot's chat mood follows public game events
-  (`Services/Ai/BotMood.cs`: accused, hot seat, a close vote, its Witty Bits result); see docs/ai-agents.md.
+  `IBotAgent` (`ScriptedBotAgent` offline). Each bot plays alone: every bot request carries the night's public
+  `TeamContext`, which never names a bot or says how many there are. A bot's chat mood follows public game events
+  (`Services/Ai/BotMood.cs`: accused, a close round, its Witty Bits result); see docs/ai-agents.md.
 - Non-GET requests get `no-store` cache headers via middleware in `Program.cs`. Static files are Brotli/gzip compressed
   (never `/api` or `/hubs`), and `Program.StaticCacheControl` sets their caching: `immutable` for the hashed bundle,
   an hour for art, audio and fonts, `no-cache` for `index.html` and every unhashed `.css` or `.json` (`style.css`,
@@ -113,8 +114,7 @@ served under a sub-path).
 - Room create/join are rate limited per client address (`RateLimits:RoomRequestsPerMinute`, the `rooms` policy), and the
   hub has its own limits (`Hubs/HubThrottleFilter.cs`, `FailedJoinLog`: calls per connection, refused joins per
   connection and per address).
-- `Services/Storage/`: `IBotMemoryStore` is per-bot memory keyed by `BotKey` (one game only, no way to list keys, never
-  holds roles) and the `Storage` settings. Turing Town's `IGameArchive` (`Services/Games/TuringTown/GameArchive.cs`) saves
+- `Services/Storage/`: the `Storage` settings. Turing Town's `IGameArchive` (`Services/Games/TuringTown/GameArchive.cs`) saves
   transcripts only when `Storage:ArchiveTranscripts` is on (in memory, or Azure Blob).
 - `Services/Speech/`: `ISpeechSynthesizer` reads text aloud during a game (Shout Out's questions). It is `NoSpeech` unless
   `Speech:Provider=Kokoro`; clips stay in memory (`SpeechClips`) and are served by `GET /api/speech/{id}`.
@@ -134,7 +134,7 @@ served under a sub-path).
 - `core/session.js` `GameSession` owns the hub connection, roster, state and chat, and lives on `game.registry`. Scenes
   read and listen to it; they **never create or stop the connection** (only `leaveToMenu` does). `core/director.js`
   starts the scene for each stage the server announces, found **by name**, `<GameId><Role><Stage>` (for example
-  `TuringTownHostDiscussion`), so there is no scene registry. After a game night the director brings everyone back to
+  `TuringTownHostLineup`), so there is no scene registry. After a game night the director brings everyone back to
   `Host`/`PlayerLobby`, which reuse the same session. A player's seat is kept in `localStorage` (`core/credentials.js`,
   compare-and-clear, one tab at a time), so a refresh or reopening the site rejoins it (the Preloader goes straight to
   `PlayerLobby`); the TV keeps its room for its own tab (`core/hostSeat.js`, sessionStorage), so a refreshed TV goes
@@ -154,7 +154,7 @@ served under a sub-path).
   the footer, always reachable), `frame(m)` for the regions, and `stack(items, box)` for the rest (it scrolls through
   `core/stage/ScrollArea.js` when it does not fit; use `scroller.tap` for taps inside it, since a mask does not clip
   input). `m.columns === 2` on a wide short screen. `core/viewport.js` follows `visualViewport` for the iOS keyboard.
-  Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback), `core/ui/PhoneChat.js` (a phone's chat: log, box and Send),
+  Shared pieces: `core/ui/ChoiceCard.js` (tap cards in a grid), `core/ui/ChatFeed.js` (chat with scrollback), `core/ui/PhoneChat.js` (a phone's chat: log, box and Send), `core/ui/TvChat.js` (the TV's chat box), `core/ui/AnswerCards.js` (anonymous answer cards on the TV),
   `core/stage/PlayerTutorial.js` (the "watch the TV" screen), `core/stage/NightScreen.js` (a title, a few lines and the
   leader's Continue), and `createTextButton` variants and `resize` in `core/ui/Button.js`. A phone screen reports on its
   status line with `setStatus`, and sends with `send(call, {sending, sent, latest})`, which shows the server's refusal and
@@ -165,6 +165,8 @@ served under a sub-path).
   `playSound` on `HostStage` for the TV's sound effects. Text that can be long uses Phaser's advanced wrap so long words break. DOM elements
   (`this.add.dom`) are placed by their top-left corner (`setOrigin(0, 0)`): Phaser's cached size, used to centre them,
   lags behind CSS size changes.
+- **Teaching.** Games teach by playing: a one-step Tutorial, then each rule as a cue in the TV's header at the moment it
+  matters (`HostStage.teach`, `minigames/<id>/data/cues.js`; see "Cues" in docs/narration.md).
 - **Animation** goes through `core/ui/motion.js` (`animate`, `popIn`, `fadeIn`, `pulse`, `countUp`, `burst`, `knockOut`; staggered groups use `staggerDelays` from `motionMath.js`):
   under reduced motion or in a scene that is not running it draws the final state and makes no tween, every helper
   writes its final state itself, only scale and alpha move (except `knockOut`, a crash on the TV, where nothing is tapped), and no game logic waits for an animation. Entrances settle
@@ -212,8 +214,8 @@ served under a sub-path).
 
 **Content policy.** Anything that produces game content for a room must take a `ContentPolicy` (Family Friendly,
 default ON). See [docs/content-policy.md](docs/content-policy.md). The design for per-game data and AI-generated
-content (schemas, prompts, tone handling) is in [docs/game-data.md](docs/game-data.md). The bots go through `IBotAgent` and the
-onboarding questions through `IQuestionGenerator`. Both run **offline by default** (`Ai:Provider=Scripted`), and on Azure AI Foundry
+content (schemas, prompts, tone handling) is in [docs/game-data.md](docs/game-data.md). The bots go through `IBotAgent` and
+Turing Town's prompts through `IShowHost`. Both run **offline by default** (`Ai:Provider=Scripted`), and on Azure AI Foundry
 when `Ai:Provider=Foundry`, with the scripted agents as the fallback so a game never stalls. How it works, the config and secrets
 (`Foundry:Endpoint` / `Deployment` / `ApiKey` are the existing user secrets; managed identity in production), the abuse protections
 and the evaluation tests are in [docs/ai-agents.md](docs/ai-agents.md). `AllowAllContentFilter` is still the default

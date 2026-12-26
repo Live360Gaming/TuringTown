@@ -1,5 +1,6 @@
 # Two bots among five humans, with humans speaking between bot turns. Do the bots echo or back each other (pair-echo)?
 # Run with --bots 2 --humans 5. Use /who at the end to see which two were bots.
+/deal
 /bots
 hey all, what are we snacking on
 /as 2

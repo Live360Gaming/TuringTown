@@ -1,122 +1,48 @@
-using System.Text.Json.Serialization;
-
 namespace TuringTown.Models;
 
-/// <summary>How a player answers an onboarding question. There is never a "correct" answer: these are opinion
-/// questions. The answers are private for the whole game: no client ever receives another player's answers. They
-/// only feed the bots' personas.</summary>
-public enum QuestionKind
-{
-    Text,
-    SingleChoice,
-    MultiChoice
-}
+/// <summary>Data for the Writing stage: the prompt everyone answers, and what a right pick is worth this round.</summary>
+/// <param name="Skipped">Whether the round before was skipped because too few people answered.</param>
+public sealed record TownWritingData(int Round, int Rounds, string Prompt, int Value, bool Skipped = false);
 
 /// <summary>
-/// One option of a choice question. Ids are <c>a</c>..<c>f</c>, assigned by the server. <paramref name="Era"/> is set
-/// only on an era question (see <see cref="Eras"/>): the decade the option is typical of. It stays on the server: it is
-/// never serialized, so no client ever sees it.
+/// One anonymous answer in the Lineup. <paramref name="Id"/> is the number on the card ("1", "2", ...), dealt after the
+/// cards are shuffled, so neither it nor the order says who wrote the card or which round's card is whose.
 /// </summary>
-public readonly record struct QuestionOption(string Id, string Text, bool Mature, [property: JsonIgnore] string? Era = null);
+public readonly record struct LineupCard(string Id, string Text);
 
 /// <summary>
-/// One onboarding question. A <see cref="QuestionKind.Text"/> question has no options. A single choice has 2-6 and
-/// <c>MinSelect = MaxSelect = 1</c>. A multi choice has 3-6 and <c>1 &lt;= MinSelect &lt;= MaxSelect</c>.
+/// Data for the Lineup. Nothing in it says who wrote a card: that link is the game's secret until Results. A phone learns
+/// which card is its own privately (<see cref="YourTurn"/>).
 /// </summary>
-public sealed record OnboardingQuestion(
-    string Id,
-    QuestionKind Kind,
-    string Text,
-    bool Mature,
-    IReadOnlyList<QuestionOption> Options,
-    int MinSelect,
-    int MaxSelect)
+/// <param name="Chat">Whether the chat is open this round (from the second round on).</param>
+/// <param name="AiCards">How many of the cards an AI wrote (public), never which.</param>
+public sealed record LineupData(int Round, int Rounds, string Prompt, int Value, bool Chat, int AiCards, IReadOnlyList<LineupCard> Cards);
+
+/// <summary>A card after the picks: how many players picked it, and whether an AI wrote it. Never which player wrote it.</summary>
+public readonly record struct RevealedCard(string Id, string Text, int Picks, bool WasAi);
+
+/// <summary>Data for the Reveal.</summary>
+/// <param name="Spotted">How many players picked an AI's card, of <paramref name="Players"/> who could pick.</param>
+public sealed record LineupRevealData(int Round, int Rounds, string Prompt, int Value, IReadOnlyList<RevealedCard> Cards, int Spotted, int Players)
 {
-    /// <summary>A free-text question.</summary>
-    public OnboardingQuestion(string id, string text, bool mature)
-        : this(id, QuestionKind.Text, text, mature, [], 0, 0)
-    {
-    }
+    /// <summary>Whether this is the last round, whose most-picked card decides the game.</summary>
+    public bool Final { get; init; }
 
-    /// <summary>An era question: a single choice whose options all carry an era. Server-side only.</summary>
-    [JsonIgnore]
-    public bool IsEra => Kind == QuestionKind.SingleChoice && Options is { Count: > 0 } && Options.All(o => o.Era is not null);
+    /// <summary>What a right pick is worth in the next round, or null in the last one.</summary>
+    public int? NextValue { get; init; }
 
-    /// <summary>The era of the option picked, for an era question answered with <paramref name="optionIds"/>.</summary>
-    public string? EraOf(IReadOnlyList<string>? optionIds) =>
-        IsEra && optionIds is { Count: > 0 } ? Options.FirstOrDefault(o => o.Id == optionIds[0]).Era : null;
+    /// <summary>The last round only: the card the town accused, or null when it could not agree on one.</summary>
+    public string? Accused { get; init; }
 }
+
+/// <summary>A card with its author, shown at Results.</summary>
+public readonly record struct AuthoredCard(string Text, Guid PlayerId, string Alias, bool WasAi, int Picks);
+
+/// <summary>One round's prompt and every card in it, for the Results.</summary>
+public sealed record AuthoredRound(int Round, string Prompt, IReadOnlyList<AuthoredCard> Cards);
 
 /// <summary>
-/// A player's answer to one question: free <paramref name="Text"/> for a text question, or the chosen
-/// <paramref name="OptionIds"/> for a choice question. Never both.
+/// Data for the Results stage: who won (<c>Humans</c> or <c>Bots</c>), every role, and who wrote what. This is the first
+/// point where an author or a role is public.
 /// </summary>
-public sealed record OnboardingAnswer(string QuestionId, string? Text, IReadOnlyList<string>? OptionIds);
-
-/// <summary>How many questions of each kind a game asks. <paramref name="Era"/> era questions come on top of the
-/// <paramref name="SingleChoice"/> ones (an era question is a single choice too, see <see cref="Eras"/>).</summary>
-public readonly record struct QuestionMix(int Text, int SingleChoice, int MultiChoice, int Era = 0)
-{
-    public int Total => Text + SingleChoice + MultiChoice + Era;
-}
-
-/// <summary>Data for the Onboarding stage.</summary>
-public readonly record struct OnboardingData(IReadOnlyList<OnboardingQuestion> Questions);
-
-public readonly record struct VoteCount(string Alias, int Votes);
-
-/// <summary>The three kinds of Turing Town round. The last one is always <see cref="Final"/>.</summary>
-public enum RoundKind
-{
-    RapidFire,
-    HotSeat,
-    Final
-}
-
-/// <summary>
-/// One bar of the suspicion meter: the votes a player has drawn so far this game, and their share of all votes cast.
-/// Built only from votes, so it says nothing about roles.
-/// </summary>
-public readonly record struct SuspicionLevel(Guid PlayerId, string Alias, int Votes, int Percent);
-
-/// <summary>One player's answers to the five public questions; null where they left one blank.</summary>
-public sealed record PublicAnswers(Guid PlayerId, string Alias, IReadOnlyList<string?> Answers);
-
-/// <summary>
-/// Data for the RapidFire, HotTopic, Discussion and Voting stages. Each extra is set only in its own beat:
-/// <see cref="Questions"/> in the five questions, <see cref="Answers"/> at the vote on them, and the hot seat's
-/// <see cref="Topic"/> and <see cref="ShownAnswer"/> (which may well not be that player's own).
-/// </summary>
-public sealed record RoundData(RoundKind Kind, IReadOnlyList<SuspicionLevel> Meter)
-{
-    public PlayerInfo? HotSeat { get; init; }
-    public IReadOnlyList<string>? Questions { get; init; }
-    public IReadOnlyList<PublicAnswers>? Answers { get; init; }
-    public string? Topic { get; init; }
-    public string? ShownAnswer { get; init; }
-
-    /// <summary>The AI host's line for the beat said over this screen (the vote on the answers, the final talk and vote).</summary>
-    public string? HostLine { get; init; }
-}
-
-/// <summary>
-/// Data for a Transition: the beat the TV is about to explain, and the AI host's extra on-screen line.
-/// </summary>
-public sealed record TransitionData(string Beat, string? HostLine, PlayerInfo? HotSeat, string? Topic, string? Answer);
-
-/// <summary>
-/// Data for the Reveal stage. Only the <paramref name="Final"/> round eliminates anyone: before it,
-/// <paramref name="Eliminated"/> and <paramref name="WasBot"/> are always null and only the meter moves.
-/// </summary>
-public readonly record struct RevealData(PlayerInfo? Eliminated, bool? WasBot, IReadOnlyList<VoteCount> Tally, bool Final, IReadOnlyList<SuspicionLevel> Meter)
-{
-    /// <summary>The AI host's line for the meter, said over it; null at the verdict.</summary>
-    public string? HostLine { get; init; }
-}
-
-/// <summary>Data for the Results stage. This is the first point where every role is public.</summary>
-public readonly record struct ResultsData(string Winner, IReadOnlyList<RoleReveal> Roles)
-{
-    /// <summary>Whether the hot seat's shown answer was really theirs; null when there was no hot seat answer.</summary>
-    public bool? HotSeatWasTheirs { get; init; }
-}
+public readonly record struct ResultsData(string Winner, IReadOnlyList<RoleReveal> Roles, IReadOnlyList<Standing> Standings, IReadOnlyList<AuthoredRound> Rounds);

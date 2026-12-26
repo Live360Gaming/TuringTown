@@ -32,7 +32,7 @@ export function splitForChat(m, content, roomy) {
  * from `layout(m)` with `layout(m, feedBox, footer)`, where `footer` comes from `frame(m, {extra: chat.rowHeight(m)})`.
  *
  * Options: `send(text)` posts a line (the game's api); `onStatus(text, color)` shows a refusal ("Slow down a little.")
- * where the screen shows its messages; `canWrite` false shows the log only; `onMessage(message)` sees each new line;
+ * where the screen shows its messages; `shows(message)` picks which lines belong here (all by default); `canWrite` false shows the log only; `onMessage(message)` sees each new line;
  * `onKeyDown(e)` sees a key first and returns true when it handled it; `beforeSend()` and `onSent()` run around a send;
  * `placeholder(inputWidth)` picks the box's hint; `buzzMs` and `avatarPx` tune the feel.
  */
@@ -40,6 +40,7 @@ export class PhoneChat {
     constructor(stage, {
         send, onStatus = () => {}, canWrite = true, onMessage = () => {}, onKeyDown = () => false, beforeSend = () => {},
         onSent = () => {}, placeholder = () => 'Say something...', buzzMs = 40, avatarPx = 30,
+        shows = () => true,
     }) {
         this.stage = stage;
         this.session = stage.session;
@@ -53,10 +54,11 @@ export class PhoneChat {
         this.plate = stage.add.graphics();
         // Lines that @mention you are shown in gold.
         this.feed = new ChatFeed(stage, {highlightPlayerId: this.session.you?.id ?? null});
-        this.feed.setMessages(this.session.transcript);
+        this.feed.setMessages(this.session.transcript.filter(shows));
         // After a reconnect the whole chat comes again, including anything said while this phone was away.
-        stage.listen(this.session, 'transcript', transcript => this.feed.setMessages(transcript));
+        stage.listen(this.session, 'transcript', transcript => this.feed.setMessages(transcript.filter(shows)));
         stage.listen(this.session, 'chat', message => {
+            if (!shows(message)) return;
             this.feed.add(message);
             if (message.playerId !== this.session.you?.id) buzz(buzzMs);
             onMessage(message);
