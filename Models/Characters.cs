@@ -10,7 +10,7 @@ public static class Characters
     // Faces may repeat: bots join after the humans have picked, so "a face nobody had" would point straight at a bot.
     // Add art here and in CHARACTER_KEYS (constants.js) together.
     public static readonly string[] All =
-        ["character_01", "character_02", "character_03", "character_04", "character_05", "character_06", "character_07"];
+        ["character_01", "character_02", "character_03", "character_04", "character_05", "character_06", "character_07", "character_08"];
 
     /// <summary>
     /// Picks any character, uniformly, whoever else has it. <paramref name="next"/> returns a number in

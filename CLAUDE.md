@@ -183,7 +183,7 @@ served under a sub-path).
 - The main menu's buttons (`core/ui/MenuButton.js`) keep the painted art for the frame, icon and seasonal decorations
   and draw the words as live text on a screen over the art's own lettering. Its `TEXT_AREAS` table says where that
   lettering is for each season's art: new button art needs an entry there.
-- Character art is real: seven human sprites (`character_01..07`) and three robots (`robot_01..03`) in
+- Character art is real: eight human sprites (`character_01..08`) and three robots (`robot_01..03`) in
   `game/public/assets/characters/` (512x512 transparent PNGs; keys in `constants.js`). **Robots are never assigned as a
   player's character**: the server only hands out the human sprites, so a bot looks like any player. The client draws a
   robot only after a bot is unmasked (`GameSession.spriteKey`: the `unmasked` list every state carries from the reveal
