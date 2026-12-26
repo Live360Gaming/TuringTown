@@ -19,11 +19,18 @@ export default defineConfig({
         outDir: '../wwwroot',
         // Clears old hashed JS/asset files on each build (also suppresses Vite's outside-root warning)
         emptyOutDir: true,
-        rollupOptions: {
+        // The browsers Vite 5 built for. Vite's newer default needs iOS 16.4, which would shut out older phones at a party.
+        target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+        rolldownOptions: {
             output: {
                 // The libraries in chunks of their own: their hash only changes when they are upgraded, so a deploy does not
                 // make every phone download Phaser again (the server keeps hashed files for a year, see Program.cs).
-                manualChunks: {phaser: ['phaser'], signalr: ['@microsoft/signalr']},
+                codeSplitting: {
+                    groups: [
+                        {name: 'phaser', test: /[\\/]node_modules[\\/]phaser[\\/]/},
+                        {name: 'signalr', test: /[\\/]node_modules[\\/]@microsoft[\\/]signalr[\\/]/},
+                    ],
+                },
             },
         },
         // Phaser alone is over 1 MB minified; it is one cached file, not a sign of a bloated bundle.
