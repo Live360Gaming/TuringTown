@@ -80,11 +80,13 @@ the TV, once the votes have counted up. It is not spoken yet.
 
 - `IWittyNarrator` gets a prompt and its answers once writing is over, one matchup ahead, and writes a line for **each** answer
   (`witty-narrator-system.md`, call `WittyNarrator`). They stay on the server; only the favourite's goes out, in `quip`.
-  Nothing waits for it.
+  A result waits at most `NarratorWaitMs` for a line that is not ready.
 - It is **never told who wrote an answer**, so it cannot hint at a bot. `NarratorGuard` refuses a line that brings up AI,
-  bots or humans at all, or names a player; then come `ChatFilter` and `IContentFilter`.
+  bots or humans when the answer itself does not, or names a player; then come `ChatFilter` and `IContentFilter`.
 - With no line (offline, too slow, refused), the narrator sometimes quotes the answer with a canned remark (`CannedQuips`,
   `CannedQuipPercent`; none twice in a game). Otherwise the recorded sweep and close-vote gags play as before.
+- A clean sweep of two or more votes keeps its spoken gag: the line comes after it (`quipAfterGag`, `NarratorSweepExtraSeconds`).
+- In a tie the TV dims the other tied answers when the line comes up (`quipAnswerId`).
 - No votes or no vote at all: no line.
 
 ## Prompts
@@ -132,7 +134,9 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 | `BotChatContextLines` | 15 | recent lines a bot is shown |
 | `Narrator` | true | false turns the narrator off |
 | `NarratorExtraSeconds` | 2 | how much longer a result stays up when there is a line to read |
-| `CannedQuipPercent` | 60 | how often a canned remark stands in for a missing line |
+| `NarratorSweepExtraSeconds` | 4 | how much longer again when the clean-sweep gag is spoken first |
+| `NarratorWaitMs` | 1500 | how long a result waits for a line that is still being written |
+| `CannedQuipPercent` | 30 | how often a canned remark stands in for a missing line |
 
 ## Client
 

@@ -5,13 +5,14 @@ namespace TuringTown.Services.Games;
 /// <summary>
 /// How a bot plays Shout Out. The server decides this, not a model: a model knows nearly every answer and would buzz
 /// in at once, which would give it away. So each bot knows only so much (drawn once per game), sometimes guesses,
-/// sometimes stays quiet, and buzzes at the room's own pace: fast enough to win a fair share of the questions from people
-/// who are quick, and slower when the room takes its time.
+/// sometimes stays quiet, and buzzes at the room's own pace: the bots together aim to win as many buzzes as
+/// their part of the seats, so they get quicker in a quick room and slower when the room takes its time.
 /// </summary>
 internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, IRandomSource? random = null)
 {
-    /// <summary>The usual time from "buzzing open" to a buzz when nothing is known about the humans yet.</summary>
-    internal const double DefaultHumanBuzzSeconds = 1.0;
+    /// <summary>The pace of the first question (a little careful: a game is short), and how far one buzz moves it.</summary>
+    internal const double FirstPace = 1.3;
+    internal const double PaceStep = 0.8;
 
     /// <summary>Nobody reacts to the buzzer opening faster than this, so no bot does either.</summary>
     internal const double FastestBuzzSeconds = 0.3;
@@ -19,7 +20,7 @@ internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, IRandomSource? 
     private readonly IRandomSource _random = random ?? CryptoRandomSource.Instance;
     private readonly object _gate = new();
     private readonly Dictionary<Guid, double> _knowledge = [];
-    private readonly List<double> _humanBuzzSeconds = [];
+    private double _pace = FirstPace;
 
     /// <summary>A plan for one question: whether the bot knows the answer, and when it buzzes (null: it does not).</summary>
     public readonly record struct BuzzPlan(bool Knows, TimeSpan? BuzzAfter);
@@ -38,22 +39,21 @@ internal sealed class ShoutOutBotPolicy(ShoutOutOptions options, IRandomSource? 
         }
     }
 
-    /// <summary>A human buzzed this long after buzzing opened.</summary>
-    public void RecordHumanBuzz(TimeSpan afterOpen)
+    /// <summary>
+    /// Someone won the buzz. The bots slow down after one of theirs and speed up after a human's, by as much as it was
+    /// off their fair part: <paramref name="botShare"/>, the bots among the seats that could buzz (0 to 1).
+    /// </summary>
+    /// <remarks>Not the humans' own buzz times: only the quick ones are ever seen, so a slow room would look quick.</remarks>
+    public void RecordBuzz(bool byBot, double botShare)
     {
         lock (_gate)
-            _humanBuzzSeconds.Add(Math.Max(0, afterOpen.TotalSeconds));
+            _pace = Math.Clamp(_pace * Math.Exp(PaceStep * ((byBot ? 1 : 0) - botShare)), 0.7, 3.0);
     }
 
-    /// <summary>How much slower than the default pace the humans are (0.7 to 3).</summary>
+    /// <summary>What a bot's time to buzz is multiplied by (0.7 to 3).</summary>
     public double Pace()
     {
-        lock (_gate)
-        {
-            if (_humanBuzzSeconds.Count < 3) return 1;
-            double median = _humanBuzzSeconds.Order().ElementAt(_humanBuzzSeconds.Count / 2);
-            return Math.Clamp(median / DefaultHumanBuzzSeconds, 0.7, 3.0);
-        }
+        lock (_gate) return _pace;
     }
 
     public BuzzPlan PlanBuzz(Guid bot, TriviaDifficulty difficulty)

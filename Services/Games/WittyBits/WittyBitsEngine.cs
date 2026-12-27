@@ -315,11 +315,15 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
                     .Select(s => BotChatAsync(s, WittyChatMoment.Matchup, [assignment.Text], entries, authors.Contains(s.Id), ct))));
         }
 
+        // Before the score, so that a vote changed meanwhile still counts.
+        if (present >= 2) await QuipReadyAsync(assignment.PromptId);
         MatchupResultData result = Score(round, lastBit, index, count, assignment.Text, entries, entryAuthors, seats);
 
-        if (present >= 2) result = result with { Quip = await QuipAsync(assignment.PromptId, result.Answers) };
+        if (present >= 2 && Quip(assignment.PromptId, result.Answers) is { } quip)
+            result = result with { Quip = quip.Line, QuipAnswerId = quip.About.Id, QuipAfterGag = quip.About is { Sweep: true, Votes: > 1 } };
 
-        TimeSpan show = TimeSpan.FromSeconds(_opt.MatchupResultSeconds + (result.Quip is null ? 0 : _opt.NarratorExtraSeconds));
+        TimeSpan show = TimeSpan.FromSeconds(_opt.MatchupResultSeconds + (result.Quip is null ? 0 : _opt.NarratorExtraSeconds)
+            + (result.QuipAfterGag ? _opt.NarratorSweepExtraSeconds : 0));
         await _stages.EnterAsync(WittyBitsStages.MatchupResult, round, index, show, result);
         // A bot that wrote one of the answers may react to how it did, now that the TV shows who wrote what.
         await _clock.RunStageAsync(show, null, ct => present < 2 ? [] : seats.Where(s => s.IsBot && authors.Contains(s.Id))

@@ -297,13 +297,46 @@ public class ShoutOutFlowTests
     }
 
     [Fact]
-    public void Bots_slow_down_when_the_humans_are_slow()
+    public void Bots_slow_down_when_they_win_and_speed_up_when_humans_do()
     {
         ShoutOutBotPolicy policy = new(new ShoutOutOptions(), new TestRandom(() => 0.0));
         TimeSpan quick = policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Easy).BuzzAfter!.Value;
-        for (int i = 0; i < 5; i++) policy.RecordHumanBuzz(TimeSpan.FromSeconds(6));
+        for (int i = 0; i < 5; i++) policy.RecordBuzz(byBot: true, botShare: 0.4);
         TimeSpan slow = policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Easy).BuzzAfter!.Value;
         Assert.True(slow > quick * 1.5, $"{slow} vs {quick}");
+        Assert.Equal(3.0, policy.Pace());
+        for (int i = 0; i < 20; i++) policy.RecordBuzz(byBot: false, botShare: 0.4);
+        Assert.Equal(0.7, policy.Pace());
+
+        // Only bots left to buzz: winning says nothing.
+        policy.RecordBuzz(byBot: true, botShare: 1);
+        Assert.Equal(0.7, policy.Pace());
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    [InlineData(4, 2)]
+    public void Bots_do_not_take_over_a_relaxed_room_in_one_game(int humans, int bots)
+    {
+        Random rng = new(11);
+        double fair = (double)bots / (humans + bots);
+        int won = 0, buzzes = 0;
+        for (int game = 0; game < 1000; game++)
+        {
+            ShoutOutBotPolicy policy = new(new ShoutOutOptions(), new TestRandom(rng.NextDouble));
+            for (int q = 0; q < 10; q++)
+            {
+                double bot = Enumerable.Range(0, bots).Min(_ => policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Medium).BuzzAfter?.TotalSeconds ?? 99);
+                // Relaxed people: six in ten know it, and take 1 to 2.2 s.
+                double human = Enumerable.Range(0, humans).Min(_ => rng.NextDouble() < 0.6 ? 1 + 1.2 * rng.NextDouble() : 99);
+                if (bot >= 99 && human >= 99) continue;
+                buzzes++;
+                if (bot < human) won++;
+                policy.RecordBuzz(bot < human, fair);
+            }
+        }
+        Assert.InRange((double)won / buzzes, fair - 0.1, fair + 0.16);
     }
 
     [Theory]
@@ -326,7 +359,7 @@ public class ShoutOutFlowTests
                 double bot = Enumerable.Range(0, bots).Min(_ => policy.PlanBuzz(Guid.NewGuid(), TriviaDifficulty.Medium).BuzzAfter?.TotalSeconds ?? 99);
                 double first = Enumerable.Range(0, humans).Min(_ => human());
                 if (bot < first) won++;
-                else if (paced && q < 300) policy.RecordHumanBuzz(TimeSpan.FromSeconds(first));
+                if (paced) policy.RecordBuzz(bot < first, (double)bots / (humans + bots));
             }
             return (double)won / Questions;
         }

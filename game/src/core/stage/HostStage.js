@@ -220,16 +220,21 @@ export class HostStage extends Scene {
      * given, after `delayMs`. The town cast says it; the same gag does not come back until the rest have been heard.
      * A gag never cuts in: while another line is being said it is skipped, caption and all. Its caption ends at
      * `gagBottom`, so a screen can keep its bottom row clear (see reserveFooter).
+     * `then` runs when the gag is over, or at once when it is skipped.
      */
-    sayGag(category, folder, delayMs = 0) {
+    sayGag(category, folder, delayMs = 0, then = null) {
         const key = gags.pick(keysIn(category, folder));
-        if (!key) return;
+        if (!key) {
+            then?.();
+            return;
+        }
         this.saysGags = true;
         const visit = this.visit;
         this.time.delayedCall(delayMs, () => {
             if (!this.isCurrent(visit)) return;
             const narration = getNarration(this.game);
-            if (!narration.busy) this.showLine(key, narration.sayIfQuiet(key), {bottom: this.gagBottom});
+            if (narration.busy) then?.();
+            else this.showLine(key, narration.sayIfQuiet(key), {bottom: this.gagBottom, then});
         });
     }
 
@@ -237,7 +242,7 @@ export class HostStage extends Scene {
      * Shows line `key`'s caption while `saying` (the narration's promise for it) runs: until the line ends, or for the
      * line's length when it could not be played. One caption at a time: a new one replaces the last.
      */
-    showLine(key, saying, {hostLine = null, bottom} = {}) {
+    showLine(key, saying, {hostLine = null, bottom, then = null} = {}) {
         this.caption?.destroy();
         const caption = showCaption(this, key, {hostLine, bottom});
         this.caption = caption;
@@ -248,6 +253,7 @@ export class HostStage extends Scene {
             if (this.caption !== caption) return;
             this.caption = null;
             this.narrationTop = HOST_HEIGHT;
+            then?.();
         };
         saying.then(result => {
             if (!caption.active) return;
@@ -258,15 +264,16 @@ export class HostStage extends Scene {
 
     /**
      * Shows words written for this moment (not a recorded line) as the announcer's caption, after `delayMs`, for the rest of
-     * the screen. Nothing is said aloud, so a screen that shows one says no gag over it.
+     * the screen. Nothing is said aloud, so a screen that shows one says no gag over it. `onShow` runs as it comes up.
      */
-    showWords(transcript, delayMs = 0) {
+    showWords(transcript, delayMs = 0, onShow = null) {
         const visit = this.visit;
         this.time.delayedCall(delayMs, () => {
             if (!this.isCurrent(visit)) return;
             this.caption?.destroy();
             this.caption = showCaption(this, {transcript, speaker: 'announcer'}, {bottom: this.gagBottom, fade: true});
             this.narrationTop = this.caption.top;
+            onShow?.();
         });
     }
 

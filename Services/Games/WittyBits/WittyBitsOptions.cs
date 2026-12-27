@@ -86,8 +86,14 @@ public sealed class WittyBitsOptions
     /// <summary>How much longer a result stays up when the narrator has a line, to read it.</summary>
     public int NarratorExtraSeconds { get; set; } = 2;
 
+    /// <summary>How much longer again when the spoken clean-sweep gag comes first.</summary>
+    public int NarratorSweepExtraSeconds { get; set; } = 4;
+
+    /// <summary>How long a result waits, once the vote is over, for a line that is still being written.</summary>
+    public int NarratorWaitMs { get; set; } = 1500;
+
     /// <summary>How often (0-100) the narrator quotes the answer with a canned remark when it has no line of its own.</summary>
-    public int CannedQuipPercent { get; set; } = 60;
+    public int CannedQuipPercent { get; set; } = 30;
 
     public WittyBitsOptions Clone() => (WittyBitsOptions)MemberwiseClone();
 }

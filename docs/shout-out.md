@@ -42,8 +42,8 @@ Bots never call a model here: a model knows nearly every answer and would buzz a
 `ShoutOutBotPolicy` decides instead. Each bot knows an answer `BotKnowledgeMin`..`BotKnowledgeMax` of the time (drawn
 once per game, a little less on hard questions), buzzes quickly when it knows and rarely, slowly, when it guesses, and
 sometimes stays quiet. A bot that knows buzzes 0.3 to 1.9 s after the opening (often under a second) and a guess comes
-after 1.5 to 4.5 s, both scaled to how fast the humans buzz (0.7 to 3 times), so the bots win a fair share in a quick room
-and do not take over a slow one. Buzzes from players who were frozen on that question are not counted in that pace. Bots also vote in
+after 1.5 to 4.5 s, both scaled by a pace (0.7 to 3, from 1.3) that goes up after a bot wins the buzz and down after a human does, so the bots aim
+for as many buzzes as their part of the seats, in a quick room and in a slow one. A question on which someone was frozen does not move the pace. Bots also vote in
 the category vote, so the progress count never says how many humans there are. It reveals nobody (it does not implement `IRevealsSeats`).
 
 ## Categories

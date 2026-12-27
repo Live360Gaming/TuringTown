@@ -70,18 +70,27 @@ public static class CannedQuips
 /// <summary>The last check on a narrator line, before the chat and content filters.</summary>
 public static partial class NarratorGuard
 {
-    // What wrote an answer is the secret of the night, so the narrator never brings it up, not even about an answer that does.
+    // What wrote an answer is the secret of the night, so the narrator never brings it up. An answer about a robot is only
+    // that: its line may use the answer's own words.
     [GeneratedRegex(@"\b(a\.?i\.?|bots?|chat-?bots?|robots?|robotic|androids?|computers?|algorithms?|chatgpt|humans?|language models?|auto-?generated)\b", RegexOptions.IgnoreCase)]
     private static partial Regex WhatWroteIt { get; }
 
-    /// <summary>The line, tidied, or null when it may not be shown. <paramref name="aliases"/> are the players': it never names one.</summary>
-    public static string? Check(string? line, int maxLength, IReadOnlyList<string> aliases)
+    /// <summary>The line, tidied, or null when it may not be shown. <paramref name="answer"/> is what it is about, and
+    /// <paramref name="aliases"/> are the players': it never names one.</summary>
+    public static string? Check(string? line, string answer, int maxLength, IReadOnlyList<string> aliases)
     {
         string tidy = PromptText.NormalizeDashes((line ?? "").Replace('\u2019', '\'').Replace('\u2018', '\'').Replace('\u201C', '"').Replace('\u201D', '"'));
         if (ChatFilter.Check(tidy, maxLength, out string clean) != ChatCheck.Ok) return null;
-        if (WhatWroteIt.IsMatch(clean)) return null;
-        return aliases.Any(a => a.Length > 0 && clean.Contains(a, StringComparison.OrdinalIgnoreCase)) ? null : clean;
+        HashSet<string> own = [.. WhatWroteIt.Matches(answer).Select(Word)];
+        if (WhatWroteIt.Matches(clean).Any(m => !own.Contains(Word(m)))) return null;
+        return NamesAny(clean, aliases) ? null : clean;
     }
+
+    public static bool NamesAny(string text, IReadOnlyList<string> aliases) =>
+        aliases.Any(a => a.Length > 0 && text.Contains(a, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>One form for "Robot" and "robots", and for "AI" and "A.I.".</summary>
+    private static string Word(Match match) => match.Value.Replace(".", "").ToLowerInvariant().TrimEnd('s');
 }
 
 /// <summary>The narrator on Azure AI Foundry. Wrap it in <see cref="FallbackWittyNarrator"/>.</summary>

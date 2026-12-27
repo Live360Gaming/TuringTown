@@ -127,7 +127,7 @@ public class WittyNarratorTests
         while (CannedQuips.For(new string('x', 80), said, CryptoRandomSource.Instance) is { } quip)
         {
             Assert.True(quip.Length <= 160, quip);
-            Assert.NotNull(NarratorGuard.Check(quip, 160, ["Pink Apple"]));
+            Assert.NotNull(NarratorGuard.Check(quip, "", 160, ["Pink Apple"]));
             said.Add(quip);
         }
         Assert.Equal(CannedQuips.Remarks.Length, said.Count);
@@ -146,10 +146,50 @@ public class WittyNarratorTests
     [InlineData("", false)]
     [InlineData(null, false)]
     public void The_guard_keeps_out_the_secret_and_the_players(string? line, bool fine) =>
-        Assert.Equal(fine, NarratorGuard.Check(line, 120, ["Pink Apple"]) is not null);
+        Assert.Equal(fine, NarratorGuard.Check(line, "a goldfish", 120, ["Pink Apple"]) is not null);
 
     [Fact]
-    public void The_guard_keeps_out_a_line_that_is_too_long() => Assert.Null(NarratorGuard.Check(new string('x', 121), 120, []));
+    public void The_guard_keeps_out_a_line_that_is_too_long() => Assert.Null(NarratorGuard.Check(new string('x', 121), "", 120, []));
+
+    [Theory]
+    [InlineData("The robot has asked for Fridays off.", "Robots that do yoga", true)]
+    [InlineData("The A.I. wants a raise.", "an AI nanny", true)]
+    [InlineData("Only a human would think of that.", "a robot butler", false)]
+    [InlineData("Said the bot.", "a robot butler", false)]
+    public void A_line_may_use_the_answers_own_word_for_a_robot_and_no_other(string line, string answer, bool fine) =>
+        Assert.Equal(fine, NarratorGuard.Check(line, answer, 120, []) is not null);
+
+    [Fact]
+    public async Task A_line_that_is_nearly_ready_is_waited_for_a_moment()
+    {
+        TaskCompletionSource<IReadOnlyDictionary<string, string>> late = new();
+        WittyHarness h = new(3, narrator: new TestNarrator(_ => late.Task));
+        h.Agent.Write = r => $"zjoke {r.Prompt.Length}";
+        h.Agent.Vote = _ => "a";
+        await h.ToWritingAsync();
+        await h.AnswerAllAsync((p, a) => $"{(char)('p' + h.Humans.IndexOf(p))}joke {a.PromptId}");
+        await h.ToAsync(WittyBitsStages.Matchup, 1, 0);
+        IReadOnlyList<Guid> authors = h.Matchup.Authors;
+        foreach (Player human in h.Humans.Where(p => !authors.Contains(p.Id)).ToArray())
+            await h.Engine.CastVoteAsync(human.Id, "a");
+        // The clock stands still, so a result can only come from the line arriving.
+        await Task.Delay(100);
+        late.SetResult(new Dictionary<string, string> { ["1"] = "Better late.", ["2"] = "Better late." });
+        await h.ToAsync(WittyBitsStages.MatchupResult, 1, 0);
+        Assert.Equal("Better late.", h.LastResult().Quip);
+    }
+
+    [Fact]
+    public async Task The_result_says_which_answer_the_line_is_about_and_when_the_sweep_gag_comes_first()
+    {
+        WittyHarness h = new(4, narrator: TestNarrator.Saying("Hm, {0}."));
+        MatchupResultData result = await FirstResultAsync(h);
+        WittyEntryResult about = Assert.Single(result.Answers, a => a.Id == result.QuipAnswerId);
+        Assert.Equal($"Hm, {about.Text}.", result.Quip);
+        Assert.Equal(result.Answers.Max(a => a.Votes), about.Votes);
+        Assert.Equal(about.Sweep && about.Votes > 1, result.QuipAfterGag);
+        Assert.True(result.QuipAfterGag);
+    }
 
     [Fact]
     public async Task The_model_gets_answers_as_quoted_data_and_only_known_ids_and_clean_lines_come_back()

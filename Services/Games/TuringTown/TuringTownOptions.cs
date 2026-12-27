@@ -107,7 +107,7 @@ public sealed class TuringTownOptions
     public int BotTypingMaxMs { get; set; } = 9000;
 
     /// <summary>How many of the bots' cards and chat lines in a hundred get a typing slip (see <see cref="Ai.BotTyping"/>). 0 turns slips off.</summary>
-    public int BotCardTypoPercent { get; set; } = 8;
+    public int BotCardTypoPercent { get; set; } = 15;
     public int BotChatTypoPercent { get; set; } = 12;
 
     /// <summary>
