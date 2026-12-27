@@ -5,12 +5,11 @@ using TuringTown.Services.Ai;
 namespace TuringTown.Services.Games;
 
 // The narrator: a line about the room's favourite answer, on the TV with the result. It is written while the room votes and
-// nothing ever waits for it.
+// the result waits only a moment for it.
 public sealed partial class WittyBitsEngine
 {
     /// <summary>The longest line of the narrator's own. A canned one may be longer: it quotes the whole answer.</summary>
     private const int QuipMaxLength = 120;
-    private const int CannedQuipMaxLength = 160;
 
     // Guarded by _gate: the lines being written, by prompt id (each by author), and those shown this game.
     private readonly Dictionary<string, Task<IReadOnlyDictionary<Guid, string>>> _quips = [];
@@ -46,7 +45,8 @@ public sealed partial class WittyBitsEngine
             await Task.Yield();
             IReadOnlyDictionary<string, string> lines = await _narrator.WriteAsync(request, _cts.Token);
             foreach ((string id, string line) in lines)
-                if (authors.TryGetValue(id, out Guid author) && await UsableQuipAsync(line, request.MaxLength) is { } clean)
+                if (authors.TryGetValue(id, out Guid author)
+                    && await UsableQuipAsync(line, request.Answers.First(a => a.Id == id).Text, request.MaxLength) is { } clean)
                     usable[author] = clean;
         }
         catch (OperationCanceledException)
@@ -60,15 +60,25 @@ public sealed partial class WittyBitsEngine
         return usable;
     }
 
-    private async Task<string?> UsableQuipAsync(string? line, int maxLength) =>
-        NarratorGuard.Check(line, maxLength, _room.GetSeats().Select(s => s.Alias).ToArray()) is { } clean
+    private async Task<string?> UsableQuipAsync(string? line, string answer, int maxLength) =>
+        NarratorGuard.Check(line, answer, maxLength, Aliases()) is { } clean
         && await _contentFilter.IsAllowedAsync(clean, _room.ContentPolicy, _cts.Token) ? clean : null;
+
+    private string[] Aliases() => [.. _room.GetSeats().Select(s => s.Alias)];
+
+    /// <summary>Gives a line that is still being written a moment to arrive, if there is a favourite to talk about.</summary>
+    private async Task QuipReadyAsync(string promptId)
+    {
+        Task? writing;
+        lock (_gate) writing = _votes.Count > 0 && _quips.TryGetValue(promptId, out Task<IReadOnlyDictionary<Guid, string>>? task) ? task : null;
+        if (writing is { IsCompleted: false }) await _clock.WaitAsync(TimeSpan.FromMilliseconds(_opt.NarratorWaitMs), writing);
+    }
 
     /// <summary>
     /// The line for the answer the room liked most (one of them, in a tie), or null: nobody voted, or there is nothing to say.
-    /// A line that is not ready is not waited for; now and then a canned remark takes its place.
+    /// When the narrator has none, now and then a canned remark takes its place.
     /// </summary>
-    private async Task<string?> QuipAsync(string promptId, IReadOnlyList<WittyEntryResult> results)
+    private (string Line, WittyEntryResult About)? Quip(string promptId, IReadOnlyList<WittyEntryResult> results)
     {
         if (!_opt.Narrator) return null;
         int best = results.Max(r => r.Votes);
@@ -85,13 +95,12 @@ public sealed partial class WittyBitsEngine
 
         string? quip = writing is { IsCompletedSuccessfully: true } && writing.Result.TryGetValue(favourite.AuthorId, out string? line)
             && !said.Contains(line, StringComparer.OrdinalIgnoreCase) ? line : null;
-        if (quip is null && _random.NextDouble() * 100 < _opt.CannedQuipPercent)
-            // The answer itself was checked when it was sent, so this cannot be refused for it; the guard still keeps out
-            // an alias and anything about who wrote it.
-            quip = NarratorGuard.Check(CannedQuips.For(favourite.Text, said, _random), CannedQuipMaxLength, _room.GetSeats().Select(s => s.Alias).ToArray());
+        // A canned remark needs no more checks: the answer in it is on the TV already. It still never names a player.
+        if (quip is null && _random.NextDouble() * 100 < _opt.CannedQuipPercent && !NarratorGuard.NamesAny(favourite.Text, Aliases()))
+            quip = CannedQuips.For(favourite.Text, said, _random);
         if (quip is null) return null;
 
         lock (_gate) _said.Add(quip);
-        return quip;
+        return (quip, favourite);
     }
 }

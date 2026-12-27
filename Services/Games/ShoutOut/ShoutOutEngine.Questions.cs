@@ -139,7 +139,8 @@ public sealed partial class ShoutOutEngine
     {
         DateTimeOffset now = _clock.UtcNow;
         TaskCompletionSource signal;
-        bool paced;
+        bool paced, byBot;
+        double botShare;
         lock (_gate)
         {
             error = null;
@@ -158,11 +159,14 @@ public sealed partial class ShoutOutEngine
             _buzzer = playerId;
             _phase = Phase.Buzzed;
             signal = _signal.Reset();
-            // The bots keep the humans' pace. Someone who was frozen on this question says nothing about it.
-            paced = _room.TryGetSeat(playerId, out PlayerSeat seat) && !seat.IsBot && !_lockedUntil.ContainsKey(playerId);
+            // The bots keep to their fair part of the buzzes. A question with someone frozen says nothing about it.
+            PlayerSeat[] able = [.. _room.GetSeats().Where(p => !_out.Contains(p.Id) && (p.IsBot || p.Connected))];
+            byBot = able.Any(p => p.Id == playerId && p.IsBot);
+            botShare = able.Length == 0 ? 0 : (double)able.Count(p => p.IsBot) / able.Length;
+            paced = able.Length > 0 && _lockedUntil.Count == 0;
         }
 
-        if (paced) _bots.RecordHumanBuzz(now - _buzzOpensAt);
+        if (paced) _bots.RecordBuzz(byBot, botShare);
         signal.TrySetResult();
         return true;
     }

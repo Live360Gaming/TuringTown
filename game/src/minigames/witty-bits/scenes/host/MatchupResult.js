@@ -3,13 +3,15 @@ import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
 import {cardSlots, columnsFor, drawAnswerCard, drawCardFooter, drawPrompt, rowHeight} from '../../../../core/ui/AnswerCards.js';
-import {countUp, fadeIn, knockOut} from '../../../../core/ui/motion.js';
+import {animate, countUp, fadeIn, knockOut} from '../../../../core/ui/motion.js';
 
 // An answer that wins every vote crashes into the others and knocks them off the screen, once the votes have counted up.
 const CRASH_AT_MS = 900;
 
 // When the narrator's line about the favourite comes up.
 const QUIP_AT_MS = 1600;
+// How far the other favourites of a tie step back for it: still easy to read.
+const TIED_ALPHA = 0.7;
 // Where a two-line caption begins, and how far two big cards reach down with the strips under them.
 const QUIP_TOP = 584;
 const BIG_CARD_H = 310;
@@ -28,7 +30,7 @@ export class WittyBitsHostMatchupResult extends HostStage {
     }
 
     build() {
-        const {round, lastBit, index, count, prompt, answers = [], quip = null} = this.session.state.data ?? {};
+        const {round, lastBit, index, count, prompt, answers = [], quip = null, quipAnswerId = null, quipAfterGag = false} = this.session.state.data ?? {};
         this.setTitle(lastBit ? 'The Last Bit' : `Round ${round}: ${index + 1} of ${count}`);
         this.timerText.setVisible(false);
 
@@ -79,6 +81,12 @@ export class WittyBitsHostMatchupResult extends HostStage {
             return card;
         });
 
+        // The narrator on the room's favourite. In a tie, the other favourites step back so it is clear which one it is about.
+        const tied = quip ? cards.filter((_, i) => answers[i].votes === best && answers[i].id !== quipAnswerId) : [];
+        const sayQuip = (delayMs = 0) => this.showWords(quip, delayMs, () => {
+            if (tied.length) animate(this, {targets: tied, alpha: TIED_ALPHA, duration: 300}, {final: () => tied.forEach(card => card.setAlpha(TIED_ALPHA))});
+        });
+
         const winner = answers.findIndex(answer => answer.sweep);
         if (winner >= 0 && cards.length > 1) {
             cards[winner].setDepth(3);
@@ -88,11 +96,11 @@ export class WittyBitsHostMatchupResult extends HostStage {
                     this.playSound('crash_sfx');
                 },
             });
-            if (!quip) this.sayGag('sweep', 'witty-bits', CRASH_AT_MS + 700);
+            if (!quip || quipAfterGag) this.sayGag('sweep', 'witty-bits', CRASH_AT_MS + 700, quipAfterGag ? sayQuip : null);
         } else if (!quip && isCloseCall(answers) && Math.random() < CLOSE_GAG_CHANCE) {
             this.sayGag('close_matchup', 'witty-bits', 1700);
         }
-        // The narrator on the room's favourite, once the votes have counted up.
-        if (quip) this.showWords(quip, QUIP_AT_MS);
+        // Once the votes have counted up, or after the sweep's gag.
+        if (quip && !quipAfterGag) sayQuip(QUIP_AT_MS);
     }
 }
