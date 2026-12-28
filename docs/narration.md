@@ -1,18 +1,20 @@
 # Narration
 
-103 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
+132 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
 `tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_puck` voice at
 speed 1.1 for the night and every game. Each list (the night's, each game's) can have its own voice and speed in
 `tools/Narration/voice.json`. Each sentence is spoken on its own and joined with a pause (400 ms, 500 ms after `?` or
 `!`), so lines do not run sentence into sentence. The town cast's gags (below) are voiced with Chatterbox instead, an
 emotive model (MIT) with an `exaggeration` setting, cloned from each character's Kokoro voice (`tools/Narration/refs/`),
-so they keep their voices and gain feeling; see the tool's README. Turing Town, Witty Bits and Shout Out open with one spoken line; Close Call has
+so they keep their voices and gain feeling; see the tool's README. A line with `"provider": "kokoro"` in its list is a plain
+Kokoro one (the "quiet stretch" gags below: take the field out and generate to voice them like the rest). Turing Town, Witty Bits and Shout Out open with one spoken line; Close Call has
 no intro stage.
 
 The **gags** are said by a town cast, each its own voice (`cast` in `voice.json`): the Announcer (`am_puck`), the Mayor
 (`bm_george`), the Nosy Neighbor (`af_bella`) and the Town Computer (`am_echo`). A gag line names its `speaker`, and
-its caption shows who is talking. They never cut in on another line (`NarrationService.sayIfQuiet`), and none comes
-again until its pool has been heard (`GagPicker`, `core/narration/banter.js`).
+its caption shows who is talking. They never cut in on another line: a gag waits up to 3 s for it to end, then is skipped
+(`sayWhenQuiet`, `core/narration/banter.js`). Only a gag that can be said in full before the stage ends is picked, and none
+comes again until its pool has been heard (`GagPicker`).
 
 ## Town cast
 
@@ -38,6 +40,19 @@ Where they speak (a pool per moment, one line per character at least):
 | `sweep`, `close_matchup` | A matchup won by every vote (after the crash), or by one vote (half the time), when the narrator has no line of its own; a sweep of two or more votes is always said, before the line ([witty-bits.md](witty-bits.md#the-narrator)) | Witty Bits MatchupResult |
 | `writing_hurry` | Answers still coming in | Witty Bits Writing |
 | `nobody_buzzed`, `buzz_right`, `buzz_wrong` | Nobody buzzed; or, 40% of the time, after a buzz | Shout Out AnswerReveal |
+
+The **quiet stretches**, while everyone looks at their phone (`HostStage.fillSilence`; nothing in a stage's last 10 s):
+
+| Category | When | Screen |
+|---|---|---|
+| `town_writing` | 14 s in, then every 24 s | Turing Town Writing |
+| `town_lineup` | 13 s in, then every 22 s. Never hints at which cards, or how many, are the AI's | Turing Town Lineup |
+| `witty_writing` | 22 s in (14 s in the Last Bit) | Witty Bits Writing |
+| `matchup_vote` | 9 s in, half the time | Witty Bits Matchup |
+| `pick_categories` | 6 s in | Shout Out Categories |
+| `warming_up` | 1.5 s after a game's opening, if its content is still being written | every game's Tutorial (`HostTutorial`) |
+
+Shout Out's Question and Buzzed screens say nothing of their own: a gag there would cover a question or a buzz.
 
 A gag is picked from what the screen already shows (public results only, so the Turing Town pools wait for Results,
 where every role is public).
@@ -89,8 +104,9 @@ The games teach by playing: a one-line opening, then each rule as a **cue** at t
 
 - One rule per cue, verb first, twelve words and 4 s at most. Nothing about points before the first points are shown.
 - The words sit in the TV's header for the whole screen, so they cover nothing and need no caption. The voice says
-  exactly those words, once per TV (remembered in `localStorage`); after that they are only shown.
-- Nothing waits for a cue, and a gag is skipped while one is being said.
+  exactly those words once a night (`nightCues`, kept in `sessionStorage` for a refreshed TV and forgotten in the lobby); after
+  that they are only shown.
+- Nothing waits for a cue except a gag, for a moment.
 - Shout Out's questions are read aloud, so how to buzz is written on the question instead of said.
 - A cue comes while it can still be used: Turing Town's scoring by speed is taught over the second Lineup, as the time runs.
 - Phones have no cues of their own: each screen's title or status line says what to do.
@@ -150,7 +166,8 @@ changed after its clip was generated.
 Build (`npm run build` in `game/`), `dotnet run`, open the TV and at least two phones, and click on the TV once.
 
 - [ ] The opening line, then each cue once: writing, picking, speed, double points, the last round. Phones stay silent.
-- [ ] A second game on the same TV shows the cues without saying them.
+- [ ] A second night on the same TV says the cues again; a round that repeats a cue in one night only shows it.
+- [ ] In a long Writing, Lineup or vote someone from the town cast speaks up, and the caption covers no card or name.
 - [ ] Music dips under each line and comes back; the volume slider affects the voice.
 - [ ] Skip from the first phone mid-line: the voice stops.
 - [ ] Final reveal: one ending line (try accusing an AI's card, a human's card, and a tie), then a gag at Results.
@@ -170,5 +187,38 @@ question (`TriviaQuestionData.speech`, never earlier); the TV plays `/api/speech
 Buzzing opens `ShoutOut:AfterReadingMs` (400 ms) after the reading ends, within `ReadSeconds` and `MaxReadSeconds`. A clip
 not ready `ReadWaitMs` (1.5 s) after its question is due is skipped and the question goes up unread with `ReadSeconds`.
 
-Production: the Docker image does not run the speech service yet, so it stays `None` there. Running it on the server
-costs about 1 GB of memory and a CPU core while it speaks (Fable's review, 2026-12-11); Azure Speech is the fallback plan.
+The Witty Bits **narrator** speaks through the same service ([witty-bits.md](witty-bits.md#the-narrator)).
+
+### In production
+
+Off by default: the released image has no voice in it and `Speech:Provider` is `None`, so the words are only shown. The image
+can be built **with the voice beside the app** (`--target with-voice` in the `Dockerfile`): the speech service, its packages,
+the model and Node, with `Speech__Provider=Kokoro` and `Speech__StartService=true`. The app then starts the service itself
+(`SpeechServiceHost`) on `127.0.0.1`, as a child process at low priority and with none of the app's settings or keys, starts
+it again when it stops, and stops it on shutdown. If it fails, is slow or is still loading, no clip is sent and the game goes
+on with the words. The build says a test line, so an image whose voice cannot speak is never published.
+
+A child process rather than a sidecar container, because one variable turns it on, there is nothing to set up in Azure, and
+both always come from the same release.
+
+| Measured (Ryzen 9 6900HS, 2026-12-27) | |
+|---|---|
+| Memory | about 600 MB once loaded, 1.0 to 1.1 GB at its peak; app and voice together peaked at 1.05 to 1.4 GB in the image |
+| Ready after | about 2 s |
+| One line (3.5 to 6.6 s of speech) | 2.1 to 3.5 s on 16 cores, 2.5 to 3.9 s on one core. A cloud core is slower; not measured |
+| Image | 460 MB without, 1.75 GB with (compressed about 140 MB and 610 MB) |
+
+**To turn it on** (the owner):
+
+1. Check that the App Service plan has room: about 1.1 GB of free memory on top of what the app uses now (a plan with 3.5 GB
+   or more in total), and preferably 2 cores.
+2. In GitHub: Settings → Secrets and variables → Actions → **Variables** → New **repository** variable `SPEECH_VOICE` =
+   `true`. (A repository variable: the publish job does not run in the `production` environment, so it cannot see one set there.)
+3. Publish the next release as usual ([RELEASING.md](RELEASING.md)). The first start takes longer, for the bigger image.
+4. Start a night with Shout Out: the questions are read aloud. The app's log says "The speech service was started".
+
+**To turn it off** at once, without a release: the App Service setting `Speech__Provider` = `None` (the app restarts; the
+service is then not started). To go back to the small image, delete the variable and publish a release.
+
+If lines are often only shown, the log says why ("A line could not be read aloud: not ready after ..."): a bigger plan, or a
+higher `ShoutOut__ReadWaitMs` and `WittyBits__NarratorSpeechWaitMs`. Azure Speech stays the fallback plan.

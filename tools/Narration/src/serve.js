@@ -2,7 +2,8 @@
 // The same model, voice and loudness as the recorded lines: POST /speak {"text": "..."} answers with the MP3 and its
 // length in the X-Duration-Ms header. One clip at a time (one model); the game server asks one question ahead.
 import { createServer } from 'node:http';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TOOL_ROOT } from './lists.js';
 import { mp3DurationMs } from './mp3.js';
@@ -15,14 +16,14 @@ const PORT = Number(process.env.PORT ?? 5301);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const LIST = process.env.LIST ?? 'shout-out'; // whose voice.json settings read the text
 const MAX_TEXT = 400;
-const TMP = join(TOOL_ROOT, 'out', 'serve');
+// Not under the tool: in the image that folder is read-only.
+const TMP = mkdtempSync(join(tmpdir(), 'speech-'));
 
 let queue = Promise.resolve();
 let n = 0;
 
 async function speak(text) {
     const s = settingsFor(JSON.parse(readFileSync(join(TOOL_ROOT, 'voice.json'), 'utf8')), LIST);
-    mkdirSync(TMP, { recursive: true });
     const id = ++n;
     const wav = join(TMP, `${id}.wav`);
     const mp3 = join(TMP, `${id}.mp3`);

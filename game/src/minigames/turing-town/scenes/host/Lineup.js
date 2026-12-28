@@ -1,6 +1,6 @@
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {HEX} from '../../../../core/theme.js';
-import {cardSlots, drawAnswerCard, drawPrompt} from '../../../../core/ui/AnswerCards.js';
+import {cardSlots, drawAnswerCard, drawPrompt, rowAboveCaption} from '../../../../core/ui/AnswerCards.js';
 import {popIn} from '../../../../core/ui/motion.js';
 import {staggerDelays} from '../../../../core/ui/motionMath.js';
 import {lineupCue} from '../../data/cues.js';
@@ -25,10 +25,11 @@ export class TuringTownHostLineup extends HostStage {
         else this.setInstruction(lineupInstruction(data));
 
         const top = drawPrompt(this, prompt ?? '') + 20;
-        const slots = cardSlots(cards.length, top, {gapY: 24, rowH: cards.length <= 6 ? 190 : 150});
+        const slots = cardSlots(cards.length, top, {gapY: 24, rowH: rowAboveCaption(cards.length, top, cards.length <= 6 ? 190 : 150, 24)});
         const delays = staggerDelays(cards.length, {step: 90, duration: CARD_IN_MS});
         cards.forEach((card, i) => popIn(this, drawAnswerCard(this, slots[i], card, {edge: HEX.cyan}), {delay: delays[i], duration: CARD_IN_MS, from: 0.85}));
         this.followProgress();
+        this.fillSilence('town_lineup', 'turing-town', {after: 13000, every: 22000});
     }
 
     tickTimer(ms) {

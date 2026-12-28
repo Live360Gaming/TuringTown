@@ -30,6 +30,9 @@ README.md
 TuringTown.Tests
 TuringTown.Playground
 tools
+!tools/Narration/package*.json
+!tools/Narration/voice.json
+!tools/Narration/src
 docs
 Turing Town Bruno
 .github

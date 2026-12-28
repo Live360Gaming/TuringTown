@@ -69,4 +69,17 @@ public class SpeechTests
         Assert.Null(clips.Get(ids[1]));
         Assert.Equal([11], clips.Get(ids[11]));
     }
+
+    [Fact]
+    public void The_service_beside_the_app_is_off_by_default_and_gets_none_of_the_apps_settings()
+    {
+        Assert.False(new SpeechOptions().StartService);
+
+        System.Diagnostics.ProcessStartInfo info = SpeechServiceHost.StartInfo(new SpeechOptions { Endpoint = "http://127.0.0.1:5310/", ServiceDirectory = "/speech" });
+        Assert.Equal(("node", "/speech"), (info.FileName, info.WorkingDirectory));
+        Assert.Equal(("127.0.0.1", "5310"), (info.Environment["HOST"], info.Environment["PORT"]));
+        // The tests' own settings are environment variables too, as the live site's keys are.
+        Assert.NotNull(Environment.GetEnvironmentVariable("Ai__Provider"));
+        Assert.Empty(info.Environment.Keys.Except(["PATH", "HOME", "TMPDIR", "FFMPEG_BIN", "HOST", "PORT", "NODE_ENV"]));
+    }
 }

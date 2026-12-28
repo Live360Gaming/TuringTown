@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Speech;
 
 namespace TuringTown.Services.Games;
 
@@ -15,6 +16,7 @@ public sealed class WittyBitsModule(
     TimeProvider time,
     IOptions<WittyBitsOptions> options,
     IRandomSource random,
+    ISpeechSynthesizer speech,
     ILoggerFactory loggerFactory) : IGameModule
 {
     /// <summary>At least four players, so every matchup has someone to vote on it; bots fill the gap.</summary>
@@ -29,7 +31,7 @@ public sealed class WittyBitsModule(
 
     public IGameEngine Create(GameContext context) =>
         new WittyBitsEngine(context.Room, bots.For(context.Ai), prompts.For(context.Ai), contentFilter, broadcaster, time,
-            options.Value.Clone(), loggerFactory.CreateLogger<WittyBitsEngine>(), context.Night, random, narrator.For(context.Ai));
+            options.Value.Clone(), loggerFactory.CreateLogger<WittyBitsEngine>(), context.Night, random, narrator.For(context.Ai), speech);
 
     /// <summary>Witty Bits' bots, prompt writer and narrator, each with its offline stand-in.</summary>
     public static void AddServices(IServiceCollection services)

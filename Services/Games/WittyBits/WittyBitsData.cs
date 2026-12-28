@@ -32,7 +32,8 @@ public readonly record struct WittyEntryResult(string Id, string Text, bool Miss
 /// <summary>
 /// Data for a Witty Bits MatchupResult. <paramref name="Quip"/> is the narrator's line about the room's favourite answer, or null,
 /// and <paramref name="QuipAnswerId"/> the answer it is about (one of them, in a tie). With <paramref name="QuipAfterGag"/> the
-/// clean-sweep gag is spoken first, and the stage is longer for it.
+/// clean-sweep gag is spoken first, and the stage is longer for it. <paramref name="QuipSpeech"/> is the line read aloud
+/// (<c>GET /api/speech/{id}</c>), or null when it is only shown.
 /// </summary>
 public readonly record struct MatchupResultData(
     int Round,
@@ -43,7 +44,8 @@ public readonly record struct MatchupResultData(
     IReadOnlyList<WittyEntryResult> Answers,
     string? Quip = null,
     string? QuipAnswerId = null,
-    bool QuipAfterGag = false);
+    bool QuipAfterGag = false,
+    string? QuipSpeech = null);
 
 /// <summary>Data for the Witty Bits Results stage: everyone's points this game, by alias.</summary>
 public readonly record struct WittyResultsData(IReadOnlyList<Standing> Standings);

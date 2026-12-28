@@ -50,11 +50,11 @@ export function settingsFor(config, listId, speaker) {
 }
 
 /**
- * The keys a narration entry may set for itself, over its list's and speaker's settings: more or less feeling
+ * The keys a narration entry may set for itself, over its list's and speaker's settings: the voice model (`provider`), more or less feeling
  * (`exaggeration`), Chatterbox's pacing (`cfgWeight`, lower is slower), the finished line's `tempo`, and the `seed` of
  * the take picked for it (`npm run pick`).
  */
-export const LINE_SETTINGS = ['exaggeration', 'cfgWeight', 'tempo', 'seed'];
+export const LINE_SETTINGS = ['provider', 'exaggeration', 'cfgWeight', 'tempo', 'seed'];
 
 /** A line's settings: `base` (from settingsFor) with what the entry sets for itself. */
 export function lineSettings(base, entry) {

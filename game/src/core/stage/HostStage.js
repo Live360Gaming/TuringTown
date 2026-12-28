@@ -12,28 +12,18 @@ import {addNameplate} from '../ui/Nameplate.js';
 import {fitOneLine} from '../ui/textFit.js';
 import {plateBehind} from '../ui/Plate.js';
 import {animateValue, pulse} from '../ui/motion.js';
-import {getNarration} from '../narration/index.js';
+import {getNarration, someoneSpeaks} from '../narration/index.js';
 import {speechOccurrence} from '../narration/scopes.js';
 import {keysIn, narrationEntry} from '../../narration/registry.js';
 import {showCaption} from '../ui/Caption.js';
-import {GagPicker} from '../narration/banter.js';
-import {createCueBook} from '../cues.js';
+import {fitsIn, GagPicker, sayWhenQuiet} from '../narration/banter.js';
+import {nightCues} from '../cues.js';
 
 // One deck of gags for the whole TV, so a gag does not come back until its pool has been heard.
 const gags = new GagPicker();
 
-// The cues this TV has already said out loud, opened on first use.
-let cueBook = null;
-function cuesSaid() {
-    if (cueBook) return cueBook;
-    let storage = null;
-    try {
-        storage = window.localStorage;
-    } catch {
-        // Storage is off: cues are said once per visit.
-    }
-    return cueBook = createCueBook(storage);
-}
+// Nothing fills the silence in a stage's last seconds: the timer is the drama then.
+const FILL_UNTIL_MS = 10000;
 
 // The header plate spans the TV between these x positions; the timer needs about this much room on the right.
 const HEADER_LEFT = 40;
@@ -142,14 +132,14 @@ export class HostStage extends Scene {
 
     /**
      * Teaches a rule at the moment it matters (see core/cues.js): the cue's words go in the header, and are said out loud
-     * until this TV has said them once. They stay up for the whole screen, so nothing waits for the voice.
+     * the first time tonight. They stay up for the whole screen, so nothing waits for the voice.
      */
     teach(cue) {
         this.setInstruction(cue.tv);
-        if (!cue.voice || cuesSaid().heard(cue.voice)) return;
+        if (!cue.voice || nightCues().heard(cue.voice)) return;
         getNarration(this.game).play(cue.voice, {occurrence: speechOccurrence(cue.voice, this.session.state.round)})
             .then(result => {
-                if (result === 'completed' || result === 'timeout') cuesSaid().markHeard(cue.voice);
+                if (result === 'completed' || result === 'timeout') nightCues().markHeard(cue.voice);
             });
     }
 
@@ -228,24 +218,43 @@ export class HostStage extends Scene {
     /**
      * Says one gag of a `category` (see the narration lists), only lines under `folder` (a game's audio folder) when
      * given, after `delayMs`. The town cast says it; the same gag does not come back until the rest have been heard.
-     * A gag never cuts in: while another line is being said it is skipped, caption and all. Its caption ends at
-     * `gagBottom`, so a screen can keep its bottom row clear (see reserveFooter).
+     * A gag never cuts in: it waits a moment for another line to end, and is skipped when that takes too long or when no
+     * line fits in what is left of the stage. Its caption ends at `gagBottom`, so a screen can keep its bottom row clear
+     * (see reserveFooter).
      * `then` runs when the gag is over, or at once when it is skipped.
      */
     sayGag(category, folder, delayMs = 0, then = null) {
-        const key = gags.pick(keysIn(category, folder));
-        if (!key) {
+        const pool = keysIn(category, folder);
+        if (pool.length === 0) {
             then?.();
             return;
         }
         this.saysGags = true;
         const visit = this.visit;
-        this.time.delayedCall(delayMs, () => {
+        this.time.delayedCall(delayMs, () => sayWhenQuiet({
+            live: () => this.isCurrent(visit),
+            busy: () => someoneSpeaks(this.game),
+            pick: () => gags.pick(pool, key => fitsIn(narrationEntry(key).durationMs, this.session.msLeft())),
+            say: key => this.showLine(key, getNarration(this.game).sayIfQuiet(key), {bottom: this.gagBottom, then}),
+            skip: () => then?.(),
+            later: (callback, ms) => this.time.delayedCall(ms, callback),
+        }));
+    }
+
+    /**
+     * Has the town cast talk while everyone is busy on their phones: a gag of `category` (as sayGag) after `after` ms of the
+     * screen, then every `every` ms if given, each with a `chance`. Nothing in the last seconds of a timed stage.
+     */
+    fillSilence(category, folder, {after, every = null, chance = 1}) {
+        const visit = this.visit;
+        const next = delay => this.time.delayedCall(delay, () => {
             if (!this.isCurrent(visit)) return;
-            const narration = getNarration(this.game);
-            if (narration.busy) then?.();
-            else this.showLine(key, narration.sayIfQuiet(key), {bottom: this.gagBottom, then});
+            const left = this.session.msLeft();
+            if (left !== null && left < FILL_UNTIL_MS) return;
+            if (Math.random() < chance) this.sayGag(category, folder);
+            if (every) next(every);
         });
+        next(after);
     }
 
     /**
@@ -274,7 +283,7 @@ export class HostStage extends Scene {
 
     /**
      * Shows words written for this moment (not a recorded line) as the announcer's caption, after `delayMs`, for the rest of
-     * the screen. Nothing is said aloud, so a screen that shows one says no gag over it. `onShow` runs as it comes up.
+     * the screen, so a screen that shows one says no gag over it. `onShow` runs as it comes up (to read them aloud, for one).
      */
     showWords(transcript, delayMs = 0, onShow = null) {
         const visit = this.visit;

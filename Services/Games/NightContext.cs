@@ -25,6 +25,9 @@ public sealed class NightContext
     private TeamScore? _score;
     private IReadOnlyList<PlayerNote> _players = [];
 
+    /// <summary>Whether the night runs on the real AI (see <see cref="NightAi"/>). Server only: no request or screen is told.</summary>
+    public bool UsesAi { get; init; }
+
     /// <summary>Publishes a <see cref="FactMerge.Replace"/> fact: the last write of the night wins.</summary>
     public void Set<T>(NightFact<T> fact, T value) where T : notnull
     {

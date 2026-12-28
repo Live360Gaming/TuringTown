@@ -24,6 +24,16 @@ public sealed class SpeechOptions
     /// <summary>The speech service's address (Kokoro).</summary>
     public string Endpoint { get; set; } = "http://127.0.0.1:5301";
 
+    /// <summary>
+    /// The app starts the speech service itself, from <see cref="ServiceDirectory"/>, and keeps it running (see
+    /// <see cref="SpeechServiceHost"/>). On in the image that carries the voice (the Dockerfile's <c>with-voice</c> stage); off
+    /// when someone runs <c>npm run serve</c> beside the app.
+    /// </summary>
+    public bool StartService { get; set; }
+
+    /// <summary>Where the speech service is installed: <c>tools/Narration</c> with its packages and the model.</summary>
+    public string ServiceDirectory { get; set; } = "/speech";
+
     /// <summary>The longest a clip may take to make; a slower one is dropped and the words are only shown.</summary>
     [Range(1000, 60000)]
     public int TimeoutMs { get; set; } = 15000;

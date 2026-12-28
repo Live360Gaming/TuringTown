@@ -8,6 +8,9 @@ publish `ghcr.io/live360gaming/turingtown:vX.Y.Z` → verify the tag resolves to
 deploy that **digest** → confirm Azure holds the digest → require HTTP 200 on `/` and `/api/test`.
 The Deployments tab records the result and links to the live URL.
 
+The repository variable `SPEECH_VOICE=true` publishes the image with the voice in it (see "In production" in
+[narration.md](narration.md#in-production)); without it the image is the plain app.
+
 ## Cut a release
 
 1. Pick the commit on `main` and confirm CI is green for that exact SHA:

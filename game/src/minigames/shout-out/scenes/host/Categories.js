@@ -18,6 +18,7 @@ export class ShoutOutHostCategories extends HostStage {
         else this.setInstruction(`Choose up to ${maxPicks} on your phone`);
 
         const w = 360, h = 110, gapX = 30, gapY = 30, cols = 3;
+        const rows = Math.ceil(categories.length / cols);
         categories.forEach((category, i) => {
             const row = Math.floor(i / cols);
             const inRow = Math.min(cols, categories.length - row * cols);
@@ -31,9 +32,11 @@ export class ShoutOutHostCategories extends HostStage {
             for (let size = 30; name.height > h - 16 && size > 20; ) name.setFontSize(size -= 2);
         });
 
-        this.platedText(HOST_CENTER_X, 590, 'The two most picked make the cut, plus one wildcard.',
+        // Right under the choices, so the town cast's caption has the bottom to itself.
+        this.platedText(HOST_CENTER_X, this.headerBottom + 40 + rows * (h + gapY) + 24, 'The two most picked make the cut, plus one wildcard.',
             textStyle('bodyOnArt', {fontSize: '26px', color: COLORS.cyan}), {padX: 26, padY: 10});
 
         this.followProgress();
+        this.fillSilence('pick_categories', 'shout-out', {after: 6000});
     }
 }

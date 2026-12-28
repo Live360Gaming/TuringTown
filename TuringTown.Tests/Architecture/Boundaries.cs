@@ -44,9 +44,9 @@ internal sealed partial class Boundaries
 
     /// <summary>
     /// The narration categories the night itself owns: the Finale's goodbye, and the town cast's gags in the lobby, as
-    /// the night starts, on the Scoreboard and at the Highlights, and what the night itself teaches (a cue). Every other line belongs to a game.
+    /// the night starts, on the Scoreboard, at the Highlights and while a game waits for its content, and what the night itself teaches (a cue). Every other line belongs to a game.
     /// </summary>
-    public static readonly string[] CoreNarrationCategories = ["goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "scoreboard", "highlights", "cue"];
+    public static readonly string[] CoreNarrationCategories = ["goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "scoreboard", "highlights", "warming_up", "cue"];
 
     /// <summary>The members core contracts may have that are about no game in particular. Any other member is listed.</summary>
     public static readonly Dictionary<Type, string[]> CoreMembers = new()
@@ -54,7 +54,7 @@ internal sealed partial class Boundaries
         [typeof(IGameEngine)] = ["GameKey", "GameId", "PlayAsync", "Cancel", "HandleAsync"],
         [typeof(GameResult)] = ["Completed", "Awards", "Unmasked", "SeatPoints", "Failed", "Highlights", "Accolades"],
         [typeof(NightContext)] = ["MaxHighlights", "MaxHighlightLength", "SetPlan", "StartGame", "SetScore", "AddHighlight", "Snapshot",
-            "Set", "Add", "TryGet", "GetOrDefault", "Items"],
+            "Set", "Add", "TryGet", "GetOrDefault", "Items", "UsesAi"],
         [typeof(AiCalls)] = ["Plan", "All", "Get", "Request", "AddDefaults"],
         // A game keeps what lives as long as the room in GameMemory<T>(gameKey), never in a member of its own.
         [typeof(Models.Room)] =

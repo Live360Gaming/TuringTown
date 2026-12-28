@@ -14,7 +14,7 @@ namespace TuringTown.Services.Games;
 /// (<see cref="ShoutOutBotPolicy"/>), not by a model. Lock order is engine gate first, then the room's lock. Broadcasts
 /// are never sent while a lock is held.
 /// </summary>
-public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasActions
+public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasActions, IPreparesContent
 {
     private enum Phase
     {
@@ -37,6 +37,14 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
     private readonly IRandomSource _random;
     private readonly EngineKit _kit;
     private CancellationTokenSource _cts => _kit.Lifetime;
+
+    // The AI's categories and the questions for them, and how many the AI wrote (each set before its task completes).
+    private Task<IReadOnlyList<TriviaCategory>>? _offering;
+    private Task<IReadOnlyList<TriviaQuestion>>? _writing;
+    private int _aiCategories;
+    private int _aiQuestions;
+    // The vote started on built-in categories, so the questions for the AI's are not written any more.
+    private volatile bool _offerTooLate;
 
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
@@ -94,6 +102,23 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
 
     public void Dispose() => _kit.Dispose();
 
+    /// <summary>The AI's categories, then the questions for them, written while the room is still elsewhere.</summary>
+    public void Prepare()
+    {
+        if (_offering is not null) return;
+        _offering = EngineKit.Observed(OfferCategoriesAsync());
+        _writing = EngineKit.Observed(WriteForOfferAsync(_offering));
+
+        // The questions for the AI's own categories, unless the vote has started without them.
+        async Task<IReadOnlyList<TriviaQuestion>> WriteForOfferAsync(Task<IReadOnlyList<TriviaCategory>> offering)
+        {
+            IReadOnlyList<TriviaCategory> made = await offering;
+            return _offerTooLate ? [] : await GenerateAsync(made, QuestionCount * 2);
+        }
+    }
+
+    private int QuestionCount => Math.Max(1, _opt.Questions);
+
     // ---------------------------------------------------------------- the game
 
     public async Task<GameResult> PlayAsync()
@@ -103,27 +128,30 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
             await _broadcaster.RosterChanged(_room);
 
             // The AI makes up this game's categories, then writes the questions across every one on offer (twice as many
-            // as needed) during the opening and the category vote. Both are short, so a slow AI does not hold the room up:
-            // the vote starts on built-in categories, and the questions on built-in ones until the AI's are ready.
-            int total = Math.Max(1, _opt.Questions);
-            bool tooLate = false;
-            Task<IReadOnlyList<TriviaCategory>> offering = OfferCategoriesAsync();
-            Task<IReadOnlyList<TriviaQuestion>> generating = WriteForOfferAsync();
+            // as needed), before the game or, at the latest, during the opening and the category vote. A slow AI does not hold
+            // the room up: the vote starts on built-in categories, and the questions on built-in ones until the AI's are ready.
+            int total = QuestionCount;
+            Prepare();
+            Task<IReadOnlyList<TriviaCategory>> offering = _offering!;
+            Task<IReadOnlyList<TriviaQuestion>> generating = _writing!;
 
             await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
             IReadOnlyList<TriviaCategory> offered;
-            if (await _clock.ContentReadyAsync(offering)) offered = await offering;
+            bool made = await _clock.ContentReadyAsync(offering, _night);
+            if (made) offered = await offering;
             else
             {
-                tooLate = true;
+                _offerTooLate = true;
                 offered = TriviaCategories.Offer([], CategoryCount, _random);
-                generating = GenerateAsync(offered, total * 2);
+                generating = EngineKit.Observed(GenerateAsync(offered, total * 2));
             }
+            ContentLog.Report(_logger, _room.Code, "Shout Out categories", _night, made, made ? _aiCategories : 0, offered.Count);
             lock (_gate) _offered = offered;
             IReadOnlyList<string> chosen = await RunCategoriesAsync(offered);
             // A question the built-in bank filled in for an AI-made category carries its genre.
             string[] wanted = [.. chosen, .. offered.Where(c => chosen.Contains(c.Id)).Select(TriviaCategories.GenreOf)];
-            bool generated = await _clock.ContentReadyAsync(generating);
+            bool generated = await _clock.ContentReadyAsync(generating, _night);
+            ContentLog.Report(_logger, _room.Code, "Shout Out questions", _night, generated, generated ? _aiQuestions : 0, total);
             List<TriviaQuestion> questions =
                 [.. Order(generated ? await generating : await CompleteAsync([], offered, total * 2), wanted, total, _random)];
 
@@ -136,19 +164,13 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
                 {
                     generated = true;
                     UseFrom(i + 1, await generating);
+                    ContentLog.ReportLate(_logger, _room.Code, "Shout Out questions", _night, _aiQuestions);
                 }
                 if (i + 1 < questions.Count) reading = ReadAloudAsync(questions[i + 1]);
                 await RunQuestionAsync(i, questions.Count, questions[i], doubled: i >= questions.Count - _opt.DoubleQuestions, now);
             }
 
             await RunResultsAsync();
-
-            // The questions for the AI's own categories, unless the vote has started without them.
-            async Task<IReadOnlyList<TriviaQuestion>> WriteForOfferAsync()
-            {
-                IReadOnlyList<TriviaCategory> made = await offering;
-                return tooLate ? [] : await GenerateAsync(made, total * 2);
-            }
 
             // The AI's questions came in mid-game: they take over from question `from` on.
             void UseFrom(int from, IReadOnlyList<TriviaQuestion> late)
@@ -211,6 +233,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         }
 
         IReadOnlyList<TriviaCategory> offered = TriviaCategories.Offer(made, count, _random);
+        _aiCategories = offered.Count(made.Contains);
         memory.RecentCategories = offered.Where(c => c.Genre is not null).Select(c => c.Name).ToArray();
         return offered;
     }
@@ -245,6 +268,7 @@ public sealed partial class ShoutOutEngine : IGameEngine, IHasPause, IHasTutoria
         TriviaRequest request = new(categories, _night?.GetOrDefault(NightFacts.RoomEras, []) ?? [], count, policy);
         IReadOnlyList<TriviaQuestion> questions = BuiltInTrivia.Complete(generated, request, _random);
         int kept = questions.Count(generated.Contains);
+        if (generated.Count > 0) _aiQuestions = kept;
         if (kept < generated.Count)
             _logger.LogWarning("Room {Room}: {Rejected} of {Total} generated trivia questions were rejected", _room.Code, generated.Count - kept, generated.Count);
         if (generated.Count > 0 && kept < count) AiFallback.Count("trivia_topup");

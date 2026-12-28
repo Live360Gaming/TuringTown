@@ -19,7 +19,7 @@ export class ShoutOutHostAnswerReveal extends HostStage {
         showQuestionHeader(this, data);
         // Nobody buzzed at all: the town cast fills the silence. After a buzz it chimes in now and then.
         if (attempts.length === 0) this.sayGag('nobody_buzzed', 'shout-out', 300);
-        else if (Math.random() < BUZZ_GAG_CHANCE) this.sayGag(attempts.some(a => a.correct) ? 'buzz_right' : 'buzz_wrong', 'shout-out', 900);
+        else if (Math.random() < BUZZ_GAG_CHANCE) this.sayGag(attempts.some(a => a.correct) ? 'buzz_right' : 'buzz_wrong', 'shout-out', 400);
         const wrong = new Set(attempts.filter(a => !a.correct && a.optionId).map(a => a.optionId));
         const bottom = drawQuestion(this, data.text ?? '');
         const cards = drawOptions(this, data.options ?? [], bottom + 20,

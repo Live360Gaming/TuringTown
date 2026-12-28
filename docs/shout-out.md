@@ -25,8 +25,8 @@ Tutorial → Categories → (Question ⇄ Buzzed → AnswerReveal) × Questions 
 ## Rules
 
 - **Categories.** The two most picked (ties at random) plus one wildcard. The questions were written for every category
-  on offer during the tutorial and the vote (twice as many as needed), and the vote picks among them. Nobody waits for
-  the AI beyond `GameClock.ContentWait` (4 s): categories that are late are replaced by built-in ones (and the questions
+  on offer before the game starts or, at the latest, during the tutorial and the vote (twice as many as needed), and the vote picks among them. Nobody waits for
+  the AI beyond `GameClock.ContentWait` (4 s; `AiContentWait`, 9 s, on a night with the real AI): categories that are late are replaced by built-in ones (and the questions
   written for those), and the game starts on built-in questions until the generated ones are ready.
 - **Buzzing.** The first buzz the server receives once buzzing is open wins. A buzz before then is refused and
   freezes the player until `EarlyBuzzLockoutMs` after the opening (not after the press), so mashing is always slower than

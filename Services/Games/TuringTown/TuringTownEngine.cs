@@ -17,7 +17,7 @@ namespace TuringTown.Services.Games;
 /// Lock order is always engine gate first, then the room's lock (the room never calls back into the engine).
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
-public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasChat, IRevealsSeats
+public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasChat, IRevealsSeats, IPreparesContent
 {
     private sealed class ContentUnavailableException : Exception { }
 
@@ -44,6 +44,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
     private Task _archiveTask = Task.CompletedTask;
+    private Task<IReadOnlyList<string>>? _planned;
 
     // Everything the partials keep about the game is guarded by _gate.
     private readonly object _gate = new();
@@ -100,26 +101,38 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
 
     public void Dispose() => _kit.Dispose();
 
+    /// <summary>The prompts, written while the room is still elsewhere (they depend on nothing but the tone).</summary>
+    public void Prepare() => _planned ??= EngineKit.Observed(PlanPromptsAsync());
+
     // ---------------------------------------------------------------- the game loop
 
     public async Task<GameResult> PlayAsync()
     {
         Side? won = null;
+        // The engine may have been made a whole game ago: whoever left since then was never in this one.
+        lock (_gate) _present = ConnectedHumans();
         try
         {
             await _broadcaster.RosterChanged(_room);
 
-            // The prompts are written during the hook. That is short, so a slow AI does not hold the room up: a round whose
-            // prompt is not ready is played on a built-in one, and the AI's come in from the next round.
-            Task<IReadOnlyList<string>> planned = PlanPromptsAsync();
+            // The prompts are written before the game or, at the latest, during the hook. A slow AI does not hold the room up: a
+            // round whose prompt is not ready is played on a built-in one, and the AI's come in from the next round.
+            Prepare();
+            Task<IReadOnlyList<string>> planned = _planned!;
             Task<string?> last = Task.FromResult<string?>(null);
             await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
-            await _clock.ContentReadyAsync(planned);
+            bool ready = await _clock.ContentReadyAsync(planned, _night);
+            ContentLog.Report(_logger, _room.Code, "Turing Town prompts", _night, ready, ready ? (await planned).Count : 0, _opt.Rounds);
 
             Side winner = Side.Ai;
             bool skipped = false;
             for (int round = 1; round <= _opt.Rounds; round++)
             {
+                if (!ready && planned.IsCompletedSuccessfully)
+                {
+                    ready = true;
+                    ContentLog.ReportLate(_logger, _room.Code, "Turing Town prompts", _night, (await planned).Count);
+                }
                 await RunWritingAsync(round, await NextPromptAsync(planned, round == _opt.Rounds ? last : null), skipped);
 
                 // The host writes the last prompt from everything the room wrote, while it plays the round before.

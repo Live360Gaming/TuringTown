@@ -8,6 +8,7 @@ import {NarrationService} from './service.js';
 import {LiveSpeech} from './live.js';
 import {serverBase} from '../network.js';
 import {createPausableTimers} from '../pausableTimers.js';
+import {nightCues} from '../cues.js';
 
 const REGISTRY_KEY = 'narration';
 const DUCK_OWNER = 'narration';
@@ -95,10 +96,17 @@ export function playSpeech(game, id) {
     return speech.play(id);
 }
 
+/** Whether anyone is talking: a recorded line (or one waiting) or a clip read aloud. */
+export const someoneSpeaks = game => getNarration(game).busy || !!game.registry.get(SPEECH_KEY)?.current;
+
 /** Stops stale lines as the server moves the game on. Returns a function that stops following and goes quiet. */
 export function followNarration(game, session) {
     const narration = getNarration(game);
-    const onState = state => narration.enterScope(scopeFor(state, gameFor(state?.gameId)?.narrationScope));
+    const onState = state => {
+        narration.enterScope(scopeFor(state, gameFor(state?.gameId)?.narrationScope));
+        // The night is over (or has not begun): the next one teaches out loud again.
+        if (state?.stage === 'Lobby') nightCues().forget();
+    };
     session.on('state', onState);
     if (session.state) onState(session.state);
     return () => {

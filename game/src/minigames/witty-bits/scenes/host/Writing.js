@@ -23,6 +23,8 @@ export class WittyBitsHostWriting extends HostStage {
         const left = this.session.msLeft();
         if (left != null && left > HURRY_MS) this.sayGag('writing_hurry', 'witty-bits', left - HURRY_MS);
 
+        this.fillSilence('witty_writing', 'witty-bits', {after: lastBit ? 14000 : 22000});
+
         let top = this.headerBottom + 34;
         if (lastBit) {
             const prompt = this.session.state.data?.assignments?.[0]?.text ?? '';
