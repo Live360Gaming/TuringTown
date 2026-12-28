@@ -123,8 +123,8 @@ internal static class PlaygroundApp
     }
 
     /// <summary>
-    /// The blind test: round after round of cards with no chat, and you say which one the AI wrote. Ends with how often you
-    /// were right, next to what guessing would score. Each round is a fresh game, so nothing carries over.
+    /// The blind test: round after round of cards with no chat, and you say which ones the AI wrote. As in the game that is
+    /// one or two of them, unless --bots says how many. Ends with how many of your picks were right, next to what guessing would score. Each round is a fresh game, so nothing carries over.
     /// </summary>
     private static async Task BlindTestAsync(Options opt, Agents agents)
     {
@@ -132,7 +132,8 @@ internal static class PlaygroundApp
         double chance = 0;
         for (int round = 1; round <= opt.Cards; round++)
         {
-            Session session = new(opt, agents);
+            int bots = opt.Bots ?? Random.Shared.Next(1, 3);
+            Session session = new(opt with { Bots = bots }, agents);
             session.StartRound(null, print: false);
             Out.Note($"--- {round} of {opt.Cards} ---");
             foreach (string human in session.Humans)
@@ -142,33 +143,33 @@ internal static class PlaygroundApp
                 if (Console.ReadLine() is { Length: > 0 } text) session.Answer(human, text);
             }
             await session.DealAsync(print: true);
-            Console.Write("Which card did the AI write? (Enter to skip)> ");
+            Console.Write("Which cards did an AI write? (their numbers, or Enter to skip)> ");
             string? line = Console.ReadLine();
             if (line is null) break;
-            bool? wasAi = session.WasAi(line.Trim());
-            Out.Note($"{(wasAi is null ? "Skipped." : wasAi.Value ? "Right!" : "Fooled.")} The AI wrote {session.AiCardIds}.");
-            if (wasAi is null) continue;
-            guesses++;
-            if (wasAi.Value) right++;
-            chance += opt.Bots / (double)(opt.Bots + opt.Humans);
+            bool[] picks = line.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Distinct().Select(session.WasAi).OfType<bool>().ToArray();
+            int found = picks.Count(wasAi => wasAi);
+            Out.Note($"{(picks.Length == 0 ? "Skipped." : found == picks.Length ? "Right!" : found == 0 ? "Fooled." : $"{found} of {picks.Length} right.")} The AI wrote {session.AiCardIds}.");
+            guesses += picks.Length;
+            right += found;
+            chance += picks.Length * bots / (double)(bots + opt.Humans);
         }
 
-        if (guesses > 0) Out.Note($"You found the AI {right} of {guesses} times ({right / (double)guesses:P0}); guessing finds it {chance / guesses:P0}.");
+        if (guesses > 0) Out.Note($"{right} of your {guesses} picks were an AI's ({right / (double)guesses:P0}); guessing gets {chance / guesses:P0}.");
         agents.PrintUsage();
     }
 }
 
 /// <summary>Command-line options.</summary>
-internal sealed record Options(AiProvider Provider, int Humans, int Bots, ContentPolicy Policy, string? Script, int Openers, int Cards, bool Write, bool ShowPrompts, bool ShowUsage, bool Pace)
+internal sealed record Options(AiProvider Provider, int Humans, int? Bots, ContentPolicy Policy, string? Script, int Openers, int Cards, bool Write, bool ShowPrompts, bool ShowUsage, bool Pace)
 {
     public const string Usage = """
         dotnet run --project TuringTown.Playground -- [options]
           --provider scripted|foundry   which bots (default: Ai:Provider from appsettings and user secrets)
           --humans <n>                  how many humans you play (default 3)
-          --bots <n>                    how many bots (default 1)
+          --bots <n>                    how many bots, each with a card (default 1; with --cards 1 or 2 at random)
           --mature                      mature tone (default family friendly)
           --script <file>               read the input from a file instead of the keyboard
-          --cards <n>                   a blind test: n rounds of cards, you guess the AI's, then your score against chance
+          --cards <n>                   a blind test: n rounds of cards, you pick the AI's, then your score against chance
           --write                       with --cards: write the humans' cards yourself (otherwise built-in answers)
           --openers <n>                 play n fresh games and print each bot's first line, then stop
           --show-prompts                print every prompt sent to the model
@@ -178,7 +179,8 @@ internal sealed record Options(AiProvider Provider, int Humans, int Bots, Conten
     public static Options Parse(string[] args)
     {
         AiProvider? provider = null;
-        int humans = 3, bots = 1, openers = 0, cards = 0;
+        int humans = 3, openers = 0, cards = 0;
+        int? bots = null;
         bool mature = false, prompts = false, usage = false, pace = true, write = false;
         string? script = null;
 
@@ -407,7 +409,7 @@ internal sealed class Session
         _agents = agents;
         _prompts = new Queue<string>(TownPrompts.Shuffled(opt.Policy));
         // Bots and humans in a random order, as in the game, so a seat number gives nothing away.
-        foreach (bool isBot in Enumerable.Repeat(false, opt.Humans).Concat(Enumerable.Repeat(true, opt.Bots)).OrderBy(_ => Random.Shared.Next()))
+        foreach (bool isBot in Enumerable.Repeat(false, opt.Humans).Concat(Enumerable.Repeat(true, opt.Bots ?? 1)).OrderBy(_ => Random.Shared.Next()))
             _seats.Add(new Seat(Guid.NewGuid(), Aliases.PickRandom(_seats.Select(x => x.Alias)).Name, isBot));
         Speaker = _seats.First(x => !x.IsBot).Alias;
     }

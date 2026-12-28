@@ -41,10 +41,10 @@
     {"game": "shout-out", "stage": "Results", "clients": ["tv", "phone"]}
   ],
   "roomSizes": {
-    "comment": "What the sizes mode must capture: Turing Town in the biggest and the smallest room. cards and aiCards are what round 1's Lineup must hold (with 2 players only one of the two bots writes each round).",
+    "comment": "What the sizes mode must capture: Turing Town in the biggest and the smallest room. cards are the numbers of cards round 1's Lineup may hold (one or both of the two bots write in a round).",
     "rooms": [
-      {"humans": 4, "bots": 1, "cards": 5, "aiCards": 1},
-      {"humans": 2, "bots": 2, "cards": 3, "aiCards": 1}
+      {"humans": 4, "bots": 2, "cards": [5, 6]},
+      {"humans": 2, "bots": 2, "cards": [3, 4]}
     ],
     "tvViewports": ["tv-1920x1080", "4x3-1024x768"],
     "phoneViewports": ["small-320x568", "iphone14-390x844", "landscape-844x390"],

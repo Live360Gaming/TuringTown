@@ -87,7 +87,7 @@ public class BotMoodTests
             o.BotMessagesPerRound = 2;
             o.LineupSeconds = 30;
             o.BotMentionIgnorePercent = 0;
-        });
+        }, bots: 1);
         h.Agent.Chat = r => r.Mentions.Count > 0 ? "excuse me??" : null;
         await h.ToLineupAsync();
         PlayerSeat bot = h.Room.GetSeats().First(s => s.IsBot);
@@ -118,7 +118,7 @@ public class BotMoodTests
     public async Task An_accusation_is_forgotten_when_the_next_rounds_chat_opens()
     {
         // Accused in round 1, and the bot never says anything, so only the new chat can end the mood (it lasts 90 s).
-        Harness h = new(humans: 2, o => o.BotMessagesPerRound = 2);
+        Harness h = new(humans: 2, o => o.BotMessagesPerRound = 2, bots: 1);
         await h.ToLineupAsync();
         PlayerSeat bot = h.Room.GetSeats().First(s => s.IsBot);
         Assert.Null(await h.Engine.SendChatAsync(h.Humans[0].Id, $"@{bot.Alias} you sound like a bot"));
@@ -133,7 +133,7 @@ public class BotMoodTests
     [Fact]
     public async Task A_close_round_moves_one_bot_only()
     {
-        Harness h = new(humans: 5, o => o.BotMessagesPerRound = 1);
+        Harness h = new(humans: 5, o => { o.BotMessagesPerRound = 1; o.TwoAiRoundPercent = 100; });
         await h.ToLineupAsync();
         await h.PickAsync(h.Humans[0], h.AiCards[0]);
         await h.PickAsync(h.Humans[1], h.CardOf(h.Humans[0]));
@@ -148,7 +148,7 @@ public class BotMoodTests
     [Fact]
     public async Task A_round_decided_by_one_pick_leaves_a_bot_wired()
     {
-        Harness h = new(humans: 3, o => o.BotMessagesPerRound = 1);
+        Harness h = new(humans: 3, o => o.BotMessagesPerRound = 1, bots: 1);
         await h.ToLineupAsync();
         await h.PickAsync(h.Humans[0], h.AiCards[0]);
         await h.PickAsync(h.Humans[1], h.CardOf(h.Humans[0]));

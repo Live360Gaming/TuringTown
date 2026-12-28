@@ -25,12 +25,16 @@ public sealed partial class TuringTownEngine
     private string _prompt = "";
 
     private Card[] _cards = [];
-    private readonly Dictionary<Guid, string> _picks = [];
+
+    // What each human has marked, and how long those who locked in took. Marks that were never locked in still count when
+    // the time runs out, at the least they can pay.
+    private readonly Dictionary<Guid, string[]> _picks = [];
+    private readonly Dictionary<Guid, int> _lockedMs = [];
     private readonly HashSet<Guid> _botsPicked = [];
     private bool _picking;
 
-    // A Lineup with a chat, before its minimum time is over: it does not end yet, even when everyone has picked.
-    private bool _heldOpen;
+    // How many of each round's cards are an AI's (one or two). Never sent, and never written to a log during the game.
+    private readonly int[] _aiCards;
 
     private readonly List<PlayedRound> _played = [];
     private readonly SeatPoints _points = new();
@@ -55,16 +59,27 @@ public sealed partial class TuringTownEngine
     }
 
     /// <summary>
-    /// The bots that have a card this round. The night may seat more bots than Turing Town needs (2 for 2 humans, for the
-    /// other games); with a card each, half the table would be the AI's and guessing would do. So only as many as
-    /// <see cref="BotCountFor"/> says write, and they take turns.
+    /// The bots that have a card this round: one or two of them (see <see cref="PlanAiCards"/>), taking turns when it is one.
+    /// A bot with no card looks like any other seat: it counts as done with the others.
     /// </summary>
     private PlayerSeat[] WritingBots(int round)
     {
         IReadOnlyList<PlayerSeat> seats = _room.GetSeats();
         PlayerSeat[] bots = seats.Where(s => s.IsBot).OrderBy(s => s.Id).ToArray();
-        int writing = Math.Min(bots.Length, BotCountFor(seats.Count - bots.Length));
+        int writing = Math.Min(bots.Length, _aiCards[Math.Clamp(round, 1, _aiCards.Length) - 1]);
         return Enumerable.Range(0, writing).Select(i => bots[(round - 1 + i) % bots.Length]).ToArray();
+    }
+
+    /// <summary>
+    /// How many AI's cards each round has, at random. A game has rounds with one and rounds with two, so that neither can be
+    /// taken for granted, unless <paramref name="twoPercent"/> is 0 or 100.
+    /// </summary>
+    internal static int[] PlanAiCards(int rounds, int twoPercent, IRandomSource random)
+    {
+        int[] plan = Enumerable.Range(0, Math.Max(1, rounds)).Select(_ => random.NextDouble() * 100 < twoPercent ? 2 : 1).ToArray();
+        if (twoPercent is > 0 and < 100 && plan.Length > 1 && plan.Distinct().Count() == 1)
+            plan[random.Next(0, plan.Length)] = plan[0] == 1 ? 2 : 1;
+        return plan;
     }
 
     // ---------------------------------------------------------------- writing
@@ -137,6 +152,7 @@ public sealed partial class TuringTownEngine
                 .Select((a, i) => new Card((i + 1).ToString(), a.Key, a.Value, seats[a.Key].IsBot))
                 .ToArray();
             _picks.Clear();
+            _lockedMs.Clear();
             _botsPicked.Clear();
             int needed = seats.Values.Count(s => !s.IsBot && s.Connected) > 1 ? 2 : 1;
             if (_cards.Count(c => !c.WasAi) >= needed) return true;
@@ -149,50 +165,45 @@ public sealed partial class TuringTownEngine
     private async Task RunLineupAsync(int round)
     {
         bool chat = round >= _opt.ChatFromRound;
-        TimeSpan duration = TimeSpan.FromSeconds(round >= _opt.Rounds ? _opt.FinalLineupSeconds : chat ? _opt.LineupSeconds : _opt.QuietLineupSeconds);
+        TimeSpan duration = LineupTime(round);
         LineupData data;
         lock (_gate)
         {
             _picking = true;
-            _heldOpen = chat;
             _stageDone.Reset();
             OpenChat(chat);
-            data = new LineupData(round, _opt.Rounds, _prompt, _opt.ValueOf(round), chat, _cards.Count(c => c.WasAi), _cards.Select(c => new LineupCard(c.Id, c.Text)).ToArray());
+            CardScoring.Rules rules = RulesOf(round);
+            LineupScoring scoring = new((int)duration.TotalMilliseconds, _opt.FullPointsMs, CardScoring.Points(1, 0, rules.Least, rules), rules.WrongCost);
+            data = new LineupData(round, _opt.Rounds, _prompt, rules.Value, chat, scoring, _cards.Select(c => new LineupCard(c.Id, c.Text)).ToArray());
         }
 
         await _stages.EnterAsync(TuringTownStages.Lineup, round, 0, duration, data);
         await TellOwnCardsAsync();
         await UpdateProgressAsync();
 
-        // Everyone has picked: on to the reveal, but a chat gets its time first (and players may still change their minds).
+        // Everyone has locked in: on to the reveal.
         await _clock.RunStageAsync(duration, _stageDone.Task, ct => chat
-            ? [ReleaseAfterMinimumAsync(ct), .. BotSeats().Select(bot => BotPickAsync(bot, duration, ct)), .. WritingBots(round).Select(bot => BotChatLoopAsync(bot, round, ct))]
+            ? [.. BotSeats().Select(bot => BotPickAsync(bot, duration, ct)), .. WritingBots(round).Select(bot => BotChatLoopAsync(bot, round, ct))]
             : BotSeats().Select(bot => BotPickAsync(bot, duration, ct)));
-        lock (_gate)
-            _heldOpen = false;
     }
 
-    /// <summary>
-    /// Lets the Lineup end early once its minimum time is over. Who is done is counted then, not before: a player whose
-    /// phone dropped for a moment and came back still gets their time to pick.
-    /// </summary>
-    private async Task ReleaseAfterMinimumAsync(CancellationToken ct)
+    private TimeSpan LineupTime(int round) => TimeSpan.FromSeconds(
+        round >= _opt.Rounds ? _opt.FinalLineupSeconds : round >= _opt.ChatFromRound ? _opt.LineupSeconds : _opt.QuietLineupSeconds);
+
+    private CardScoring.Rules RulesOf(int round) => _opt.RulesOf(round, _room.GetSeats().Count(s => !s.IsBot));
+
+    /// <summary>A player marks the cards they think an AI wrote. They can change them until they lock in.</summary>
+    public Task<string?> PickAsync(Guid playerId, IReadOnlyList<string?>? cardIds) => Task.FromResult(Mark(playerId, cardIds, lockIn: false));
+
+    /// <summary>A player locks in their cards. It is final: how long they took decides what a right one pays.</summary>
+    public async Task<string?> LockInAsync(Guid playerId, IReadOnlyList<string?>? cardIds)
     {
-        try
-        {
-            await _clock.Delay(TimeSpan.FromSeconds(_opt.LineupMinSeconds), ct);
-            lock (_gate)
-                _heldOpen = false;
-            await UpdateProgressAsync();
-        }
-        catch (OperationCanceledException)
-        {
-            // The Lineup ended first.
-        }
+        if (Mark(playerId, cardIds, lockIn: true) is { } error) return error;
+        await UpdateProgressAsync();
+        return null;
     }
 
-    /// <summary>A player picks the card they think the AI wrote. They can change it until the Lineup ends.</summary>
-    public async Task<string?> PickAsync(Guid playerId, string? cardId)
+    private string? Mark(Guid playerId, IReadOnlyList<string?>? cardIds, bool lockIn)
     {
         if (!_kit.TryGetHuman(playerId, out _)) return EngineKit.UnknownPlayer;
         if (_clock.IsPaused) return "The game is paused.";
@@ -200,14 +211,15 @@ public sealed partial class TuringTownEngine
         lock (_gate)
         {
             if (_room.State.Stage != TuringTownStages.Lineup || !_picking) return "Picking is over.";
-            Card? card = _cards.FirstOrDefault(c => c.Id == cardId);
-            if (card is null) return "Pick one of the cards.";
-            if (card.Author == playerId) return "That one is yours. Pick another.";
-            _picks[playerId] = card.Id;
+            if (_lockedMs.ContainsKey(playerId)) return "You are already locked in.";
+            string[] ids = (cardIds ?? []).OfType<string>().Distinct().ToArray();
+            if (cardIds is null || ids.Length > _cards.Length || ids.Any(id => _cards.All(c => c.Id != id)) || (lockIn && ids.Length == 0)) return "Pick one of the cards.";
+            if (_cards.Any(c => c.Author == playerId && ids.Contains(c.Id))) return "That one is yours. Pick another.";
+            _picks[playerId] = ids;
+            // The stage's own clock, so a pause does not count.
+            if (lockIn) _lockedMs[playerId] = (int)(LineupTime(_room.State.Round) - (TimeLeft(TuringTownStages.Lineup) ?? TimeSpan.Zero)).TotalMilliseconds;
+            return null;
         }
-
-        await UpdateProgressAsync();
-        return null;
     }
 
     // ---------------------------------------------------------------- the reveal
@@ -216,7 +228,7 @@ public sealed partial class TuringTownEngine
     private async Task<Side> RunRevealAsync(int round)
     {
         bool final = round >= _opt.Rounds;
-        int value = _opt.ValueOf(round);
+        double durationMs = LineupTime(round).TotalMilliseconds;
         LineupRevealData data;
         Side winner;
         lock (_gate)
@@ -225,9 +237,14 @@ public sealed partial class TuringTownEngine
             Dictionary<Guid, PlayerSeat> seats = _room.GetSeats().ToDictionary(s => s.Id);
             CardScoring.Card[] cards = _cards.Select(c => new CardScoring.Card(c.Id, c.Author, c.WasAi)).ToArray();
 
+            CardScoring.Rules rules = RulesOf(round);
+            Dictionary<Guid, CardScoring.Pick> picks = _picks.Where(p => p.Value.Length > 0).ToDictionary(p => p.Key, p => new CardScoring.Pick(p.Value,
+                _lockedMs.TryGetValue(p.Key, out int took) ? CardScoring.Speed(took, durationMs, _opt.FullPointsMs, rules.Least) : rules.Least));
+
             // Someone who has left did not miss; they were not there.
-            int players = seats.Values.Count(s => !s.IsBot && (s.Connected || _picks.ContainsKey(s.Id)));
-            CardScoring.Score score = CardScoring.Round(cards, _picks, players, value);
+            int players = seats.Values.Count(s => !s.IsBot && (s.Connected || picks.ContainsKey(s.Id)));
+            CardScoring.Score score = CardScoring.Round(cards, picks, players, rules, verdict: final);
+            int[] catches = _lockedMs.Where(l => cards.Any(c => c.WasAi && _picks[l.Key].Contains(c.Id))).Select(l => l.Value).ToArray();
             string? accused = final ? CardScoring.Accused(cards, score.Picks, id => _suspicion[id]) : null;
             winner = _cards.FirstOrDefault(c => c.Id == accused) is { WasAi: true } ? Side.Humans : Side.Ai;
 
@@ -237,10 +254,11 @@ public sealed partial class TuringTownEngine
             foreach (Card card in _cards) _suspicion.Add(card.Author, score.Picks[card.Id]);
             _played.Add(new PlayedRound(round, _prompt, _cards, score, players));
 
-            data = new LineupRevealData(round, _opt.Rounds, _prompt, value,
+            data = new LineupRevealData(round, _opt.Rounds, _prompt, rules.Value,
                 _cards.Select(c => new RevealedCard(c.Id, c.Text, score.Picks[c.Id], c.WasAi)).ToArray(), score.Spotted, players)
             {
                 Final = final,
+                FastestMs = catches.Length > 0 ? catches.Min() : null,
                 NextValue = final ? null : _opt.ValueOf(round + 1),
                 Accused = accused
             };
@@ -250,7 +268,7 @@ public sealed partial class TuringTownEngine
 
         // The whole room is about to see this, so the AI team may remember it for the rest of the night.
         foreach (RevealedCard card in data.Cards.Where(c => c.WasAi))
-            _night?.AddHighlight($"Turing Town: an AI answered \"{card.Text}\" to \"{data.Prompt}\" and {data.Spotted} of {data.Players} players spotted it.");
+            _night?.AddHighlight($"Turing Town: an AI answered \"{card.Text}\" to \"{data.Prompt}\" and {card.Picks} of {data.Players} players spotted it.");
 
         TimeSpan duration = TimeSpan.FromSeconds(_opt.RevealSeconds);
         await _stages.EnterAsync(TuringTownStages.Reveal, round, 0, duration, data);
@@ -324,11 +342,11 @@ public sealed partial class TuringTownEngine
     {
         foreach (PlayedRound r in _played)
         {
-            int picks = r.Score.Picks.Values.Sum();
+            (int right, int picks) = r.Score.Found;
             if (picks == 0) continue;
             double chance = r.Cards.Count(c => c.WasAi) / (double)Math.Max(1, r.Cards.Count - 1);
             _logger.LogInformation("Turing Town round {Round}: {Spotted} of {Picks} picks found the AI ({Rate:P0}, chance {Chance:P0}, {Cards} cards)",
-                r.Round, r.Score.Spotted, picks, r.Score.Spotted / (double)picks, chance, r.Cards.Count);
+                r.Round, right, picks, right / (double)picks, chance, r.Cards.Count);
         }
     }
 

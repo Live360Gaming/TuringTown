@@ -1,15 +1,19 @@
 import {buzz} from '../../../../core/haptics.js';
-import {CAN_CHANGE, PlayerStage} from '../../../../core/stage/PlayerStage.js';
+import {PlayerStage} from '../../../../core/stage/PlayerStage.js';
 import {COLORS} from '../../../../core/theme.js';
+import {createTextButton} from '../../../../core/ui/Button.js';
 import {cardGridHeight, createChoiceCard, layoutCardGrid} from '../../../../core/ui/ChoiceCard.js';
 import {PhoneChat, splitForChat} from '../../../../core/ui/PhoneChat.js';
-import {pickCard, sendChat} from '../../api.js';
+import {lockIn, pickCards, sendChat} from '../../api.js';
 import {MentionPicker} from '../../mentions.js';
 import {createPicks} from '../../picks.js';
-import {pickHint, saidThisRound} from '../../rounds.js';
+import {pickHint, saidThisRound, tooManyForAVote, worthNow} from '../../rounds.js';
 
-// Tap the card the AI wrote (never your own). You can change your pick until everyone is done. From the second round on the
-// room's chat sits under the cards, to argue and to bluff in.
+// Under this height a screen with the chat has no room for the Lock in button too (a keyboard is up).
+const ROOM_TO_LOCK_IN = 260;
+
+// Tap every card you think an AI wrote (never your own), then lock in. The button shows what each right one still pays,
+// which falls every second. From the second round on the room's chat sits under the cards.
 export class TuringTownPlayerLineup extends PlayerStage {
     constructor() {
         // The chat has a text box, so ESC must not drop the player out.
@@ -19,11 +23,16 @@ export class TuringTownPlayerLineup extends PlayerStage {
     build() {
         const data = this.session.state.data ?? {};
         this.hint = pickHint(data);
-        this.picks = createPicks(this.session.yours()?.choice ?? null);
+        this.picks = createPicks();
+        this.picks.restore(this.session.yours());
+        this.locking = false;
         this.mentionTimer = null;
         this.promptText = this.addText(data.prompt ?? '', {fontStyle: '800', align: 'center'}).setColor(COLORS.gold);
         this.statusText = this.addText('', {align: 'center'});
         this.cards = [];
+        this.lockBtn = createTextButton(this, 0, 0, '', () => this.lockIn(), {variant: 'primary'});
+        this.setActions([this.lockBtn]);
+        this.showWorth(this.session.msLeft());
 
         this.chat = null;
         this.mentions = null;
@@ -33,7 +42,7 @@ export class TuringTownPlayerLineup extends PlayerStage {
         this.showHint();
         // Which card is this player's own arrives just after the screen opens (only this phone is told).
         this.listen(this.session, 'yours', () => {
-            this.picks.restore(this.session.yours()?.choice);
+            this.picks.restore(this.session.yours());
             this.drawCards();
             this.showHint();
         });
@@ -59,31 +68,87 @@ export class TuringTownPlayerLineup extends PlayerStage {
         const own = this.session.yours()?.answers?.[0] ?? null;
         // Numbered as on the TV, so the room can talk about "number 3".
         this.cards = (this.session.state.data?.cards ?? []).map(({id, text}) => {
-            const card = createChoiceCard(this, `${id}. ${text}${id === own ? ' (yours)' : ''}`, () => this.pick(id), {dim: id === own});
+            const card = createChoiceCard(this, `${id}. ${text}${id === own ? ' (yours)' : ''}`, () => this.tap(id), {dim: id === own});
             card.cardId = id;
-            return card.setPicked(id === this.picks.picked);
+            return card.setPicked(this.picks.selected.includes(id));
         });
     }
 
-    async pick(id) {
-        const visit = this.visit;
-        const ticket = this.picks.send();
-        const taken = await this.send(async () => {
-            await pickCard(this.session, id);
-            if (!this.isCurrent(visit)) return;
-            // Marked even when a newer pick is on its way: if that one is refused, this is the one the server has.
-            this.picks.take(ticket, id);
-            this.cards.forEach(card => card.setPicked(card.cardId === this.picks.picked));
-        }, {latest: 'pick'});
-        if (!taken) return;
+    /** Marks a card or takes the mark back. The server hears of every change, so marks count even if time runs out. */
+    async tap(id) {
+        if (this.picks.locked || this.locking) return;
+        if (id === this.session.yours()?.answers?.[0]) {
+            this.setStatus('That one is yours. Pick another.', COLORS.danger);
+            return;
+        }
+        this.picks.toggle(id);
+        this.markCards();
         buzz(30);
         this.showHint();
+
+        const visit = this.visit;
+        const ids = this.picks.selected;
+        const ticket = this.picks.send();
+        let refused = false;
+        const taken = await this.send(async () => {
+            try {
+                await pickCards(this.session, ids);
+            } catch (err) {
+                refused = true;
+                throw err;
+            }
+            // Noted even when a newer change is on its way: if that one is refused, this is what the server has.
+            if (this.isCurrent(visit)) this.picks.take(ticket, ids);
+        }, {latest: 'pick'});
+        // Only the newest change is taken back: an older one that failed is already part of a newer selection.
+        if (taken || !refused || !this.isCurrent(visit) || this.picks.selected !== ids || this.picks.locked || this.locking) return;
+        this.picks.undo();
+        this.markCards();
+    }
+
+    async lockIn() {
+        if (this.picks.locked || this.locking) return;
+        if (!this.picks.selected.length) {
+            this.setStatus('Tap a card first.', COLORS.danger);
+            return;
+        }
+        const visit = this.visit;
+        this.locking = true;
+        const taken = await this.send(() => lockIn(this.session, this.picks.selected), {latest: 'pick'});
+        if (!this.isCurrent(visit)) return;
+        this.locking = false;
+        if (!taken) return;
+        this.picks.lock();
+        buzz(60);
+        this.showHint();
+    }
+
+    markCards() {
+        this.cards.forEach(card => card.setPicked(this.picks.selected.includes(card.cardId)));
+    }
+
+    tickTimer(ms) {
+        super.tickTimer(ms);
+        // The first tick comes before build(), when the button can still be the last visit's (destroyed) one.
+        if (this.lockBtn?.active) this.showWorth(ms);
+    }
+
+    showWorth(ms) {
+        const label = `Lock in: ${worthNow(this.session.state.data ?? {}, ms)} a card`;
+        if (label === this.lockLabel && this.lockBtn === this.labelled) return;
+        this.lockLabel = label;
+        this.labelled = this.lockBtn;
+        this.lockBtn.setLabel(label);
     }
 
     /** What to do now, unless something more urgent (a refusal, a mention) has the line. */
     showHint() {
-        if (this.picks.picked === null) this.setStatus(this.hint);
-        else this.setStatus(`You picked number ${this.picks.picked}. ${CAN_CHANGE}`, COLORS.green);
+        const data = this.session.state.data ?? {};
+        const count = this.picks.selected.length;
+        if (this.picks.locked) this.setStatus('Locked in! Waiting for the others.', COLORS.green);
+        else if (!count) this.setStatus(this.hint);
+        else if (tooManyForAVote(data, this.session.yours()?.answers?.[0], count)) this.setStatus('That many is no vote for the win. Pick fewer.', COLORS.gold);
+        else this.setStatus(`${count} marked. A wrong one costs ${data.scoring?.wrongCost ?? 0}.`);
     }
 
     /** Someone @mentioned you: say so, and buzz the phone if it can. */
@@ -101,6 +166,7 @@ export class TuringTownPlayerLineup extends PlayerStage {
     }
 
     layout(m) {
+        this.lockBtn.setVisible(!this.picks.locked && !(this.chat && (m.keyboard > 0 || m.height < ROOM_TO_LOCK_IN)));
         const {content, footer} = this.frame(m, {extra: this.chat ? this.chat.rowHeight(m) : 0});
         const gap = m.space.md;
         const colsFor = width => width >= 520 ? Math.min(2, this.cards.length) : 1;

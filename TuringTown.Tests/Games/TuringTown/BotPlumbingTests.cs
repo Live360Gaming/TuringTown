@@ -162,7 +162,7 @@ public class BotPlumbingTests
             o.BotTypingMsPerChar = 1000;
             o.BotTypingMaxMs = 1000;
             o.LineupSeconds = 600;
-        });
+        }, bots: 1);
         h.Agent.Chat = _ => new string('x', 150);
 
         await h.ToLineupAsync();
@@ -214,7 +214,7 @@ public class BotPlumbingTests
             o.BotChatMaxDelayMs = 3000;
             o.BotMentionIgnorePercent = 100;
             o.LineupSeconds = 30;
-        });
+        }, bots: 1);
         ChatRequest? first = null;
         h.Agent.Chat = r =>
         {
@@ -247,7 +247,7 @@ public class BotPlumbingTests
             o.BotChatMaxDelayMs = 1000;
             o.BotPaceToHumans = true;
             o.LineupSeconds = 30;
-        });
+        }, bots: 1);
         int n = 0;
         h.Agent.Chat = _ => $"line {Interlocked.Increment(ref n)}";
 

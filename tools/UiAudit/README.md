@@ -36,7 +36,7 @@ nothing else, so you can look around by hand.
 | Mode | What it does | Takes |
 | --- | --- | --- |
 | `capture` | Plays a full night (all three games). It pauses the server at every new stage and confirms the stage. It then shoots the TV at 5 sizes, the leader's phone at 9 sizes, and the other two phones at one size each, plus the keyboard on the typing stages. It confirms the stage again afterwards and always releases the pause. It checks every capture against `coverage.json`, checks reachability, and writes contact sheets. | about 15 min |
-| `sizes` | Turing Town alone in the biggest room (4 players and 1 bot, five cards) and the smallest (2 players and 2 bots, three cards), both at once. It pauses and shoots the Lineup, Reveal and Results listed in `coverage.json`'s `roomSizes`, checks the number of cards, coverage and reachability. | about 7 min |
+| `sizes` | Turing Town alone in the biggest room (4 players and 2 bots, five or six cards) and the smallest (2 players and 2 bots, three or four cards), both at once. It pauses and shoots the Lineup, Reveal and Results listed in `coverage.json`'s `roomSizes`, checks the number of cards, coverage and reachability. | about 7 min |
 | `plain` | The same night with no pauses. It records stage timings, console errors and one TV shot per stage. It checks that the TV ended every intro before the server's cap. | about 10 min |
 | `scenarios` | Screen lifecycle, reconnect and Saboteur scenarios (see below). | about 15 min |
 | `smoke` | One short Turing Town game with a TV and two phones. Every stage's screen must come up on every page, one phone types and taps its way through, and nothing may log an error. CI runs this. | about 2 min |
@@ -144,7 +144,7 @@ job, so a failing smoke test also stops a release. On a failure the job prints t
 
 ## Not covered
 
-- Turing Town with 5 players and 2 bots (seven cards, two of them an AI's). The game allows 4 players at most (`max` in
+- Turing Town with 5 players and 2 bots (up to seven cards). The game allows 4 players at most (`max` in
   its `game.json`, built into the server), so raising `Game:MaxPlayers` is not enough. Add the room to `roomSizes` when
   that limit goes up.
 - A server restart: rooms live in memory, so a restart ends every game, and the phones are told so.

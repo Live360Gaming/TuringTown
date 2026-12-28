@@ -94,7 +94,8 @@ served under a sub-path).
   night (never by a model), who secretly plays for the AI; it is server only (`Player.IsSaboteur`) until the Finale.
 - **The games.** Turing Town (`Services/Games/TuringTown/TuringTownEngine`, spot the AI's answer:
   [docs/game-flow.md](docs/game-flow.md)) walks Tutorial → 4 x (Writing → Lineup → Reveal) → Results: everyone answers a prompt, the
-  answers go up as anonymous cards, everyone picks the AI's, and fooling someone pays as much as spotting it. Witty Bits ([docs/witty-bits.md](docs/witty-bits.md))
+  answers go up as anonymous cards (one or two of them an AI's, and nothing sent before the Reveal says how many), everyone taps the AI's and locks in. A right pick pays more the sooner
+  it is locked in, a wrong one costs, and fooling people pays nothing. Witty Bits ([docs/witty-bits.md](docs/witty-bits.md))
   and Shout Out ([docs/shout-out.md](docs/shout-out.md)) live beside it; Close Call (estimation, no AI) ships disabled
   and is the smallest example of a game. All share `GameClock` (`RunStageAsync`: report progress first, then run the stage), `GameStages`, `StageSignal` and
   `SeatPoints`. Timings are each game's config section

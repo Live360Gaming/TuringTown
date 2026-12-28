@@ -79,7 +79,7 @@ public class BotKnowledgeTests
     [InlineData(5)]
     public async Task A_bot_gets_its_own_key_alias_and_card(int humans)
     {
-        Harness h = new(humans, o => o.BotMessagesPerRound = 1);
+        Harness h = new(humans, o => { o.BotMessagesPerRound = 1; o.TwoAiRoundPercent = 100; });
         // Short, so that two aliases with a word in common are not near copies of each other.
         h.Agent.Answer = r => $"{r.Context.BotAlias} marker";
         await h.ToLineupAsync();
@@ -105,7 +105,7 @@ public class BotKnowledgeTests
     [Fact]
     public async Task A_bot_is_shown_the_finished_rounds_as_the_reveal_showed_them()
     {
-        Harness h = new(humans: 3, o => o.BotMessagesPerRound = 1);
+        Harness h = new(humans: 3, o => o.BotMessagesPerRound = 1, bots: 1);
         await h.ToLineupAsync();
         await h.FrameAsync(h.Humans[0]);
         LineupRevealData reveal = await h.RevealAsync(1);

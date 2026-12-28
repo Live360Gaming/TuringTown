@@ -391,7 +391,7 @@ public class FoundryAgentTests
         FakeLlmClient llm = new();
         int n = 0;
         llm.Reply = call => call.Kind == "Answer" ? $"{{\"answer\":\"odd reply {Interlocked.Increment(ref n)}\"}}" : FakeLlmClient.DefaultReply(call);
-        Harness h = new(humans: 3, o => { o.BotMessagesPerRound = 2; o.LineupMinSeconds = 5; },
+        Harness h = new(humans: 3, o => { o.BotMessagesPerRound = 2; },
             agent: new FallbackBotAgent(AiKit.Agent(llm), Timeouts),
             host: new FallbackShowHost(new FoundryShowHost(llm, new BotPrompts(), AiKit.Options()), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)));
 

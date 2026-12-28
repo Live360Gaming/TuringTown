@@ -1,8 +1,9 @@
 # Turing Town: game flow
 
 Turing Town is "spot the AI's answer". One or two **AI bots** hide among the human players. Each round everyone answers the
-same short prompt, the answers go up on the TV as cards with no names, and every player picks the card they think an AI
-wrote. **Fooling someone into picking your card pays as much as spotting the AI's**, so people bluff. The last round's most-picked card decides the game.
+same short prompt, the answers go up on the TV as cards with no names, and every player taps the cards they think an
+AI wrote (one or two of them, and nobody is told which) and locks in. **The sooner a right pick is locked in, the more it
+pays**, and a wrong one costs points. The last round's most-picked card decides the game.
 
 The **server runs the game** (`Services/Games/TuringTown/TuringTownEngine`, one per game). Clients only render the state it
 broadcasts and send their own answers, picks and chat lines. For the Family Friendly toggle see
@@ -24,12 +25,12 @@ About 8.5 minutes at full timers. Nobody is eliminated and nobody sits out.
 |---|---|---|---|
 | Tutorial | One spoken line on the TV (the hook). The prompts are written meanwhile | the TV calls `TutorialDone` when it ends, or the leader skips it (or the safety limit) | none |
 | Writing | Everyone answers the prompt on their phone, in at most 80 characters | everyone connected has answered, or 40 s | `{round, rounds, prompt, value, skipped}` |
-| Lineup | The answers as numbered, shuffled cards. Each player picks one, never their own. Chat from round 2 | every human has picked (a round with chat stays open for at least 25 s), or 45 / 70 / 70 / 80 s | `{round, rounds, prompt, value, chat, aiCards, cards: [{id, text}]}` |
-| Reveal | How many picked each card, and which were an AI's. No names. Each phone also shows its player's own total and place | 12 s | `{round, rounds, prompt, value, cards: [{id, text, picks, wasAi}], spotted, players, final, nextValue, accused}` |
+| Lineup | The answers as numbered, shuffled cards. Each player marks any number of them, never their own, and locks in. The phone's button and the TV's title count down what a right one still pays. Chat from round 2 | every human has locked in, or 45 / 70 / 70 / 80 s | `{round, rounds, prompt, value, chat, scoring: {durationMs, fullMs, least, wrongCost}, cards: [{id, text}]}` |
+| Reveal | How many picked each card, and which were an AI's; how many players caught one, and the quickest catch. No names. Each phone also shows its player's own time, points, total and place | 12 s | `{round, rounds, prompt, value, cards: [{id, text, picks, wasAi}], spotted, players, fastestMs, final, nextValue, accused}` |
 | Results | The winner, every role, the points, and who wrote every card | host or leader calls `ContinueNight`, or 25 s | `{winner, roles, standings, rounds: [{round, prompt, cards: [{text, playerId, alias, wasAi, picks}]}]}` |
 
 - **Rules are taught as they come up.** The hook is one line; the rest are cues in the TV's header (writing, picking,
-  bluffing, double points, the last round). See "Cues" in [narration.md](narration.md#cues).
+  speed, double points, the last round). See "Cues" in [narration.md](narration.md#cues).
 - **Prompts** come from the show host (`IShowHost`): four during the Tutorial, and a fresh last one written from the room's
   own answers while round 3 plays. The room never waits long for them: a round whose prompt is not ready, or fails the
   checks (`TownPrompts.Problem`, then `IContentFilter`), uses a built-in one (`TownPrompts`).
@@ -38,26 +39,39 @@ About 8.5 minutes at full timers. Nobody is eliminated and nobody sits out.
   next Writing says so (`skipped`). A skipped last round gives the AI the game.
 - **Missing answers.** A player who writes nothing has no card and can still pick. A player who disconnects is not waited
   for, after `DropGraceSeconds` (5) to come back.
-- **How many bots.** The night seats them (`GameCatalog.BotCountFor`): Turing Town's own rule is 1 bot for 2-4 humans and 2
-  for 5 or more (`TuringTownEngine.BotCountFor`), and the night adds enough for four players in all (Witty Bits), so 2
-  humans play with 2 bots. Only as many bots as Turing Town's own rule says write a card (`WritingBots`), so those two take
-  turns, and the one with no card stays out of the chat. How many cards are an AI's (`aiCards`) is public; which ones is not.
+- **How many bots.** Always two (`TuringTownEngine.BotCountFor`), so up to 4 humans fill 6 seats.
+- **How many AI's cards.** One or two each round, drawn when the game starts (`PlanAiCards`, `TwoAiRoundPercent`), and every
+  game has rounds of both kinds. With one, the bots take turns (`WritingBots`), and the bot with no card stays out of the
+  chat. The number is **not public**: no state, count or cue says it before the Reveal shows the cards.
 
 ## Scoring
 
 `CardScoring` works on cards and picks only. A round is worth V: `RoundPoints` (250), 250, 500, 750.
 
-- **Spot:** V to a player who picked an AI's card.
-- **Fool:** V to a human author for each player who picked their card.
-- **The AI team:** `V x (players who missed / players) x (cards - 1) / (human cards - 1)`, as a side award. No pick is a
-  miss. Every pick pays some human V, so the humans' average is the same however well they guess; this factor makes blind
-  guessing pay the AI exactly V too, so the humans win a round by guessing better than chance.
+- **A right pick** pays `V x speed`, in tens. Speed is 1 for the first `FullPointsMs` (5 s, time to read), then falls evenly
+  to `LeastPointsPercent` (20 %) when the time runs out. A player has one time for all their picks: when they locked in, on
+  the stage's own clock, so a pause does not count. Cards marked but never locked in still count when the time runs out,
+  at the least.
+- **A wrong pick** costs `WrongPickPercent` of V (50 %), or `WrongPickPercentForTwo` (100 %) with one or two humans,
+  whatever the time. A round never pays less than 0. In a simulation where players took 25 s of 70 and an AI's card looked
+  a little more like one than a human's (by one standard deviation of the noise), honest play averaged 0.5 to 0.7 of V and
+  tapping everything at once 0.5 with 3 humans and 0.25 with 4. With 2 humans there is only one wrong card, so at 50 %
+  tapping everything would have averaged a full V; at 100 % it averages half. The better the AI hides, the smaller that
+  lead is (`CardScoringTests.Tapping_everything_does_not_beat_honest_play`).
+- **Being picked** pays nothing.
+- **The AI team:** `V x (1 + least) / 2 x (AI's cards missed / (players x AI's cards)) x AI's cards / (cards - 2)`, as a
+  side award. A player who taps one card blindly finds `AI's cards / (cards - 1)` of one, and at middling speed that is
+  worth exactly what this pays the AI on average, for any number of humans and AIs. So the humans win a round by being
+  better, or faster, than that.
+- **Tapping everything is no vote.** Nobody can pick their own card, so a room that tapped every card would always put an
+  AI's on top. In the last round a player with more than two picks, or with every card there was (a human's among them), is
+  left out of the count of picks (`CardScoring.Votes`). They still score, and the phone warns them.
 - **The game:** the last round's most-picked card is the accused. An AI's card means **the humans win**, anything else
   (including no picks) means the AI does, and the winner gets `WinPoints` (1000). An AI's card among the
   most-picked counts even in a tie. A tie between human cards accuses the author picked most in the earlier rounds, or
   nobody.
 - **The Saboteur.** When the night has one (a human secretly playing for the AI, see
-  [game-night.md](game-night.md#the-saboteur)), their job here is to write like an AI. The AI team earns
+  [game-night.md](game-night.md#the-saboteur)), their job here is to write like an AI: their card draws picks that cost the others points. The AI team earns
   `SaboteurSuspectPoints` the first time their card tops a round alone and `SaboteurEliminatedPoints` when it is the last
   round's accused (side awards, so nobody's standings point at them). Results still shows them as a human: they are
   revealed at the night's Finale. The bots are told one may exist, never who or whether.
@@ -80,8 +94,9 @@ What the server does so that nothing else gives a bot away:
   and not picked. The join result's `yours` carries the same after a refresh.
 - **Bots do not answer first or last on purpose.** A bot starts once half the humans have answered and finishes after a random pause.
 - **No early tallies per player.** How often each player's cards were picked is only shown at Results.
-- **Progress counts every seat.** A bot's pick moves the count and nothing else: it scores nothing and is never in a
-  tally, and nobody waits for it.
+- **Progress counts every seat.** A bot counts as locked in after a random pause, whether or not it has a card this round.
+  It scores nothing and is never in a tally, and nobody waits for it.
+- **The quickest catch has no name.** Bots never have a time, so a name there would clear a player.
 - **The lobby is anonymous.** Bots join only when the game starts, so a name or face seen in the lobby would mark
   everyone else as a bot. In the lobby `Room.GetRoster` lists anonymous seats (`PlayerSeat.ToLobbyInfo`): the id is a
   random lobby key used nowhere else, and alias, color and face are empty. The seats are ordered by that key. Each phone
@@ -95,8 +110,9 @@ What the server does so that nothing else gives a bot away:
   state. In Turing Town every bot is unmasked at Results, together.
 
 Still visible by design: a player who misses an answer or drops is always a human, and so are typing patterns. Players in
-one room can also say which card is theirs and find the AI by elimination. Lying about it pays, which is the counterweight;
-only playtests show whether it is enough.
+one room can also say which card is theirs and find the AI by elimination; the clock is the counterweight, since talking
+costs points. And they can **count**: the cards on the TV less the people who wrote one is the number of AI's cards. The
+server never says it, but the cards have to be shown, so a room that counts knows whether it is one or two.
 
 ## Actions
 
@@ -106,7 +122,8 @@ Turing Town's actions (`TuringTownActions`):
 | Action | Payload | Who | When |
 |---|---|---|---|
 | `answer` | `{text}` | player | Writing. Same filters as chat; can be changed until the stage ends |
-| `pick` | `{cardId}` | player | Lineup. Not your own card; can be changed until the stage ends |
+| `pick` | `{cardIds}` | player | Lineup. Everything marked now (may be empty), never your own card. Sent on every change, so the marks count if the time runs out |
+| `lock` | `{cardIds}` | player | Lineup. Locks these cards in, at least one. Final: later marks and locks are refused |
 | `chat.send` | `{text}` | player | Lineup, from round 2 |
 | `chat.typing` | `{typing}` | player | Lineup, from round 2. Sent while the chat box has text, repeated every 4 s, and `false` on send. Never refused: a late signal is dropped |
 
@@ -137,7 +154,7 @@ ends if the prompt is a built-in one; for any other prompt it stays, since the o
 **When the AI is slow or down,** a card comes from the scripted pool and a chat turn is silence: a canned line in the
 middle of an AI conversation is a tell.
 
-**How well they hide.** At Results the server logs, per round, how many picks found the AI next to what blind guessing would
+**How well they hide.** At Results the server logs, per round, how many picks found an AI next to what blind guessing would
 score (numbers only). The playground's `--cards` mode measures the same without a room
 (`TuringTown.Playground/README.md`). Aim for a rate close to chance.
 
@@ -172,10 +189,12 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 | `DropGraceSeconds` | 5 | a stage waits this long for a player who just dropped before it goes on without them |
 | `WritingSeconds` | 40 | |
 | `QuietLineupSeconds` / `LineupSeconds` / `FinalLineupSeconds` | 45 / 70 / 80 | a Lineup without chat, with chat, and the last one |
-| `LineupMinSeconds` | 25 | a Lineup with chat stays open this long even when everyone has picked |
+| `TwoAiRoundPercent` | 50 | how likely a round has two AI's cards, not one. Unless 0 or 100, every game has both kinds |
 | `ChatFromRound` | 2 | |
 | `RevealSeconds` / `ResultsSeconds` | 12 / 25 | |
 | `RoundPoints` | 250 | V; the round before the last is worth twice this and the last three times |
+| `FullPointsMs` / `LeastPointsPercent` | 5000 / 20 | how long a right pick pays in full, and the percent it still pays when the time runs out |
+| `WrongPickPercent` / `WrongPickPercentForTwo` | 50 / 100 | what a wrong pick costs, in percent of V; the second with one or two humans |
 | `WinPoints` | (unset: 1000) | the winning side's bonus. Unset, the older `GameNight:TuringTownWinPoints` is read, then 1000 |
 | `SaboteurSuspectPoints` / `SaboteurEliminatedPoints` | 150 / 500 | see Scoring |
 | `AnswerMaxLength` / `ChatMaxLength` | 80 / 200 | |
@@ -183,7 +202,7 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 | `MaxMentionsPerMessage` | 3 | players one message may @mention |
 | `BotAnswerMinDelayMs` / `BotAnswerMaxDelayMs` | 2000 / 7000 | a bot's pause once half the humans have answered |
 | `BotAnswerLatestMs` | 14000 | with this long left a bot stops waiting for the humans |
-| `BotPickMinDelayMs` / `BotPickMaxDelayMs` | 6000 / 25000 | when a bot counts as having picked |
+| `BotPickMinDelayMs` / `BotPickMaxDelayMs` | 6000 / 25000 | when a bot counts as locked in |
 | `BotMessagesPerRound` | 2 | |
 | `BotChatMinDelayMs` / `BotChatMaxDelayMs` | 4000 / 12000 | before each line |
 | `BotMentionReplyMinDelayMs` / `BotMentionReplyMaxDelayMs` | 1500 / 5000 | how soon a mentioned bot answers |
@@ -196,10 +215,10 @@ The optional `TuringTown` section of `appsettings.json` (`TuringTownOptions`). D
 | `TranscriptLimit` | 300 | lines kept for late joiners |
 
 The player limits (`Game:MaxPlayers`, `Game:MinPlayers`) are separate and belong to `GameOptions`. `MaxPlayers` is **4**
-for now: 4 humans plus 1 bot is 5 seats. Faces are picked uniformly from the 8 human sprites for humans and bots alike,
+for now: 4 humans plus 2 bots is 6 seats. Faces are picked uniformly from the 8 human sprites for humans and bots alike,
 so two players can share one (a bot never stands out by taking a face nobody had). The server still refuses to start
 when a full room (`GameCatalog.SeatsFor`: humans plus the night's bots) has more seats than `Characters.All` has faces,
-which keeps repeats rare. Raising it to 5 or more brings the second bot, and 8 humans need 10 sprites, so add the art
+which keeps repeats rare. More than 6 humans need more sprites (8 humans need 10), so add the art
 first (`Models/Characters.cs` and `CHARACTER_KEYS` in `constants.js`; the Preloader loads from the latter). The phone's
 character picker scrolls once there are more characters than two rows hold.
 

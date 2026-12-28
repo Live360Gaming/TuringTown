@@ -5,8 +5,8 @@ import {REVEAL_MS} from '../src/core/ui/motionMath.js';
 import {newerYours} from '../src/core/sessionState.js';
 import {createPicks} from '../src/minigames/turing-town/picks.js';
 import {
-    bestLiar, caughtByTie, draftToSend, LINE_AT_MS, lineupInstruction, ordinal, PICKS_AT_MS, revealElapsed, revealLines, saidThisRound,
-    TRUTH_AT_MS, writingNote,
+    caughtByTie, draftToSend, LINE_AT_MS, lineupInstruction, mostRobotic, ordinal, PICKS_AT_MS, revealElapsed, revealLines, revealSummary,
+    saidThisRound, tooManyForAVote, TRUTH_AT_MS, worthNow, writingNote,
 } from '../src/minigames/turing-town/rounds.js';
 
 test('what is typed is sent only in the last seconds, and only when it is new', () => {
@@ -42,21 +42,52 @@ test('a screen that saw the Reveal begin counts from there; one that joins works
 const REVEAL = {round: 3, rounds: 4, value: 500, nextValue: 750, cards: [{id: '1', picks: 2, wasAi: false}, {id: '2', picks: 1, wasAi: true}]};
 
 test('the phone says nothing before the cards turn, or before it knows its own part', () => {
-    const yours = {choice: '2', answers: ['1'], total: 2250, place: 1};
+    const yours = {choices: ['2'], answers: ['1'], tookMs: 12380, points: 440, total: 1250, place: 1};
     assert.deepEqual(revealLines(REVEAL, yours, false), {title: 'Look at the TV'});
     assert.deepEqual(revealLines(REVEAL, null, true), {title: 'Look at the TV'});
     assert.deepEqual(revealLines(REVEAL, yours, true), {
         title: 'You caught the AI!',
         body: '2 people thought your answer was the AI\'s.',
-        detail: '+1500 points. You have 2250, 1st place.\nOne round left, worth 750 a pick.',
+        detail: 'Locked in after 12.4 s.\n+440 points. You have 1250, 1st place.\nOne round left, worth 750 a pick.',
     });
 });
 
-test('the phone copes with no card, no pick and no score, and the last round promises no other', () => {
-    assert.deepEqual(revealLines({...REVEAL, round: 4}, {choice: '1', answers: [null], total: null, place: null}, true),
-        {title: 'You got fooled!', body: 'A human wrote that one.', detail: '+0 points.'});
-    assert.deepEqual(revealLines({...REVEAL, nextValue: null}, {choice: null, answers: ['2'], total: 0, place: 3}, true),
-        {title: 'No pick', body: '1 person thought your answer was the AI\'s.', detail: '+500 points. You have 0, 3rd place.'});
+test('the phone copes with no card, no pick and no time, and the last round promises no other', () => {
+    assert.deepEqual(revealLines({...REVEAL, round: 4}, {choices: ['1'], answers: [null], tookMs: null, points: 0, total: null, place: null}, true),
+        {title: 'You got fooled!', body: 'A human wrote 1 of your picks.', detail: 'Not locked in, so it paid the least.\n+0 points.'});
+    assert.deepEqual(revealLines({...REVEAL, nextValue: null}, {choices: [], answers: ['2'], points: 0, total: 0, place: 3}, true),
+        {title: 'No pick', body: '1 person thought your answer was the AI\'s.', detail: '+0 points. You have 0, 3rd place.'});
+});
+
+test('with two AIs the phone says how many were caught', () => {
+    const data = {round: 1, rounds: 4, cards: [{id: '1', picks: 0, wasAi: true}, {id: '2', picks: 1, wasAi: true}, {id: '3', picks: 1, wasAi: false}]};
+    const title = choices => revealLines(data, {choices, answers: [null]}, true).title;
+    assert.equal(title(['1', '2']), 'You caught them both!');
+    assert.equal(title(['2', '3']), 'You caught one of two!');
+    assert.equal(title(['3']), 'You got fooled!');
+});
+
+test('the TV tells the quickest catch without a name, and nothing when nobody locked one in', () => {
+    assert.equal(revealSummary({spotted: 2, players: 3, fastestMs: 8049}), '2 of 3 caught an AI. Fastest: 8.0 s.');
+    assert.equal(revealSummary({spotted: 0, players: 3, fastestMs: null}), '0 of 3 caught an AI.');
+});
+
+test('a pick pays in full at first, then less every second down to the least', () => {
+    // The same numbers as CardScoringTests on the server.
+    const data = {value: 250, scoring: {durationMs: 70000, fullMs: 5000, least: 50, wrongCost: 125}};
+    assert.deepEqual([70000, 65000, 32500, 0].map(left => worthNow(data, left)), [250, 250, 150, 50]);
+    assert.equal(worthNow(data, null), 250);
+    assert.equal(worthNow({value: 250}, 1000), 250);
+});
+
+test('only in the last round are too many picks no vote', () => {
+    const cards = ['1', '2', '3', '4'].map(id => ({id}));
+    const last = {round: 4, rounds: 4, cards};
+    assert.deepEqual([1, 2, 3].map(count => tooManyForAVote(last, '1', count)), [false, false, true]);
+    assert.equal(tooManyForAVote({...last, round: 3}, '1', 3), false);
+    // Three cards, one your own: two is all of them.
+    assert.equal(tooManyForAVote({...last, cards: cards.slice(0, 3)}, '1', 2), true);
+    assert.equal(tooManyForAVote({...last, cards: cards.slice(0, 2)}, '1', 1), false);
 });
 
 test('places read as people say them', () => {
@@ -76,35 +107,49 @@ test('the TV says why a round was skipped, but the last round\'s rule comes firs
     assert.match(writingNote({round: 1, rounds: 4}), /^Nobody sees/);
     assert.match(writingNote({round: 2, rounds: 4, skipped: true}), /^Too few answers/);
     assert.match(writingNote({round: 4, rounds: 4, skipped: true}), /most-picked/);
-    assert.match(lineupInstruction({round: 2, rounds: 4}), /phone hidden/);
-    assert.match(lineupInstruction({round: 3, rounds: 4}), /^Tap the AI's answer/);
+    assert.match(lineupInstruction({round: 3, rounds: 4}), /^One or two/);
+    assert.match(lineupInstruction({round: 4, rounds: 4}), /humans win/);
 });
 
-test('the best liar is whoever\'s own answers drew the most picks over the game', () => {
+test('the most robotic human is whoever\'s own answers drew the most picks over the game', () => {
     const card = (alias, picks, wasAi = false) => ({playerId: alias, alias, picks, wasAi});
-    assert.equal(bestLiar([{cards: [card('Ann', 1), card('Bot', 5, true)]}, {cards: [card('Ann', 1), card('Bob', 1)]}]), 'Best liar: Ann, 2 picks.');
-    assert.equal(bestLiar([{cards: [card('Ann', 1), card('Bob', 1), card('Cy', 1)]}]), 'Best liars: Ann, Bob and Cy, 1 pick each.');
-    assert.equal(bestLiar([{cards: [card('Ann', 0), card('Bot', 2, true)]}]), '');
-    assert.equal(bestLiar(), '');
+    assert.equal(mostRobotic([{cards: [card('Ann', 1), card('Bot', 5, true)]}, {cards: [card('Ann', 1), card('Bob', 1)]}]), 'Most robotic human: Ann, 2 picks.');
+    assert.equal(mostRobotic([{cards: [card('Ann', 1), card('Bob', 1), card('Cy', 1)]}]), 'Most robotic humans: Ann, Bob and Cy, 1 pick each.');
+    assert.equal(mostRobotic([{cards: [card('Ann', 0), card('Bot', 2, true)]}]), '');
+    assert.equal(mostRobotic(), '');
 });
 
-test('a second pick that is refused leaves the first, and an older reply never replaces a newer pick', () => {
+test('marks can be changed until they are locked in, and a refusal goes back to what the server took', () => {
     const picks = createPicks();
-    const first = picks.send();
-    picks.send(); // refused: never taken
-    picks.take(first, '1');
-    assert.equal(picks.picked, '1');
+    const mark = id => {
+        picks.toggle(id);
+        return [picks.send(), picks.selected];
+    };
+    const first = mark('1'), second = mark('2');
+    assert.deepEqual(picks.selected, ['1', '2']);
+    // The replies come out of order: the newest one the server took counts.
+    picks.take(...second);
+    picks.take(...first);
+    mark('1');
+    assert.deepEqual(picks.selected, ['2']);
+    picks.undo();
+    assert.deepEqual(picks.selected, ['1', '2']);
 
-    const third = picks.send();
-    const fourth = picks.send();
-    picks.take(fourth, '4');
-    picks.take(third, '3');
-    assert.equal(picks.picked, '4');
+    picks.lock();
+    picks.toggle('3');
+    assert.deepEqual([picks.selected, picks.locked], [['1', '2'], true]);
+});
 
+test('a refreshed phone gets its marks back, and the opening "nothing marked" never clears a quick first tap', () => {
+    const picks = createPicks();
     picks.restore(null);
-    assert.equal(picks.picked, '4');
-    picks.restore('2');
-    assert.equal(picks.picked, '2');
+    picks.restore({choices: [], submitted: false});
+    picks.toggle('3');
+    picks.send();
+    picks.restore({choices: [], submitted: false});
+    assert.deepEqual([picks.selected, picks.locked], [['3'], false]);
+    picks.restore({choices: ['1', '2'], submitted: true});
+    assert.deepEqual([picks.selected, picks.locked], [['1', '2'], true]);
 });
 
 test('a late join result does not undo a newer YourTurn', () => {

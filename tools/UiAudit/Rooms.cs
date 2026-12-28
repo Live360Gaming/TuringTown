@@ -104,7 +104,7 @@ public static class Screen
         // A picked card has a thicker outline (core/ui/ChoiceCard.js).
         bool outlined = await page.EvaluateAsync<bool>(
             "key => { const w = (window.__ttAudit?.game.scene.getScene(key)?.cards ?? []).map(c => c.bg?.lineWidth ?? 0); return w.length > 1 && Math.max(...w) > Math.min(...w); }", scene);
-        return new LineupView(outlined || await ShowsAsync(page, scene, "You picked"), await ReachableAsync(page, ChatInput));
+        return new LineupView(outlined || await ShowsAsync(page, scene, "marked.") || await ShowsAsync(page, scene, "Locked in!"), await ReachableAsync(page, ChatInput));
     }
 
     /// <summary>Taps the first card in view on a phone's Lineup that can be tapped (never the player's own). False when there is none.</summary>
@@ -120,6 +120,21 @@ public static class Screen
                 if (y > box.top && y < box.bottom && document.elementFromPoint(x, y) === canvas) return {x, y};
             }
             return null;
+        }
+        """);
+        if (point is not { ValueKind: JsonValueKind.Object } p) return false;
+        await page.Touchscreen.TapAsync(p.GetProperty("x").GetSingle(), p.GetProperty("y").GetSingle());
+        return true;
+    }
+
+    /// <summary>Taps the Lock in button on a phone's Lineup. False when it is not there.</summary>
+    public static async Task<bool> LockInAsync(IPage page)
+    {
+        JsonElement? point = await page.EvaluateAsync<JsonElement?>("() => {" + ToCss + """
+            const s = game?.scene.getScene('TuringTownPlayerLineup');
+            if (!s?.sys.isActive() || !s.lockBtn?.visible) return null;
+            const r = toCss(s.lockBtn.getBounds());
+            return {x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2};
         }
         """);
         if (point is not { ValueKind: JsonValueKind.Object } p) return false;

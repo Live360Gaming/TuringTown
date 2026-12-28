@@ -20,7 +20,7 @@ public sealed class TuringTownModule(
     IConfiguration configuration,
     ILoggerFactory loggerFactory) : IGameModule
 {
-    /// <summary>1 bot for up to 4 humans, 2 for more (see <see cref="TuringTownEngine.BotCountFor"/>).</summary>
+    /// <summary>2 bots, whatever the number of humans (see <see cref="TuringTownEngine.BotCountFor"/>).</summary>
     public static SeatRules SeatRules { get; } = new(0, TuringTownEngine.BotCountFor);
 
     /// <summary>The game's id: its folder under game/src/minigames and the <c>id</c> in its game.json.</summary>

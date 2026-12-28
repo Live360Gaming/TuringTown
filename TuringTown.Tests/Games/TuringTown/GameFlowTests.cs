@@ -81,16 +81,24 @@ public class GameFlowTests
         Assert.True((h.Time.GetUtcNow() - before).TotalSeconds < 60);
     }
 
+    /// <summary>A chat does not hold the room up: when everyone has locked in there is nothing left to talk about.</summary>
     [Fact]
-    public async Task A_lineup_with_a_chat_stays_open_for_its_minimum()
+    public async Task A_lineup_with_a_chat_ends_as_soon_as_every_human_has_locked_in()
     {
-        Harness h = new(humans: 2, o => { o.LineupSeconds = 600; o.LineupMinSeconds = 25; });
+        Harness h = new(humans: 2, o => o.LineupSeconds = 600);
         await h.ToLineupAsync();
+        Assert.True(h.Lineup.Chat);
         DateTimeOffset before = h.Time.GetUtcNow();
-        await h.SpotAsync();
-        await h.ToAsync(TuringTownStages.Reveal);
 
-        Assert.InRange((h.Time.GetUtcNow() - before).TotalSeconds, 24, 60);
+        // Marking cards is not being done.
+        foreach (Player p in h.Humans) Assert.Null(await h.Engine.PickAsync(p.Id, h.AiCards));
+        await h.UntilAsync(() => (h.Time.GetUtcNow() - before).TotalSeconds > 60, "a minute of marks alone");
+        Assert.Equal(TuringTownStages.Lineup, h.Stage);
+
+        await h.SpotAsync();
+        before = h.Time.GetUtcNow();
+        await h.ToAsync(TuringTownStages.Reveal);
+        Assert.True((h.Time.GetUtcNow() - before).TotalSeconds < 10);
     }
 
     [Fact]
@@ -110,11 +118,11 @@ public class GameFlowTests
         Assert.Equal(0, h.Engine.Points.Ai);
     }
 
-    /// <summary>A locked phone or a refresh: the others are done, but the player is back before the minimum is over.</summary>
+    /// <summary>A locked phone or a refresh: the others are done, but the player is back within the grace.</summary>
     [Fact]
     public async Task A_player_who_drops_and_comes_back_still_gets_their_time_to_pick()
     {
-        Harness h = new(humans: 3, o => { o.LineupSeconds = 600; o.LineupMinSeconds = 25; });
+        Harness h = new(humans: 3, o => o.LineupSeconds = 600);
         await h.ToLineupAsync();
         DateTimeOffset opened = h.Time.GetUtcNow();
         string ai = h.AiCards[0];
@@ -122,11 +130,11 @@ public class GameFlowTests
         await h.PickAsync(h.Humans[1], ai);
         Assert.True(h.Room.SetDisconnected(h.Humans[2].Id, "conn-2"));
         await h.Engine.NotifyPresenceChangedAsync();
-        await h.UntilAsync(() => (h.Time.GetUtcNow() - opened).TotalSeconds > 15, "15 s in");
+        await h.UntilAsync(() => (h.Time.GetUtcNow() - opened).TotalSeconds > 2, "2 s in");
         h.Room.SetConnected(h.Humans[2].Id, "conn-2b");
         await h.Engine.NotifyPresenceChangedAsync();
 
-        await h.UntilAsync(() => (h.Time.GetUtcNow() - opened).TotalSeconds > 60, "well past the minimum");
+        await h.UntilAsync(() => (h.Time.GetUtcNow() - opened).TotalSeconds > 60, "well past the grace");
         Assert.Equal(TuringTownStages.Lineup, h.Stage);
         await h.PickAsync(h.Humans[2], ai);
         Assert.Equal(3, (await h.RevealAsync(1)).Spotted);
@@ -175,8 +183,8 @@ public class GameFlowTests
         lock (h.States) last = h.States.Select(s => s.Data).OfType<LineupRevealData>().Last();
         Assert.True(last.Final);
         Assert.False(last.Cards.Single(c => c.Id == last.Accused).WasAi);
-        // The framed player was picked twice and spotted the AI, every round.
-        Assert.Equal(3 * 1750, h.Engine.Points.Seats[h.Humans[0].Id]);
+        // The framed player spotted the AI every round. Being picked by the other two paid nothing.
+        Assert.Equal(1750, h.Engine.Points.Seats[h.Humans[0].Id]);
     }
 
     [Fact]
@@ -219,11 +227,10 @@ public class GameFlowTests
         Assert.Equal("Bots", h.Results().Winner);
     }
 
-    /// <summary>The night seats two bots with two humans, but half the table must not be the AI's.</summary>
     [Fact]
-    public async Task With_two_humans_and_two_bots_the_bots_take_turns_writing()
+    public async Task In_rounds_with_one_ai_card_the_bots_take_turns_writing()
     {
-        Harness h = new(humans: 2, bots: 2);
+        Harness h = new(humans: 2);
         await h.FinishAsync(h.SpotAsync);
 
         Assert.All(h.Results().Rounds, r => Assert.Equal(3, r.Cards.Count));
@@ -269,12 +276,13 @@ public class GameFlowTests
         Harness h = new(humans: 3);
         await h.ToLineupAsync();
         Assert.Null(h.Engine.YourTurn(h.Humans[0].Id, h.Room.StageSeq)!.Total);
-        // The first is picked twice and spots the AI; the other two are fooled.
+        // The first spots the AI; the other two are fooled.
         await h.FrameAsync(h.Humans[0]);
         await h.ToAsync(TuringTownStages.Reveal, 1);
 
         YourTurn[] yours = h.Humans.Select(p => h.Engine.YourTurn(p.Id, h.Room.StageSeq)!).ToArray();
-        Assert.Equal([(750, 1), (0, 2), (0, 2)], yours.Select(y => (y.Total!.Value, y.Place!.Value)));
+        Assert.Equal([(250, 250, 1), (0, 0, 2), (0, 0, 2)], yours.Select(y => (y.Points!.Value, y.Total!.Value, y.Place!.Value)));
+        Assert.All(yours, y => Assert.InRange(y.TookMs!.Value, 0, h.Options.FullPointsMs));
         // Bots have no points, so a total on anything public would point at them.
         lock (h.Messages) Assert.DoesNotContain(h.Messages, m => m.Kind == "state" && m.Json.Contains("\"place\""));
     }
@@ -287,8 +295,8 @@ public class GameFlowTests
 
         Assert.Equal("Bots", h.Results().Winner);
         Assert.DoesNotContain(h.Engine.Points.Seats, s => s.Value != 0);
-        // Everyone missed: 1.5 x the value (3 other cards / 2 other human cards), over all four rounds.
-        Assert.Equal(1750 * 3 / 2, h.Engine.Points.Ai);
+        // Everyone missed the one AI among four cards: 0.6 (middling speed) x 1/2 of the value, over all four rounds.
+        Assert.Equal(1750 * 3 / 10, h.Engine.Points.Ai);
     }
 
     [Fact]
@@ -350,7 +358,8 @@ public class GameFlowTests
             Assert.Equal(($"written by number {i}", h.Humans[i].Alias, false, 0), (card.Text, card.Alias, card.WasAi, card.Picks));
         }
         AuthoredCard ai = round.Cards.Single(c => c.WasAi);
-        Assert.Equal((h.BotId, 2), (ai.PlayerId, ai.Picks));
+        Assert.Contains(ai.PlayerId, h.BotIds);
+        Assert.Equal(2, ai.Picks);
     }
 
     /// <summary>While <see cref="Hold"/> is set, holds the check of any text but <paramref name="passes"/> until released.</summary>
@@ -511,13 +520,13 @@ public class GameFlowTests
         Assert.DoesNotContain(h.Room.GetSeats(), s => s.IsBot);
     }
 
+    /// <summary>Two bots whatever the room, so that any round can have one or two AI's cards.</summary>
     [Theory]
-    [InlineData(2, 1)]
-    [InlineData(4, 1)]
-    [InlineData(5, 2)]
-    [InlineData(8, 2)]
-    public void Bot_count_follows_the_number_of_humans(int humans, int bots) =>
-        Assert.Equal(bots, TuringTownEngine.BotCountFor(humans));
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void There_are_always_two_bots(int humans) => Assert.Equal(2, TuringTownEngine.BotCountFor(humans));
 
     [Fact]
     public async Task The_finale_gets_the_card_that_fooled_the_most_people_and_the_awards()
@@ -526,7 +535,7 @@ public class GameFlowTests
         Player framed = h.Humans[0];
         await h.FinishAsync(() => h.FrameAsync(framed));
         // The bots leave the room with the game.
-        Guid botId = h.BotId;
+        Guid[] bots = h.BotIds.ToArray();
         Assert.Null(h.Engine.EndResults());
         await h.UntilAsync(() => h.Completion.IsCompleted, "the end of the game");
 
@@ -535,11 +544,11 @@ public class GameFlowTests
         Highlight highlight = Assert.Single(result.Highlights!);
         Assert.Equal(("Framed", framed.Id), (highlight.Title, highlight.PlayerId));
         Assert.Equal(framed.Id, result.Accolades!.Where(a => a.Title == "Most suspected").MaxBy(a => a.Score)!.PlayerId);
-        Assert.Equal(botId, result.Accolades!.Single(a => a.Title == "Master of disguise").PlayerId);
+        Assert.All(result.Accolades!.Where(a => a.Title == "Master of disguise"), a => Assert.Contains(a.PlayerId, bots));
         // The winning side's bonus and the AI's rounds are side awards, never on a seat.
         Assert.Contains(result.Awards, a => a.Reason == "won Turing Town" && a.Recipient is AwardRecipient.Team);
         Assert.Contains(result.Awards, a => a.Reason == "blending in" && a.Recipient is AwardRecipient.Team);
-        Assert.DoesNotContain(botId, result.SeatPoints().Keys);
+        Assert.DoesNotContain(result.SeatPoints().Keys, bots.Contains);
     }
 
     [Fact]

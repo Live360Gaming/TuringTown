@@ -442,8 +442,8 @@ public sealed class Scenarios(Audit audit)
 
         await Audit.DropAsync(p1);
         await Audit.DropAsync(tv);
-        // Only the phone still here is waited for; without its pick the Lineup just runs its full time.
-        await Screen.TapCardAsync(p0);
+        // Only the phone still here is waited for; if it does not lock in, the Lineup just runs its full time.
+        if (await Screen.TapCardAsync(p0)) await Screen.LockInAsync(p0);
         await Rooms.WaitForStageAsync(watch, "Writing", 2, 60000);
         await AnswerAsync(watch, p0, "cold pizza");
         JsonElement second = await Rooms.WaitForStageAsync(watch, "Lineup", 2, 45000);

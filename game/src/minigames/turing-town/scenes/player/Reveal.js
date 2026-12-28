@@ -2,8 +2,8 @@ import {buzz} from '../../../../core/haptics.js';
 import {NightScreen} from '../../../../core/stage/NightScreen.js';
 import {revealElapsed, revealLines, roundFor, TRUTH_AT_MS} from '../../rounds.js';
 
-// What the round did for you: whether you found the AI, how many people took your own card for the AI's, and where you
-// stand. Only this phone is told. It waits for the TV to turn the cards, so it never gives the moment away.
+// What the round did for you: whether you found the AIs, how long you took and what that paid, how many people took your own
+// card for an AI's, and where you stand. Only this phone is told. It waits for the TV to turn the cards, so it never gives the moment away.
 export class TuringTownPlayerReveal extends NightScreen {
     constructor() {
         super('TuringTownPlayerReveal');
@@ -22,7 +22,7 @@ export class TuringTownPlayerReveal extends NightScreen {
             if (!this.isCurrent(visit)) return;
             this.turned = true;
             this.show();
-            if (roundFor(this.session.state.data ?? {}, this.session.yours()).picked?.wasAi) buzz([60, 40, 60]);
+            if (roundFor(this.session.state.data ?? {}, this.session.yours()).found) buzz([60, 40, 60]);
         });
     }
 

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace TuringTown.Services.Games;
 
 /// <summary>
@@ -41,17 +43,39 @@ public sealed class TuringTownOptions
     /// <inheritdoc cref="QuietLineupSeconds"/>
     public int FinalLineupSeconds { get; set; } = 80;
 
-    /// <summary>A Lineup with a chat stays open at least this long, even when everyone has picked.</summary>
-    public int LineupMinSeconds { get; set; } = 25;
+    /// <summary>
+    /// How likely a round is to have two AI's cards rather than one. Unless this is 0 or 100, every game has rounds of both
+    /// kinds. Nobody is told which is which.
+    /// </summary>
+    [Range(0, 100)]
+    public int TwoAiRoundPercent { get; set; } = 50;
 
     public int RevealSeconds { get; set; } = 12;
     public int ResultsSeconds { get; set; } = 25;
 
     /// <summary>
-    /// What a round is worth: to a player for picking an AI's card, and to an author for each player who picks theirs. The
-    /// round before the last is worth twice this, and the last one three times.
+    /// What a round is worth: to a player for each AI's card they pick, at full speed. The round before the last is worth
+    /// twice this, and the last one three times.
     /// </summary>
     public int RoundPoints { get; set; } = 250;
+
+    /// <summary>A right pick pays in full for this long, so nobody has to tap before they have read the cards.</summary>
+    public int FullPointsMs { get; set; } = 5000;
+
+    /// <summary>From then on it pays less every second, down to this share of its value when the time runs out.</summary>
+    [Range(0, 100)]
+    public int LeastPointsPercent { get; set; } = 20;
+
+    /// <summary>
+    /// What each wrong pick costs, as a share of the round's value, and the same with one or two players: there are so few
+    /// cards then that picking them all would pay at anything less.
+    /// </summary>
+    [Range(0, 100)]
+    public int WrongPickPercent { get; set; } = 50;
+
+    /// <inheritdoc cref="WrongPickPercent"/>
+    [Range(0, 100)]
+    public int WrongPickPercentForTwo { get; set; } = 100;
 
     /// <summary>
     /// When the night has a Saboteur (a human secretly playing for the AI, see <c>RoomSettings.Saboteur</c>), the AI earns
@@ -68,6 +92,13 @@ public sealed class TuringTownOptions
 
     /// <summary>What <paramref name="round"/> is worth (see <see cref="RoundPoints"/>).</summary>
     public int ValueOf(int round) => RoundPoints * (round >= Rounds ? 3 : round == Rounds - 1 ? 2 : 1);
+
+    /// <summary>The points of <paramref name="round"/> with <paramref name="humans"/> human players.</summary>
+    internal CardScoring.Rules RulesOf(int round, int humans)
+    {
+        int value = ValueOf(round);
+        return new CardScoring.Rules(value, value * (humans <= 2 ? WrongPickPercentForTwo : WrongPickPercent) / 100, LeastPointsPercent / 100.0);
+    }
 
     /// <summary>The longest answer a card can hold.</summary>
     public int AnswerMaxLength { get; set; } = 80;
@@ -87,7 +118,7 @@ public sealed class TuringTownOptions
     public int BotAnswerLatestMs { get; set; } = 14000;
 
     /// <summary>
-    /// When a bot shows as having picked. Its pick only moves the count on the screen (it is never tallied), so that the
+    /// When a bot shows as having locked in. It only moves the count on the screen (it is never tallied), so that the
     /// count does not say how many bots there are.
     /// </summary>
     public int BotPickMinDelayMs { get; set; } = 6000;

@@ -3,5 +3,6 @@
 // TuringTownActions.
 
 export const submitAnswer = (session, text) => session.act('answer', {text});
-export const pickCard = (session, cardId) => session.act('pick', {cardId});
+export const pickCards = (session, cardIds) => session.act('pick', {cardIds});
+export const lockIn = (session, cardIds) => session.act('lock', {cardIds});
 export const sendChat = (session, text) => session.act('chat.send', {text});

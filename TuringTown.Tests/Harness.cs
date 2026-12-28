@@ -136,7 +136,8 @@ internal sealed class Harness : IRoomBroadcaster
         QuietLineupSeconds = 10,
         LineupSeconds = 10,
         FinalLineupSeconds = 10,
-        LineupMinSeconds = 0,
+        // One AI's card a round, so a test knows its cards. Tests of the rounds with two turn this up.
+        TwoAiRoundPercent = 0,
         RevealSeconds = 2,
         ResultsSeconds = 5,
         BotAnswerMinDelayMs = 0,
@@ -196,7 +197,8 @@ internal sealed class Harness : IRoomBroadcaster
 
     public string Stage => Room.State.Stage;
 
-    public Guid BotId => Room.GetSeats().First(s => s.IsBot).Id;
+    /// <summary>The bot that writes in round 1 (they take turns in the order of their ids).</summary>
+    public Guid BotId => BotIds.Order().First();
 
     public IEnumerable<Guid> BotIds => Room.GetSeats().Where(s => s.IsBot).Select(s => s.Id);
 
@@ -265,13 +267,14 @@ internal sealed class Harness : IRoomBroadcaster
         }
     }
 
-    public async Task PickAsync(Player player, string? card) => Assert.Null(await Engine.PickAsync(player.Id, card));
+    /// <summary>The player locks in these cards.</summary>
+    public async Task PickAsync(Player player, params string?[] cards) => Assert.Null(await Engine.LockInAsync(player.Id, cards));
 
-    /// <summary>Every human picks an AI's card.</summary>
+    /// <summary>Every human picks every AI's card, and nothing else.</summary>
     public async Task SpotAsync()
     {
-        string card = AiCards[0];
-        foreach (Player human in Humans) await PickAsync(human, card);
+        string[] cards = AiCards;
+        foreach (Player human in Humans) await PickAsync(human, cards);
     }
 
     /// <summary>Everyone picks <paramref name="framed"/>'s card, and they pick an AI's.</summary>

@@ -33,13 +33,13 @@ test('each writing stage of Witty Bits teaches only what is new', () => {
     assert.equal(writingCue({round: 3, lastBit: true}), WITTY.lastBit);
 });
 
-test('Turing Town teaches one thing at a time, and counts the AI\'s cards', () => {
-    assert.deepEqual([1, 2, 3, 4].map(round => townWritingCue({round, rounds: 4})), [TOWN.write, TOWN.bluff, TOWN.double, TOWN.last]);
+test('Turing Town teaches one thing at a time, and never says how many AIs a round has', () => {
+    assert.deepEqual([1, 2, 3, 4].map(round => townWritingCue({round, rounds: 4})), [TOWN.write, null, TOWN.double, TOWN.last]);
     // The round before the last doubles, whatever the number of rounds.
     assert.equal(townWritingCue({round: 4, rounds: 5}), TOWN.double);
     assert.equal(townWritingCue({round: 3, rounds: 5}), null);
-    assert.deepEqual([1, 2, 3, 4].map(round => lineupCue({round, aiCards: 1})), [TOWN.pick, null, null, null]);
-    assert.equal(lineupCue({round: 1, aiCards: 2}), TOWN.pickTwo);
+    assert.deepEqual([1, 2, 3, 4].map(round => lineupCue({round})), [TOWN.tap, TOWN.speed, null, null]);
+    assert.match(TOWN.tap.tv, /^One or two/);
 });
 
 test('a cue heard once stays heard on this device', () => {

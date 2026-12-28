@@ -63,12 +63,12 @@ internal sealed class WittyHarness : TestBroadcaster
         CannedQuipPercent = 0
     };
 
-    public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null, IWittyNarrator? narrator = null)
+    public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null, IWittyNarrator? narrator = null, int? bots = null)
     {
         configure?.Invoke(Options);
         Room = TestRooms.ReadyLobby(humans, out Player[] players);
         Humans.AddRange(players);
-        Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
+        Assert.Equal(RoomStartError.None, Room.TryStart(n => bots ?? TestSeats.BotCountFor(n)));
 
         Engine = new WittyBitsEngine(Room, Agent, prompts ?? new BuiltInWittyPrompts(), contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, narrator: narrator);
         Outcome = Task.Run(Engine.PlayAsync);
@@ -189,7 +189,7 @@ public class WittyBitsFlowTests
     [Fact]
     public async Task Writing_ends_early_once_everyone_has_answered_and_the_bots_always_answer()
     {
-        WittyHarness h = new(3);
+        WittyHarness h = new(3, bots: 1);
         await h.ToWritingAsync();
         await h.AnswerAllAsync((p, a) => $"{p.Alias} on {a.PromptId}");
 
@@ -252,7 +252,7 @@ public class WittyBitsFlowTests
     [Fact]
     public async Task Points_are_shared_by_vote_a_sweep_earns_a_bonus_and_round_two_is_worth_double()
     {
-        WittyHarness h = new(3);
+        WittyHarness h = new(3, bots: 1);
         // Set before the answers: the last answer opens the first matchup, and the bot votes at once.
         h.Agent.Vote = r => r.Answers[0].Id;
         await h.ToWritingAsync();
@@ -306,7 +306,7 @@ public class WittyBitsFlowTests
     [Fact]
     public async Task A_lone_answer_wins_by_default_without_a_vote()
     {
-        WittyHarness h = new(3);
+        WittyHarness h = new(3, bots: 1);
         await h.ToWritingAsync();
         // Only the bot answers, so every matchup it is in has a lone answer.
         h.Time.Advance(TimeSpan.FromSeconds(21));
@@ -339,7 +339,7 @@ public class WittyBitsFlowTests
     [Fact]
     public async Task In_the_last_bit_everyone_votes_but_never_for_their_own_answer_and_each_vote_scores()
     {
-        WittyHarness h = new(3, o => o.PairRounds = 1);
+        WittyHarness h = new(3, o => o.PairRounds = 1, bots: 1);
         await h.ToWritingAsync();
         h.Time.Advance(TimeSpan.FromSeconds(21));
 
@@ -366,7 +366,7 @@ public class WittyBitsFlowTests
     [Fact]
     public async Task The_game_ends_with_everyones_points_and_returns_them_as_the_outcome()
     {
-        WittyHarness h = new(3, o => o.PairRounds = 1);
+        WittyHarness h = new(3, o => o.PairRounds = 1, bots: 1);
         h.Agent.Vote = r => r.Answers[0].Id;
         await h.ToWritingAsync();
         await h.AnswerAllAsync((p, a) => $"{p.Alias} on {a.PromptId}");

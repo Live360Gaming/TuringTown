@@ -254,7 +254,7 @@ public sealed class Night(Audit audit, bool capture)
             case ("turing-town", "Lineup"):
                 foreach (JsonElement card in d.GetProperty("cards").EnumerateArray())
                 {
-                    if (await UnpausedAsync(stageSeq, () => Audit.ActAsync(page, "pick", new { cardId = card.GetProperty("id").GetString() }))) break; // refused: their own card
+                    if (await UnpausedAsync(stageSeq, () => Audit.ActAsync(page, "lock", new { cardIds = new[] { card.GetProperty("id").GetString() } }))) break; // refused: their own card
                 }
                 if (!d.GetProperty("chat").GetBoolean()) break;
                 string other = await page.EvaluateAsync<string>("(me) => window.__ttAudit.game.registry.get('session').roster.find(p => p.id !== me)?.alias ?? ''", me);
