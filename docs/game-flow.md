@@ -71,6 +71,9 @@ leader}`, made by one projection (`PlayerSeat.ToInfo`). The Reveal marks *cards*
 role, token or author appears early, or if any field value only bots have. **Never add a role, an author, a token or an
 "is bot" flag to a DTO, a log line sent to clients, or a chat message.**
 
+A third thing waits longer, for the night's Finale: the names players typed when they joined (`Player.RealName`, see
+[game-night.md](game-night.md#real-names)). Bots have none, so even a missing one would tell.
+
 What the server does so that nothing else gives a bot away:
 - **Card numbers mean nothing.** They are dealt after a shuffle, fresh each round.
 - **A phone learns only its own card**, privately (`YourTurn`, see [hub-contract.md](hub-contract.md)), so it can be marked

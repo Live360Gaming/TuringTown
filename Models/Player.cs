@@ -27,6 +27,12 @@ public class Player
     public required string Alias { get; init; }
 
     /// <summary>
+    /// The name the player gave when they joined, or null. It leaves the server only with the night's Finale
+    /// (<see cref="Room.RealNames"/>), and is not on <see cref="PlayerSeat"/>, so no game, prompt or log ever holds it.
+    /// </summary>
+    public string? RealName { get; init; }
+
+    /// <summary>
     /// Hex color matching the alias, used to tint the character.
     /// </summary>
     public required string Color { get; init; }

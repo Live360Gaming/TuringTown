@@ -7,5 +7,5 @@ import {stageTracks, TRACK} from '../../core/musicTracks.js';
 export const trackFor = stageTracks({
     Guess: TRACK.questions,
     Spread: TRACK.questions,
-    Podium: TRACK.victory,
+    Podium: TRACK.between,
 });

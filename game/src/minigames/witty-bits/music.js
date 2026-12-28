@@ -9,5 +9,5 @@ export const trackFor = stageTracks({
     Writing: TRACK.questions,
     Matchup: TRACK.chat,
     MatchupResult: TRACK.chat,
-    Results: TRACK.victory,
+    Results: TRACK.between,
 });

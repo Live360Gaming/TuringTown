@@ -1,6 +1,7 @@
 import {goodbyeText} from '../../quips.js';
 import {saboteurLine} from '../../../../core/lineup.js';
 import {NightScreen} from '../../../../core/stage/NightScreen.js';
+import {whoWasWho} from '../../../../core/playerName.js';
 
 // The night's own stages on the phone. The TV shows the detail; the phone says where things stand.
 
@@ -79,7 +80,7 @@ export class GameNightPlayerFinale extends NightScreen {
         super.layout(m);
     }
 
-    lines({winner, teams = {humans: 0, ai: 0}, roles = []}) {
+    lines({winner, teams = {humans: 0, ai: 0}, roles = [], names = []}) {
         const title = winner === 'Humans' ? 'The humans win the night!' : winner === 'AI' ? 'The AI wins the night!' : 'A perfect tie!';
         const bots = roles.filter(r => r.wasBot).map(r => r.alias);
         const saboteur = roles.find(r => r.saboteur);
@@ -90,6 +91,7 @@ export class GameNightPlayerFinale extends NightScreen {
                 bots.length ? `The AI was: ${bots.join(', ')}` : '',
                 saboteur?.playerId === this.session.you?.id ? 'You were the Saboteur, playing for the AI!'
                     : saboteur ? `${saboteur.alias} was the Saboteur, playing for the AI.` : '',
+                ...whoWasWho(roles, names),
             ].filter(Boolean).join('\n'),
         };
     }

@@ -56,6 +56,26 @@ public class HttpApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task A_name_is_optional_and_never_echoed_and_a_bad_one_takes_no_seat()
+    {
+        HttpClient http = _factory.CreateClient();
+        JsonElement room = await (await http.PostAsync("/api/room/create", null)).Content.ReadFromJsonAsync<JsonElement>();
+        string roomCode = room.GetProperty("roomCode").GetString()!;
+
+        using HttpResponseMessage refused = await http.PostAsJsonAsync("/api/room/join", new { roomCode, name = "me@example.com" });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("invalid_name", await refused.Content.ReadAsStringAsync());
+
+        using HttpResponseMessage joined = await http.PostAsJsonAsync("/api/room/join", new { roomCode, name = "Zebediah" });
+        Assert.Equal(HttpStatusCode.OK, joined.StatusCode);
+        Assert.DoesNotContain("Zebediah", await joined.Content.ReadAsStringAsync());
+
+        string snapshot = await http.GetStringAsync($"/api/room/{roomCode}");
+        Assert.DoesNotContain("Zebediah", snapshot);
+        Assert.Equal(1, JsonDocument.Parse(snapshot).RootElement.GetProperty("playerCount").GetInt32());
+    }
+
+    [Fact]
     public async Task A_full_room_refuses_the_next_player()
     {
         HttpClient http = _factory.CreateClient();

@@ -57,6 +57,18 @@ for the whole night:
   about a saboteur.
 - **Revealed at the Finale only:** `roles[].saboteur` is true for them there, and nowhere before.
 
+## Real names
+
+A player can type their name on the join screen. Everyone plays under an alias all night, and the Finale shows each alias with
+the name behind it. The name is optional; whoever left it empty is just their alias, and nothing before the Finale says so.
+Bots have no name, so one seen any earlier would tell the room who is human:
+
+- It is only on `Player.RealName`, never on `PlayerSeat`, which is what games, prompts, logs and the archive read. Only the
+  Finale reads it (`Room.RealNames`), into `FinaleData.names`.
+- A single game with the final reveal off has no Finale, so the names stay hidden.
+- It stays with the seat for the next night and goes when the seat does. The phone remembers it for the next join
+  (`core/playerName.js`).
+
 ## Stages
 
 ```
@@ -72,7 +84,7 @@ so the client finds every screen by name (`<GameId><Role><Stage>`, see `core/dir
 | *a game* | The game's own stages, ending with its Results | the host or leader continues past the Results | the game's own |
 | Scoreboard | Everyone's points so far, what is next, and the team totals once they are public | host or leader calls `ContinueNight`, or timer | `{played, next, standings: [{playerId, alias, points}], teams}` |
 | Highlights | Each game's best moments and a few awards (only when the games gave any); nothing is unmasked yet | host or leader calls `ContinueNight`, or timer | `{highlights: [{gameId, game, title, text, detail, playerId, alias}], superlatives: [{title, reason, playerId, alias}]}` |
-| Finale | The Humans vs AI totals, the winner (`Humans`, `AI` or `Tie`) and every role | host or leader calls `ContinueNight`, or timer | `{winner, teams: {humans, ai}, standings, roles, goodbye}` |
+| Finale | The Humans vs AI totals, the winner (`Humans`, `AI` or `Tie`) and every role | host or leader calls `ContinueNight`, or timer | `{winner, teams: {humans, ai}, standings, roles, goodbye, names: [{playerId, name}]}` |
 
 A game that fails (for example no acceptable content could be prepared) is skipped: the room gets a `GameError`, the
 game scores nothing and is not listed as played, and the night goes on to its next screen. A closed room ends the night:

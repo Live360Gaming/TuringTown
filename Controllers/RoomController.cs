@@ -10,7 +10,7 @@ namespace TuringTown.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster broadcaster, TimeProvider time, IOptions<GameOptions> options,
-    ILogger<RoomController> logger) : ControllerBase
+    IContentFilter contentFilter, ILogger<RoomController> logger) : ControllerBase
 {
     public const string HostTokenHeader = "X-Host-Token";
 
@@ -32,7 +32,8 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
         return Ok(new CreateRoomResp(room.Code.ToString(), room.HostToken, room.GetSnapshot()));
     }
 
-    public readonly record struct JoinRoomReq(string RoomCode);
+    /// <param name="Name">The player's own name (optional). It is not in any answer: the room sees it at the night's Finale only.</param>
+    public readonly record struct JoinRoomReq(string RoomCode, string? Name = null);
 
     private readonly record struct JoinRoomResp
     {
@@ -53,7 +54,7 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
     /// <returns></returns>
     [HttpPost("join")]
     [EnableRateLimiting(Program.RoomRateLimit)]
-    public IActionResult JoinRoom([FromBody] JoinRoomReq req)
+    public async Task<IActionResult> JoinRoom([FromBody] JoinRoomReq req)
     {
         // Parse the room code
         if (!RoomCode.TryFromString(req.RoomCode, out RoomCode roomCode))
@@ -75,8 +76,18 @@ public sealed class RoomController(RoomManager roomManager, IRoomBroadcaster bro
             });
         }
 
+        if (!PlayerName.TryRead(req.Name, out string? name)
+            || (name is not null && !await contentFilter.IsAllowedAsync(name, room.ContentPolicy, HttpContext.RequestAborted)))
+        {
+            return BadRequest(new JoinRoomResp
+            {
+                Error = $"Pick another name (at most {PlayerName.MaxLength} letters), or leave it empty.",
+                Code = "invalid_name"
+            });
+        }
+
         // Add the new player, the room enforces the player limit and phase.
-        if (!room.TryAddPlayer(out Player? player, out RoomJoinError joinError) || player is null)
+        if (!room.TryAddPlayer(out Player? player, out RoomJoinError joinError, name) || player is null)
         {
             return Conflict(joinError == RoomJoinError.RoomFull
                 ? new JoinRoomResp {Error = "This room is full.", Code = "room_full"}

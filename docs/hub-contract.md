@@ -84,6 +84,9 @@ room and the game's current screen. ESC on the TV pauses a game (Quit is on that
 the TV closes the room for everyone.
 
 A second device with the same seat takes it over (`SeatTaken`), and the first one stops without taking it back.
+`POST /api/room/join` takes `{roomCode, name}`. `name` is optional (`PlayerName`: at most 20 characters, no contact details, the
+room's content filter); a refused one answers 400 `invalid_name` and takes no seat. No answer, event or join result carries it
+before the Finale's `names` (see [game-night.md](game-night.md#real-names)).
 A seat made by `POST /api/room/join` that never connects is freed after `Game:JoinConnectGraceSeconds` (60), and a room
 whose TV never connects is removed after `Game:HostClaimGraceSeconds` (120). The seat stays reserved while disconnected. In the lobby only, a player who is still offline after `Game:LobbyDisconnectGraceSeconds` (default 15) is cleared, their seat is freed and the next player becomes leader; the room stays open (the TV owns it). A player who is away when a night ends gets the same grace once the room is back in the lobby. A room nobody is connected to (no TV, no player) for `Game:AbandonedRoomMinutes` (10) is closed by `RoomSweeper`: its game stops and the code stops working. The host TV shows a banner for every drop, return and clear (`PresenceToast`).
 

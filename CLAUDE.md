@@ -101,7 +101,7 @@ served under a sub-path).
   and `GameNight` (all optional).
 - **The secret.** **Roles (`Player.IsBot`), and who wrote a Turing Town card, never leave the server before Turing Town's
   Results** (a phone learns only its own card, through the private `YourTurn` event): clients only get `PlayerInfo`,
-  and `SecrecyAndIdentityTests` and `IntegrityTests` guard this. Do not add a role, an author or a token to any DTO. The lobby roster
+  and `SecrecyAndIdentityTests` and `IntegrityTests` guard this. A player's own name (`Player.RealName`) waits for the night's Finale. Do not add a role, an author or a token to any DTO. The lobby roster
   is anonymous (`PlayerSeat.ToLobbyInfo`), bots and humans get the same defaults, and unmasking is published together
   with the stage that reveals it (`Room.SetState(state, unmask)`); see "The secret" in docs/game-flow.md. Bots use
   `IBotAgent` (`ScriptedBotAgent` offline). Each bot plays alone: every bot request carries the night's public
@@ -207,7 +207,7 @@ served under a sub-path).
 - Music is **TV only**: `core/music.js` (`getMusic(game)`, one crossfading player per game, not tied to a scene) plays
   the track each game's `music.js` picks for its stages (`trackFor`, a `stageTracks` table of `TRACK` names from `core/musicTracks.js`, from its `game.js`, found by `gameId` in `minigames/stageMusic.js`). The host session follows the stage
   (`GameSession.attachDirector`); phones never play music. The Preloader loads no music; `Host` loads every track
-  in the background (the lobby track first, and it starts as soon as it arrives). Files are in `game/public/audio/turing-town/music/`. The TV tutorial's announcer lines
+  in the background (the lobby track first, and it starts as soon as it arrives). Files are in `game/public/audio/turing-town/music/`; the loop between games is composed by `tools/Music`. The TV tutorial's announcer lines
   (`game/public/audio/turing-town/narration/`) load with them; the music ducks under the voice (`MusicPlayer.duck`), and
   the mix is `AUDIO_MIX` in `core/music.js`. All recorded narration (the night's lines in `game/src/narration/manifest.json`,
   each game's in `minigames/<id>/data/narration.json`, all shared with the server) plays through `core/narration/`,

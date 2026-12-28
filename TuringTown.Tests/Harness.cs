@@ -57,13 +57,13 @@ internal static class TestRooms
 {
     /// <summary>A lobby with <paramref name="humans"/> players, each connected and ready (6 seats unless <paramref name="options"/> says otherwise).</summary>
     public static Room ReadyLobby(int humans, out Player[] players, GameOptions? options = null, IReadOnlyList<LobbyGame>? games = null,
-        Func<int, int>? random = null)
+        Func<int, int>? random = null, Func<int, string?>? names = null)
     {
         Room room = new(RoomCode.CreateRandomRoomCode(), options ?? new GameOptions { MaxPlayers = 6, MinPlayers = 2 }, games, random);
         players = new Player[humans];
         for (int i = 0; i < humans; i++)
         {
-            Assert.True(room.TryAddPlayer(out Player? p, out RoomJoinError error), $"join {i}: {error}");
+            Assert.True(room.TryAddPlayer(out Player? p, out RoomJoinError error, names?.Invoke(i)), $"join {i}: {error}");
             room.SetConnected(p!.Id, $"conn-{i}");
             Assert.Equal(ReadyError.None, room.TrySetReady(p.Id, true));
             players[i] = p;

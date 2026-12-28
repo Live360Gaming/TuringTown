@@ -10,5 +10,5 @@ export const trackFor = stageTracks({
     Question: TRACK.questions,
     Buzzed: TRACK.questions,
     AnswerReveal: TRACK.questions,
-    Results: TRACK.victory,
+    Results: TRACK.between,
 });
