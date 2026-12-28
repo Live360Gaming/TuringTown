@@ -15,7 +15,9 @@ public sealed partial class TuringTownEngine : IHasActions
             case (TuringTownActions.Answer, TuringTownActions.AnswerPayload p):
                 return await SubmitAnswerAsync(seat, p.Text);
             case (TuringTownActions.Pick, TuringTownActions.PickPayload p):
-                return await PickAsync(seat, p.CardId);
+                return await PickAsync(seat, p.CardIds);
+            case (TuringTownActions.LockIn, TuringTownActions.PickPayload p):
+                return await LockInAsync(seat, p.CardIds);
             case (ChatActions.Send, ChatActions.SendPayload p):
                 return await SendChatAsync(seat, p.Text);
             case (ChatActions.Typing, ChatActions.TypingPayload p):

@@ -36,8 +36,12 @@ public class CardSecrecyTests
                 Assert.DoesNotContain(s.Alias, state.Json);
             });
 
-        // While people are picking, nothing says that any card is an AI's.
-        Assert.All(states.Where(m => m.StageAtSend != TuringTownStages.Reveal), m => Assert.DoesNotContain("wasAi", m.Json));
+        // While people are picking, nothing says that any card is an AI's, or how many are.
+        Assert.All(states.Where(m => m.StageAtSend != TuringTownStages.Reveal), m =>
+        {
+            Assert.DoesNotContain("wasAi", m.Json);
+            Assert.DoesNotContain("aiCards", m.Json, StringComparison.OrdinalIgnoreCase);
+        });
 
         // And no card text goes out next to a player (the roster, the chat, progress).
         string[] cards = h.Results().Rounds.SelectMany(r => r.Cards).Select(c => c.Text).ToArray();
@@ -68,12 +72,14 @@ public class CardSecrecyTests
 
         // A phone that comes back is told again, with its pick.
         string pick = h.AiCards[0];
-        await h.PickAsync(h.Humans[0], pick);
+        Assert.Null(await h.Engine.PickAsync(h.Humans[0].Id, [pick]));
         YourTurn again = h.Engine.YourTurn(h.Humans[0].Id, h.Room.StageSeq)!;
-        Assert.Equal((true, pick), (again.Submitted, again.Choice));
+        Assert.False(again.Submitted);
+        Assert.Equal([pick], again.Choices);
         await h.SpotAsync();
+        Assert.True(h.Engine.YourTurn(h.Humans[0].Id, h.Room.StageSeq)!.Submitted);
         await h.RevealAsync(1);
-        Assert.Equal(pick, h.Engine.YourTurn(h.Humans[0].Id, h.Room.StageSeq)!.Choice);
+        Assert.Equal([pick], h.Engine.YourTurn(h.Humans[0].Id, h.Room.StageSeq)!.Choices);
     }
 
     [Fact]
@@ -127,7 +133,7 @@ public class CardSecrecyTests
     public async Task A_human_who_later_writes_the_bots_answer_makes_the_bot_change_it()
     {
         // The bot answers after half the room; the last human then writes the very same thing.
-        Harness h = new(humans: 2);
+        Harness h = new(humans: 2, bots: 1);
         h.Agent.Answer = _ => "a very soggy sandwich";
         await h.StartAsync();
         // The offline host plays the built-in prompts, which have hand-written answers to fall back on.
@@ -153,7 +159,7 @@ public class CardSecrecyTests
     public async Task On_a_prompt_with_no_built_in_answers_a_bot_keeps_the_card_a_human_matched()
     {
         // The only other card would be "idk", which is easier to pick than one of two twins.
-        Harness h = new(humans: 2, host: new UnknownPrompts());
+        Harness h = new(humans: 2, host: new UnknownPrompts(), bots: 1);
         h.Agent.Answer = _ => "a very soggy sandwich";
         await h.StartAsync();
         Assert.False(TownPrompts.Knows(((TownWritingData)h.Room.State.Data!).Prompt));
@@ -168,7 +174,7 @@ public class CardSecrecyTests
     [Fact]
     public async Task Bots_write_one_after_another_and_the_second_sees_the_firsts_card_unmarked()
     {
-        Harness h = new(humans: 5);
+        Harness h = new(humans: 5, o => o.TwoAiRoundPercent = 100);
         int n = 0;
         h.Agent.Answer = _ => $"robot idea {(char)('a' + Interlocked.Increment(ref n))}";
         await h.ToLineupAsync();
@@ -204,7 +210,7 @@ public class CardSecrecyTests
     public async Task A_bot_that_hangs_does_not_cost_the_other_one_its_card()
     {
         // Too few humans answer, so both bots start as late as they may.
-        Harness h = new(humans: 5, o => { o.WritingSeconds = 40; o.BotAnswerLatestMs = 14000; }, agent: new HangsOnce());
+        Harness h = new(humans: 5, o => { o.WritingSeconds = 40; o.TwoAiRoundPercent = 100; o.BotAnswerLatestMs = 14000; }, agent: new HangsOnce());
         await h.StartAsync();
         Assert.Null(await h.Engine.SubmitAnswerAsync(h.Humans[0].Id, "tacos forever"));
         Assert.Null(await h.Engine.SubmitAnswerAsync(h.Humans[1].Id, "a very long nap"));

@@ -6,7 +6,7 @@ import {addContinueButton} from '../../../../core/ui/continue.js';
 import {fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 import {drawPlate} from '../../../../core/ui/Plate.js';
-import {bestLiar} from '../../rounds.js';
+import {mostRobotic} from '../../rounds.js';
 
 const LEFT = 40;
 const PROMPT_W = 210;
@@ -24,7 +24,7 @@ export class TuringTownHostResults extends HostStage {
         const humansWon = winner === 'Humans';
         this.setTitle(humansWon ? 'The humans win!' : 'The AI wins!');
         const ending = humansWon ? 'The town accused an AI.' : 'The town let it get away.';
-        this.setInstruction(`${ending} ${bestLiar(rounds)}`.trim());
+        this.setInstruction(`${ending} ${mostRobotic(rounds)}`.trim());
 
         const buttonY = this.reserveFooter(FOOTER_H);
         const top = this.headerBottom + 14;

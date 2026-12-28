@@ -61,7 +61,7 @@ public static class AuditServer
         ["Game__JoinConnectGraceSeconds"] = "8",
         ["Game__HostClaimGraceSeconds"] = "8",
         ["TuringTown__TutorialMaxSeconds"] = "20", ["TuringTown__WritingSeconds"] = "30", ["TuringTown__QuietLineupSeconds"] = "22",
-        ["TuringTown__LineupSeconds"] = "22", ["TuringTown__FinalLineupSeconds"] = "22", ["TuringTown__LineupMinSeconds"] = "20",
+        ["TuringTown__LineupSeconds"] = "22", ["TuringTown__FinalLineupSeconds"] = "22",
         ["TuringTown__RevealSeconds"] = "15", ["TuringTown__ResultsSeconds"] = "15",
         ["WittyBits__TutorialMaxSeconds"] = "15", ["WittyBits__PairRounds"] = "1", ["WittyBits__WritingSeconds"] = "22",
         ["WittyBits__LastBitWritingSeconds"] = "22", ["WittyBits__MatchupSeconds"] = "15", ["WittyBits__MatchupResultSeconds"] = "15",
@@ -81,7 +81,7 @@ public static class AuditServer
     public static readonly Dictionary<string, string> SmokeSettings = new(Settings)
     {
         ["TuringTown__WritingSeconds"] = "20", ["TuringTown__QuietLineupSeconds"] = "15", ["TuringTown__LineupSeconds"] = "15",
-        ["TuringTown__FinalLineupSeconds"] = "15", ["TuringTown__LineupMinSeconds"] = "4", ["TuringTown__RevealSeconds"] = "5",
+        ["TuringTown__FinalLineupSeconds"] = "15", ["TuringTown__RevealSeconds"] = "5",
         ["TuringTown__ResultsSeconds"] = "6", ["GameNight__PlanRevealSeconds"] = "6", ["GameNight__ScoreboardSeconds"] = "5",
         ["GameNight__HighlightsSeconds"] = "5", ["GameNight__FinaleSeconds"] = "5",
     };

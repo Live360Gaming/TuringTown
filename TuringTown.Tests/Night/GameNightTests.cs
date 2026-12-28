@@ -191,8 +191,8 @@ public class GameNightTests
 
     [Theory]
     [InlineData(2, 2)]
-    [InlineData(3, 1)]
-    [InlineData(4, 1)]
+    [InlineData(3, 2)]
+    [InlineData(4, 2)]
     [InlineData(5, 2)]
     [InlineData(6, 2)]
     public void A_night_seats_enough_bots_for_turing_town_and_at_least_four_players(int humans, int bots)
@@ -202,7 +202,7 @@ public class GameNightTests
 
     [Theory]
     [InlineData(2, 4)]
-    [InlineData(4, 5)]
+    [InlineData(4, 6)]
     [InlineData(6, 8)]
     [InlineData(8, 10)]
     public void A_full_room_needs_a_face_per_seat(int maxHumans, int seats)
@@ -434,15 +434,15 @@ public class GameNightTests
     [Fact]
     public async Task The_saboteur_s_points_count_for_the_ai_and_the_finale_names_them()
     {
-        // 4 humans and 1 bot. Game "b" gives the Saboteur 400, the bot 200 and every other human 100.
+        // 4 humans and 2 bots. Game "b" gives the Saboteur 400, the bots 250 each and every other human 100.
         NightHarness h = new(4, Plan("a", "b"), NoPoints, room => new GameResult(true,
-            room.GetSeats().Select(s => Award.ForSeat(s.Id, s.IsSaboteur ? 400 : s.IsBot ? 200 : 100, "points")).ToArray(), []),
+            room.GetSeats().Select(s => Award.ForSeat(s.Id, s.IsSaboteur ? 400 : s.IsBot ? 250 : 100, "points")).ToArray(), []),
             saboteur: SaboteurMode.On);
 
         await h.PlayThroughAsync("a", "b");
 
         FinaleData finale = h.Last<FinaleData>(NightStages.Finale);
-        Assert.Equal(new TeamTotals(100, 300), finale.Teams); // AI: (400 + 200) / 2
+        Assert.Equal(new TeamTotals(100, 300), finale.Teams); // AI: (400 + 250 + 250) / 3
         Assert.Equal("AI", finale.Winner);
         RoleReveal role = Assert.Single(finale.Roles, r => r.Saboteur);
         Assert.Equal(h.Seats.Single(s => s.IsSaboteur).Id, role.PlayerId);

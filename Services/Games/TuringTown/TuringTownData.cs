@@ -15,8 +15,15 @@ public readonly record struct LineupCard(string Id, string Text);
 /// which card is its own privately (<see cref="YourTurn"/>).
 /// </summary>
 /// <param name="Chat">Whether the chat is open this round (from the second round on).</param>
-/// <param name="AiCards">How many of the cards an AI wrote (public), never which.</param>
-public sealed record LineupData(int Round, int Rounds, string Prompt, int Value, bool Chat, int AiCards, IReadOnlyList<LineupCard> Cards);
+/// <param name="Scoring">What a pick is worth as the time goes by.</param>
+/// <remarks>It does not say how many of the cards are an AI's either: one or two, and the players have to work it out.</remarks>
+public sealed record LineupData(int Round, int Rounds, string Prompt, int Value, bool Chat, LineupScoring Scoring, IReadOnlyList<LineupCard> Cards);
+
+/// <summary>
+/// What a right pick pays in a Lineup of <paramref name="DurationMs"/>: the round's value for <paramref name="FullMs"/>, then
+/// less and less, down to <paramref name="Least"/> points. Each wrong pick costs <paramref name="WrongCost"/>.
+/// </summary>
+public readonly record struct LineupScoring(int DurationMs, int FullMs, int Least, int WrongCost);
 
 /// <summary>A card after the picks: how many players picked it, and whether an AI wrote it. Never which player wrote it.</summary>
 public readonly record struct RevealedCard(string Id, string Text, int Picks, bool WasAi);
@@ -27,6 +34,12 @@ public sealed record LineupRevealData(int Round, int Rounds, string Prompt, int 
 {
     /// <summary>Whether this is the last round, whose most-picked card decides the game.</summary>
     public bool Final { get; init; }
+
+    /// <summary>
+    /// The quickest lock-in that caught an AI, in ms from the start of the Lineup, or null. Never whose it was: only humans
+    /// can have one.
+    /// </summary>
+    public int? FastestMs { get; init; }
 
     /// <summary>What a right pick is worth in the next round, or null in the last one.</summary>
     public int? NextValue { get; init; }

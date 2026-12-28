@@ -3,8 +3,8 @@
   "schemaVersion": 1,
   "enabled": true,
   "name": "Turing Town",
-  "description": "Spot the AI's answer. Each round everyone answers the same short prompt, and so do one or two AI players. The answers go up as anonymous cards and everyone picks the one they think the AI wrote. Spotting the AI scores, and so does writing a card that fools somebody. The most-picked card of the last round decides whether the humans or the AI win.",
-  "planner": "Bluffing and deduction. Everyone answers a short prompt, the AI too, and the room picks which anonymous answer the AI wrote. Points for spotting it and for fooling other people. The last round decides which side gets a flat bonus.",
+  "description": "Spot the AI's answer. Each round everyone answers the same short prompt, and so do one or two AI players. The answers go up as anonymous cards and everyone taps the ones they think an AI wrote, then locks in. The faster a right pick is locked in, the more it scores, and a wrong one costs points. The most-picked card of the last round decides whether the humans or the AI win.",
+  "planner": "Quick deduction. Everyone answers a short prompt, the AI too, and the room picks which one or two anonymous answers an AI wrote. Points for spotting them fast, and wrong picks cost. The last round decides which side gets a flat bonus.",
   "players": { "min": 2, "max": 4 },
   "content": {
     "itemsPerRound": 1,

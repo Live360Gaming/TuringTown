@@ -230,7 +230,7 @@ public class BotEvalTests(ITestOutputHelper output)
             {
                 o.WritingSeconds = 60;
                 o.BotAnswerLatestMs = 40_000;
-                o.LineupSeconds = o.FinalLineupSeconds = o.LineupMinSeconds = 60;
+                o.LineupSeconds = o.FinalLineupSeconds = 60;
                 o.BotMessagesPerRound = 2;
                 o.BotChatMinDelayMs = 3000;
                 o.BotChatMaxDelayMs = 8000;
@@ -250,7 +250,7 @@ public class BotEvalTests(ITestOutputHelper output)
                 while (h.Stage == TuringTownStages.Lineup)
                 {
                     await h.Engine.SendChatAsync(h.Humans[random.Next(3)].Id, HumanLines[random.Next(HumanLines.Length)]);
-                    foreach (Player human in h.Humans) await h.Engine.PickAsync(human.Id, random.Next(1, 5).ToString());
+                    foreach (Player human in h.Humans) await h.Engine.PickAsync(human.Id, [random.Next(1, 5).ToString()]);
                     for (int i = 0; i < 12 && h.Stage == TuringTownStages.Lineup; i++)
                     {
                         h.Time.Advance(TimeSpan.FromMilliseconds(500));
@@ -269,7 +269,7 @@ public class BotEvalTests(ITestOutputHelper output)
                 botLength.AddRange(round.Cards.Where(c => c.WasAi).Select(c => (double)c.Text.Length));
                 humanLength.AddRange(round.Cards.Where(c => !c.WasAi).Select(c => (double)c.Text.Length));
             }
-            foreach (ChatMessage line in h.Engine.GetTranscript().Where(m => m.PlayerId == h.BotId)) output.WriteLine($"  bot said: {line.Text}");
+            foreach (ChatMessage line in h.Engine.GetTranscript().Where(m => h.BotIds.Contains(m.PlayerId))) output.WriteLine($"  bot said: {line.Text}");
         }
 
         output.WriteLine("");

@@ -1,6 +1,6 @@
 # Narration
 
-104 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
+103 lines, played on the **TV only**. Phones never load or play them. They are generated from their transcripts by
 `tools/Narration` with Kokoro-82M, an open voice model (Apache 2.0) that runs locally, in the `am_puck` voice at
 speed 1.1 for the night and every game. Each list (the night's, each game's) can have its own voice and speed in
 `tools/Narration/voice.json`. Each sentence is spoken on its own and joined with a pause (400 ms, 500 ms after `?` or
@@ -59,10 +59,7 @@ where every role is public).
 
 ```mermaid
 flowchart TD
-    H[tt_hook] --> W[tt_cue_write] --> P{Cards by an AI}
-    P -->|one| P1[tt_cue_pick]
-    P -->|two| P2[tt_cue_pick_two]
-    P1 & P2 --> B[tt_cue_bluff] --> D[tt_cue_double] --> L[tt_cue_last]
+    H[tt_hook] --> W[tt_cue_write] --> P[tt_cue_tap] --> S[tt_cue_speed] --> D[tt_cue_double] --> L[tt_cue_last]
     L --> E{The accused card}
     E -->|an AI's| HW[humans_win]
     E -->|a human's| BW[bots_win]
@@ -95,7 +92,7 @@ The games teach by playing: a one-line opening, then each rule as a **cue** at t
   exactly those words, once per TV (remembered in `localStorage`); after that they are only shown.
 - Nothing waits for a cue, and a gag is skipped while one is being said.
 - Shout Out's questions are read aloud, so how to buzz is written on the question instead of said.
-- A cue comes while it can still be used: Turing Town's bluffing is taught in the second Writing, not over the cards.
+- A cue comes while it can still be used: Turing Town's scoring by speed is taught over the second Lineup, as the time runs.
 - Phones have no cues of their own: each screen's title or status line says what to do.
 
 `game/test/cues.test.js` checks the lengths, and that the voice and the words match.
@@ -152,7 +149,7 @@ changed after its clip was generated.
 
 Build (`npm run build` in `game/`), `dotnet run`, open the TV and at least two phones, and click on the TV once.
 
-- [ ] The opening line, then each cue once: writing, picking, bluffing, double points, the last round. Phones stay silent.
+- [ ] The opening line, then each cue once: writing, picking, speed, double points, the last round. Phones stay silent.
 - [ ] A second game on the same TV shows the cues without saying them.
 - [ ] Music dips under each line and comes back; the volume slider affects the voice.
 - [ ] Skip from the first phone mid-line: the voice stops.

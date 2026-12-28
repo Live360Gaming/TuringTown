@@ -62,6 +62,7 @@ public sealed class Smoke(Audit audit)
                 // The first phone's answer went in through its form.
                 if (!state.GetRawText().Contains(Answer(0, state.GetProperty("round").GetInt32()))) idle.Add($"{key}: p0's typed answer is not on a card");
                 if (!await Screen.TapCardAsync(p0)) idle.Add($"{key}: p0 has no card to tap");
+                else if (!await Screen.LockInAsync(p0)) idle.Add($"{key}: p0 has no Lock in button");
                 await PickAsync(p1, state);
             }
             else if (stage == "Reveal" && state.GetProperty("data").GetProperty("cards").EnumerateArray().Sum(c => c.GetProperty("picks").GetInt32()) is var picks and not 2)
@@ -88,12 +89,12 @@ public sealed class Smoke(Audit audit)
         await Audit.ActAsync(p1, "answer", new { text = Answer(1, round) });
     }
 
-    /// <summary>The second phone sends its pick the way its screen would, for the first card that is not its own.</summary>
+    /// <summary>The second phone locks in the way its screen would, for the first card that is not its own.</summary>
     private static async Task PickAsync(IPage page, JsonElement state)
     {
         foreach (JsonElement card in state.GetProperty("data").GetProperty("cards").EnumerateArray())
         {
-            try { await Audit.ActAsync(page, "pick", new { cardId = card.GetProperty("id").GetString() }); return; }
+            try { await Audit.ActAsync(page, "lock", new { cardIds = new[] { card.GetProperty("id").GetString() } }); return; }
             catch (PlaywrightException) { /* its own card */ }
         }
     }

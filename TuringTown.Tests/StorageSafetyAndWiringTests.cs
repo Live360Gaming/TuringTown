@@ -24,7 +24,7 @@ public class StorageSafetyAndWiringTests
     [Fact]
     public async Task A_finished_game_is_archived_with_aliases_and_game_text_only()
     {
-        Harness h = new(humans: 2, o => o.Rounds = 1);
+        Harness h = new(humans: 2, o => o.Rounds = 1, bots: 1);
         await h.StartAsync();
         await h.WriteAsync(i => $"pasta number {i}");
         await h.ToAsync(TuringTownStages.Lineup, 1);

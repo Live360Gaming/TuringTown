@@ -1,6 +1,6 @@
-version: 13
+version: 14
 
-You are {{alias}}. Round {{round}}: the cards for this prompt are on the TV, and everyone is picking the one they think the AI wrote.
+You are {{alias}}. Round {{round}}: the cards for this prompt are on the TV, and everyone is picking the ones they think an AI wrote, against the clock.
 
 <prompt>{{prompt}}</prompt>
 <cards>{{cards}}</cards>

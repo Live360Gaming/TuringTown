@@ -1,9 +1,8 @@
 [
   {"key": "tt_hook", "category": "introduction", "file": "turing-town/narration/tt_hook.mp3", "title": "Welcome to Turing Town", "transcript": "There is AI in this town. Catch what it writes.", "durationMs": 2926},
   {"key": "tt_cue_write", "category": "cue", "file": "turing-town/narration/tt_cue_write.mp3", "title": "Write", "transcript": "Answer on your phone. Keep it short.", "durationMs": 2377},
-  {"key": "tt_cue_pick", "category": "cue", "file": "turing-town/narration/tt_cue_pick.mp3", "title": "Pick", "transcript": "The AI wrote one of these. Tap it.", "durationMs": 2638},
-  {"key": "tt_cue_pick_two", "category": "cue", "file": "turing-town/narration/tt_cue_pick_two.mp3", "title": "Pick", "transcript": "The AI wrote two of these. Tap one.", "durationMs": 2769},
-  {"key": "tt_cue_bluff", "category": "cue", "file": "turing-town/narration/tt_cue_bluff.mp3", "title": "Bluff", "transcript": "Fool a neighbor and you score too. Go on, lie.", "durationMs": 3004},
+  {"key": "tt_cue_tap", "category": "cue", "file": "turing-town/narration/tt_cue_tap.mp3", "title": "Pick", "transcript": "One or two are the AI's. Tap them, then lock in.", "durationMs": 3161},
+  {"key": "tt_cue_speed", "category": "cue", "file": "turing-town/narration/tt_cue_speed.mp3", "title": "Speed", "transcript": "Lock in sooner, score more. Wrong taps cost you.", "durationMs": 3082},
   {"key": "tt_cue_double", "category": "cue", "file": "turing-town/narration/tt_cue_double.mp3", "title": "Double points", "transcript": "Double points.", "durationMs": 1071},
   {"key": "tt_cue_last", "category": "cue", "file": "turing-town/narration/tt_cue_last.mp3", "title": "The last round", "transcript": "Last one. Most picks on an AI, and humans win.", "durationMs": 3448},
   {"key": "humans_win", "category": "ending", "file": "turing-town/narration/humans_win.mp3", "title": "Humans win", "transcript": "Got one! The town is safe tonight. Lock your doors anyway.", "durationMs": 4153},

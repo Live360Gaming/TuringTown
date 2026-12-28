@@ -5,8 +5,8 @@ using Microsoft.Playwright;
 namespace UiAudit;
 
 /// <summary>
-/// Turing Town in the rooms the full night never shows: the biggest (four players and a bot, five cards) and the smallest
-/// (two players and two bots, of which one writes each round: three cards). Both play at once. The stages and viewports are in
+/// Turing Town in the rooms the full night never shows: the biggest (four players, five or six cards) and the smallest
+/// (two players, three or four cards). Each has two bots, of which one or both write in a round. Both play at once. The stages and viewports are in
 /// coverage.json's <c>roomSizes</c>; as in <c>capture</c>, the room is paused for its shots and a missing one fails.
 /// </summary>
 public sealed class RoomSizes(Audit audit)
@@ -70,10 +70,10 @@ public sealed class RoomSizes(Audit audit)
             if (stage == "Lineup" && round == 1)
             {
                 JsonElement data = state.GetProperty("data");
-                int cards = data.GetProperty("cards").GetArrayLength(), ai = data.GetProperty("aiCards").GetInt32();
+                int cards = data.GetProperty("cards").GetArrayLength();
                 int seats = watch.RosterCount;
-                audit.Check(cards == room.GetProperty("cards").GetInt32() && ai == room.GetProperty("aiCards").GetInt32() && seats == humans + bots,
-                    $"{label}: {seats} seats, {cards} cards, {ai} of them an AI's");
+                audit.Check(room.GetProperty("cards").EnumerateArray().Any(c => c.GetInt32() == cards) && seats == humans + bots,
+                    $"{label}: {seats} seats, {cards} cards");
             }
             if (left.Find(m => m.Stage == stage && m.Round == round) is { } moment)
             {
@@ -147,7 +147,7 @@ public sealed class RoomSizes(Audit audit)
     {
         foreach (JsonElement card in state.GetProperty("data").GetProperty("cards").EnumerateArray())
         {
-            try { await Audit.ActAsync(page, "pick", new { cardId = card.GetProperty("id").GetString() }); return; }
+            try { await Audit.ActAsync(page, "lock", new { cardIds = new[] { card.GetProperty("id").GetString() } }); return; }
             catch (PlaywrightException) { /* its own card */ }
         }
     }

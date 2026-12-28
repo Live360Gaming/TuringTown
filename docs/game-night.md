@@ -93,9 +93,8 @@ the room goes back to the lobby. The bots leave only then.
 ## Seats
 
 `GameCatalog.BotCountFor`: enough bots for every registered game, each saying what it needs in its module's `SeatRules`
-(the fewest seats, and the fewest bots for a number of humans). Turing Town needs 1 bot for up to 4 humans and 2 for more;
-Witty Bits needs at least four players in all; Shout Out plays with anyone. So 2 humans get 2 bots, 3 or 4 get 1, and 5 or
-more get 2. A game switched off in its `game.json` still counts, so the seats never depend on the data. The same seats (alias and
+(the fewest seats, and the fewest bots for a number of humans). Turing Town always needs 2 bots, so that any round can have one or two AI's cards;
+Witty Bits needs at least four players in all; Shout Out plays with anyone. So every night has 2 bots. A game switched off in its `game.json` still counts, so the seats never depend on the data. The same seats (alias and
 character) play every game of the night, and everyone is back in play at the start of each game (`Room.ReviveAll`).
 
 ## Score
@@ -105,13 +104,13 @@ knows no game's rules.
 
 - **A side award** counts for that side. Turing Town gives its winning side a flat bonus (`TuringTown:WinPoints`, 1000;
   the older `GameNight:TuringTownWinPoints` is still read when it is not set).
-- Turing Town also pays **per round** (`TuringTown:RoundPoints`: 250, 250, 500, 750): a player for picking an AI's card or
-  for each player who picks theirs (seat awards), and the AI team for the picks that missed (a side award, see
+- Turing Town also pays **per round** (`TuringTown:RoundPoints`: 250, 250, 500, 750): a player for each AI's card they
+  pick, by how fast they locked in (seat awards), and the AI team for the picks that missed (a side award, see
   [Scoring](game-flow.md#scoring)). When the night has a Saboteur, the AI also earns `TuringTown:SaboteurSuspectPoints`
   (150) the first time their card tops a round and `SaboteurEliminatedPoints` (500) when the last round accuses it, as
   side awards: a seat award would show in the standings and point at them.
 - **Seat awards** (every game) count in the standings, and give each team the **average** points of its seats,
-  so a table of four humans does not beat one bot just by having more players. The Saboteur's seat counts for the AI
+  so a table of four humans does not beat two bots just by having more players. The Saboteur's seat counts for the AI
   (`PlayerSeat.OnAiSide`).
 - The Finale names the side with the higher total.
 

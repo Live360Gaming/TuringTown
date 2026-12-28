@@ -12,7 +12,7 @@ dotnet run --project TuringTown.Playground
 # Offline scripted bots
 dotnet run --project TuringTown.Playground -- --provider scripted
 
-# Blind test: 10 rounds of cards, guess the AI's each time, then your score against blind chance
+# Blind test: 10 rounds of cards with one or two AI cards each, pick the AI's each time, then your score against blind chance
 dotnet run --project TuringTown.Playground -- --cards 10
 
 # Are the openers varied? 10 fresh games, each bot's first line into an empty chat
@@ -57,7 +57,7 @@ Lines starting with `#` are comments, for scripts.
   line or so after the first.
 - Cards: each bot sees the answers of at least half the humans (a random part, as in a game where the others are still
   writing) and of the bots before it, and gets a second try before a built-in card stands in. Every bot writes in every
-  round here; in a game with fewer than five humans only one does.
+  round here; in a game one or both of the two bots do.
   `--no-pace` turns that off, to see what the model itself does with every turn.
 - Every round has a chat, also the first.
 - On the real model a failed or slow call is printed, so you see every failure.

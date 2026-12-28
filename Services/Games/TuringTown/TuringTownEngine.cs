@@ -7,8 +7,8 @@ namespace TuringTown.Services.Games;
 
 /// <summary>
 /// Runs one Turing Town game for a room: a short hook, then every round everyone answers one prompt (Writing), the answers
-/// go up with no names and each player picks the one the AI wrote (Lineup, with a chat from the second round on), and the
-/// room sees which were the AI's (Reveal). Spotting an AI's card and getting your own picked are worth the same. The last
+/// go up with no names and each player picks the ones they think an AI wrote, one or two of them, and locks in (Lineup, with a
+/// chat from the second round on), and the room sees which were the AI's (Reveal). The sooner a right pick is locked in, the more it pays. The last
 /// round's most-picked card decides who wins; Results then shows who wrote what. The rounds are in
 /// <c>TuringTownEngine.Rounds.cs</c> and the points in <see cref="CardScoring"/>.
 ///
@@ -80,12 +80,13 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         _logger = logger;
         _night = night;
         _present = ConnectedHumans();
+        _aiCards = PlanAiCards(options.Rounds, options.TwoAiRoundPercent, _random);
     }
 
     /// <summary>
-    /// 1 bot for 2-4 humans, 2 bots for 5 or more.
+    /// Always 2 bots, so that any round can have one or two AI's cards (see <see cref="WritingBots"/>).
     /// </summary>
-    public static int BotCountFor(int humans) => humans <= 4 ? 1 : 2;
+    public static int BotCountFor(int humans) => CardScoring.MostAiCards;
 
     /// <summary>Identifies this game in the bots' keys, for tests.</summary>
     internal Guid GameId => _gameId;
@@ -157,7 +158,7 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         {
             // The winning side's bonus, what each player earned, and what the AI team earned from the misses. What the
             // Saboteur earned the AI is a side award too, so no one's standings point at them.
-            List<Award> awards = [Award.ForTeam(won.Value, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town"), .. _points.Awards("spotting and fooling")];
+            List<Award> awards = [Award.ForTeam(won.Value, _opt.WinPoints ?? TuringTownOptions.DefaultWinPoints, "won Turing Town"), .. _points.Awards("spotting the AI")];
             if (_aiPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _aiPoints, "blending in"));
             if (_saboteurPoints != 0) awards.Add(Award.ForTeam(Side.Ai, _saboteurPoints, "the Saboteur"));
             return new GameResult(true, awards, GetUnmasked()) { Highlights = FinaleHighlights(), Accolades = FinaleAccolades() };
@@ -290,9 +291,9 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
             }
             case TuringTownStages.Lineup when _picking:
             {
-                // A bot's pick is only for show, so nobody waits for it: when the last human has picked, the bots have too.
-                bool all = humans.All(s => _picks.ContainsKey(s.Id));
-                return (required.Count(s => s.IsBot ? all || _botsPicked.Contains(s.Id) : _picks.ContainsKey(s.Id)), required.Length);
+                // A bot's pick is only for show, so nobody waits for it: when the last human has locked in, the bots have too.
+                bool all = humans.All(s => _lockedMs.ContainsKey(s.Id));
+                return (required.Count(s => s.IsBot ? all || _botsPicked.Contains(s.Id) : _lockedMs.ContainsKey(s.Id)), required.Length);
             }
             default:
                 return null;
@@ -312,9 +313,8 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
         {
             stageSeq = _room.StageSeq;
             progress = ComputeProgress();
-            // While a chat still has its minimum time, or someone has only just dropped, "everyone is done" does
-            // not end the stage: they may yet come back.
-            signal = _heldOpen || _graces > 0 ? GameClock.NewSignal() : _stageDone.Current;
+            // While someone has only just dropped, "everyone is done" does not end the stage: they may yet come back.
+            signal = _graces > 0 ? GameClock.NewSignal() : _stageDone.Current;
         }
 
         if (progress is { } p) await _kit.ReportProgressAsync(stageSeq, p.Done, p.Total, signal);
@@ -381,7 +381,8 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
     /// <remarks>
     /// Writing: <see cref="Models.YourTurn.Answers"/> is the player's answer. Lineup and Reveal:
     /// <see cref="Models.YourTurn.Answers"/> is the number of the player's own card (null when they wrote none), and
-    /// <see cref="Models.YourTurn.Choice"/> the card they picked; the Reveal adds their points and place. It goes to that player alone.
+    /// <see cref="Models.YourTurn.Choices"/> the cards they picked, locked in when <see cref="Models.YourTurn.Submitted"/>; the
+    /// Reveal adds how long they took, their points and their place. It goes to that player alone.
     /// </remarks>
     public YourTurn? YourTurn(Guid playerId, long stageSeq)
     {
@@ -394,11 +395,19 @@ public sealed partial class TuringTownEngine : IGameEngine, IHasPause, IHasTutor
                         ? new YourTurn(stageSeq, true, Answers: [answer])
                         : new YourTurn(stageSeq, false);
                 case TuringTownStages.Lineup or TuringTownStages.Reveal:
-                    string? pick = _picks.GetValueOrDefault(playerId);
-                    YourTurn yours = new(stageSeq, pick is not null, pick, [_cards.FirstOrDefault(c => c.Author == playerId)?.Id]);
+                    YourTurn yours = new(stageSeq, _lockedMs.ContainsKey(playerId), Answers: [_cards.FirstOrDefault(c => c.Author == playerId)?.Id])
+                    {
+                        Choices = _picks.GetValueOrDefault(playerId, []),
+                        TookMs = _lockedMs.TryGetValue(playerId, out int took) ? took : null
+                    };
                     if (_room.State.Stage != TuringTownStages.Reveal) return yours;
                     int total = _points[playerId];
-                    return yours with { Total = total, Place = 1 + _room.GetSeats().Count(s => !s.IsBot && _points[s.Id] > total) };
+                    return yours with
+                    {
+                        Points = _played[^1].Score.Seats.GetValueOrDefault(playerId),
+                        Total = total,
+                        Place = 1 + _room.GetSeats().Count(s => !s.IsBot && _points[s.Id] > total)
+                    };
                 default:
                     return null;
             }

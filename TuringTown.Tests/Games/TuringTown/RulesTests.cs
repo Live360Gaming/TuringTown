@@ -120,23 +120,38 @@ public class RulesTests
     {
         Harness h = new(humans: 3);
         Player a = h.Humans[0];
-        Assert.Equal("Picking is over.", await h.Engine.PickAsync(a.Id, "1"));
+        Func<Guid, IReadOnlyList<string?>?, Task<string?>>[] both = [h.Engine.PickAsync, h.Engine.LockInAsync];
+        foreach (var act in both) Assert.Equal("Picking is over.", await act(a.Id, ["1"]));
 
         await h.ToLineupAsync();
-        Assert.Equal("That one is yours. Pick another.", await h.Engine.PickAsync(a.Id, h.CardOf(a)));
-        foreach (string? none in new[] { null, "", "9", h.BotId.ToString() })
-            Assert.Equal("Pick one of the cards.", await h.Engine.PickAsync(a.Id, none));
-        // Bots cannot be impersonated: the hub only ever passes the caller's own player id.
-        Assert.Equal("Unknown player.", await h.Engine.PickAsync(h.BotId, h.CardOf(a)));
+        string ai = h.AiCards[0], other = h.CardOf(h.Humans[1])!;
+        foreach (var act in both)
+        {
+            Assert.Equal("That one is yours. Pick another.", await act(a.Id, [ai, h.CardOf(a)]));
+            foreach (string none in new[] { "", "9", h.BotId.ToString() })
+                Assert.Equal("Pick one of the cards.", await act(a.Id, [ai, none]));
+            Assert.Equal("Pick one of the cards.", await act(a.Id, null));
+            // Bots cannot be impersonated: the hub only ever passes the caller's own player id.
+            Assert.Equal("Unknown player.", await act(h.BotId, [other]));
+        }
 
-        // A pick can be changed until the Lineup ends, and only the last one counts.
-        await h.PickAsync(a, h.CardOf(h.Humans[1]));
-        await h.PickAsync(a, h.AiCards[0]);
-        await h.PickAsync(h.Humans[1], h.AiCards[0]);
+        // Marks can be changed and taken back, but there must be one to lock in.
+        Assert.Null(await h.Engine.PickAsync(a.Id, [other, ai]));
+        Assert.Null(await h.Engine.PickAsync(a.Id, []));
+        Assert.Equal("Pick one of the cards.", await h.Engine.LockInAsync(a.Id, []));
+        Assert.False(h.Engine.YourTurn(a.Id, h.Room.StageSeq)!.Submitted);
+
+        // Locking in is final, and takes the cards it is sent with, each once.
+        Assert.Null(await h.Engine.PickAsync(a.Id, [other]));
+        await h.PickAsync(a, ai, ai);
+        foreach (var act in both) Assert.Equal("You are already locked in.", await act(a.Id, [other]));
+        Assert.Equal((true, 1), (h.Engine.YourTurn(a.Id, h.Room.StageSeq)!.Submitted, h.Engine.YourTurn(a.Id, h.Room.StageSeq)!.Choices!.Count));
+
+        await h.PickAsync(h.Humans[1], ai, h.CardOf(h.Humans[2]));
         LineupRevealData reveal = await h.RevealAsync(1);
-        Assert.Equal(2, reveal.Cards.Sum(c => c.Picks));
+        Assert.Equal(3, reveal.Cards.Sum(c => c.Picks));
         Assert.Equal(2, reveal.Spotted);
-        Assert.Equal("Picking is over.", await h.Engine.PickAsync(a.Id, "1"));
+        foreach (var act in both) Assert.Equal("Picking is over.", await act(a.Id, ["1"]));
     }
 
     [Fact]
@@ -150,7 +165,7 @@ public class RulesTests
 
         await h.ToLineupAsync();
         Assert.Null(await h.Engine.SetPausedAsync(true));
-        Assert.Equal("The game is paused.", await h.Engine.PickAsync(h.Humans[0].Id, h.AiCards[0]));
+        Assert.Equal("The game is paused.", await h.Engine.LockInAsync(h.Humans[0].Id, h.AiCards));
         Assert.Equal("The game is paused.", await h.Engine.SendChatAsync(h.Humans[0].Id, "hello"));
     }
 
@@ -251,7 +266,7 @@ public class RulesTests
             o.BotMessagesPerRound = 2;
             o.BotChatMinDelayMs = 600_000;
             o.BotChatMaxDelayMs = 600_000;
-        });
+        }, bots: 1);
         ChatRequest? seen = null;
         h.Agent.Chat = request =>
         {
@@ -274,7 +289,7 @@ public class RulesTests
         // What the bot was shown: the line that mentioned it, and everyone else by alias only (no roles).
         Assert.NotNull(seen);
         Assert.Equal(a.Alias, seen.Mentions[0].Alias);
-        Assert.Equal(h.Humans.Select(p => p.Alias).Order(), seen.Context.OtherPlayers.Order());
+        Assert.Equal(h.Room.GetSeats().Where(s => s.Id != bot.Id).Select(s => s.Alias).Order(), seen.Context.OtherPlayers.Order());
         Assert.DoesNotContain(bot.Alias, seen.Context.OtherPlayers);
     }
 

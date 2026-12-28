@@ -54,7 +54,9 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
                 ["TuringTown:QuietLineupSeconds"] = "30",
                 ["TuringTown:LineupSeconds"] = "30",
                 ["TuringTown:FinalLineupSeconds"] = "30",
-                ["TuringTown:LineupMinSeconds"] = "0",
+                // One AI's card in every round, and full points for as long as the test takes.
+                ["TuringTown:TwoAiRoundPercent"] = "0",
+                ["TuringTown:FullPointsMs"] = "30000",
                 ["TuringTown:RevealSeconds"] = "1",
                 ["TuringTown:ResultsSeconds"] = "30",
                 ["TuringTown:BotAnswerMinDelayMs"] = "0",
@@ -134,7 +136,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
             (string action, object payload) = method switch
             {
                 "SubmitTownAnswer" => ("answer", (object)new { text = args[0] }),
-                "PickCard" => ("pick", new { cardId = args[0] }),
+                "PickCard" => ("lock", new { cardIds = new[] { args[0] } }),
                 "SendChat" => ("chat.send", new { text = args[0] }),
                 "SetTyping" => ("chat.typing", new { typing = args[0] }),
                 "SubmitWittyAnswer" => ("answer", new { promptId = args[0], text = args[1] }),
@@ -570,10 +572,10 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await using Client reveal2 = await PlayerAsync(1);
         AssertBack(reveal1, "Reveal", own1, own2);
         AssertBack(reveal2, "Reveal", own2, own1);
-        // Each fooled the other: 500 points each, a shared first place.
+        // Each fell for the other's card: no points, and a shared first place.
         Assert.All([reveal1, reveal2], c =>
         {
-            Assert.Equal(500, c.Joined.GetProperty("yours").GetProperty("total").GetInt32());
+            Assert.Equal(0, c.Joined.GetProperty("yours").GetProperty("total").GetInt32());
             Assert.Equal(1, c.Joined.GetProperty("yours").GetProperty("place").GetInt32());
         });
 
@@ -594,7 +596,7 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
             Assert.Equal(stage, state.GetProperty("stage").GetString());
             Assert.Equal(state.GetProperty("stageSeq").GetInt64(), yours.GetProperty("stageSeq").GetInt64());
             Assert.Equal([own], yours.GetProperty("answers").EnumerateArray().Select(a => a.GetString()));
-            Assert.Equal(pick, yours.GetProperty("choice").GetString());
+            Assert.Equal(pick is null ? [] : [pick], yours.GetProperty("choices").EnumerateArray().Select(c => c.GetString()));
             Assert.Equal(pick is not null, yours.GetProperty("submitted").GetBoolean());
             // The state everyone gets names nobody.
             Assert.All(joined, j =>
@@ -764,9 +766,9 @@ public partial class HubIntegrationTests : IClassFixture<WebApplicationFactory<P
         await host.Connection.InvokeAsync("ContinueNight", StageSeq(p1));
         JsonElement board = await p1.WaitForStageAsync("Scoreboard");
         JsonElement boardTeams = board.GetProperty("data").GetProperty("teams");
-        // Round 1 (500): each fooled the other, and both missed the AI. Round 2 (750): both found it, plus the bonus.
-        Assert.Equal(1000 + 500 + 750, boardTeams.GetProperty("humans").GetInt32());
-        Assert.Equal(500 * 2, boardTeams.GetProperty("ai").GetInt32());
+        // Round 1 (500): both missed the AI, which earns 0.6 of it. Round 2 (750): both found it, plus the bonus.
+        Assert.Equal(1000 + 750, boardTeams.GetProperty("humans").GetInt32());
+        Assert.Equal(300, boardTeams.GetProperty("ai").GetInt32());
         Assert.Equal("witty-bits", board.GetProperty("data").GetProperty("next").GetProperty("gameId").GetString());
 
         // --- Witty Bits on the same seats: everyone is back in, and players write and vote over the hub

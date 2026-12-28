@@ -70,7 +70,17 @@ public readonly record struct ProgressInfo(long StageSeq, int Done, int Total);
 /// <param name="Place">Their place among the human players by those points (1 is first, equal points share a place). Sent
 /// with <paramref name="Total"/>. It is private because bots have no points, so a public table would give them away.</param>
 public sealed record YourTurn(long StageSeq, bool Submitted, string? Choice = null, IReadOnlyList<string?>? Answers = null,
-    int? Total = null, int? Place = null);
+    int? Total = null, int? Place = null)
+{
+    /// <summary>Everything the player picked, in a game where that can be more than one thing.</summary>
+    public IReadOnlyList<string>? Choices { get; init; }
+
+    /// <summary>What the round just scored earned the player.</summary>
+    public int? Points { get; init; }
+
+    /// <summary>How long the player took, in ms, or null when the time ran out on them.</summary>
+    public int? TookMs { get; init; }
+}
 
 /// <summary>
 /// The public view of a player. Deliberately has no token and no role.

@@ -7,7 +7,7 @@ import {animate, burst, countUp, fadeIn, pulse} from '../../../../core/ui/motion
 import {shrinkToFit} from '../../../../core/ui/textFit.js';
 import {narrationEntry} from '../../../../narration/registry.js';
 import {endingKey} from '../../narration.js';
-import {caughtByTie, LINE_AT_MS, PICKS_AT_MS, revealElapsed, roundTitle, TRUTH_AT_MS} from '../../rounds.js';
+import {caughtByTie, LINE_AT_MS, PICKS_AT_MS, revealElapsed, revealSummary, roundTitle, TRUTH_AT_MS} from '../../rounds.js';
 
 // The words on a human's card once the cards have turned: still readable, but the AI's stand out.
 const DIMMED = 0.55;
@@ -24,7 +24,7 @@ export class TuringTownHostReveal extends HostStage {
 
     build() {
         const data = this.session.state.data ?? {};
-        const {prompt, cards = [], final, accused, spotted = 0, players = 0} = data;
+        const {prompt, cards = [], final, accused} = data;
         this.setTitle(final ? 'The verdict' : roundTitle(data));
         this.timerText.setVisible(false);
 
@@ -34,7 +34,7 @@ export class TuringTownHostReveal extends HostStage {
 
         const top = Math.max(...slots.map(slot => slot.y + slot.h / 2)) + 66;
         const ending = final ? endingKey(data) : null;
-        const line = ending ? narrationEntry(ending).transcript : `${spotted} of ${players} caught the AI.`;
+        const line = ending ? narrationEntry(ending).transcript : revealSummary(data);
         const label = this.platedText(HOST_CENTER_X, 0, line, textStyle('instruction', {
             fontSize: '28px', color: COLORS.gold, align: 'center', wordWrap: {width: 1080, useAdvancedWrap: true},
         })).setVisible(false);

@@ -39,30 +39,26 @@ test('a round\'s title says what it is worth once points have been explained', (
     assert.equal(roundTitle({round: 3, rounds: 4}), 'Round 3 of 4');
 });
 
-test('the phone says how many cards are the AI\'s, when to bluff, and which round decides', () => {
-    assert.equal(pickHint({round: 1, rounds: 4, aiCards: 1}), 'Tap the AI\'s answer.');
-    assert.equal(pickHint({round: 1, rounds: 4, aiCards: 2}), 'The AI wrote 2 of these. Tap one.');
-    assert.equal(pickHint({round: 2, rounds: 4, chat: true, aiCards: 1}), 'Tap the AI\'s answer. Then bluff in the chat.');
-    assert.equal(pickHint({round: 3, rounds: 4, chat: true, aiCards: 1}), 'Tap the AI\'s answer.');
-    assert.match(pickHint({round: 4, rounds: 4, chat: true, aiCards: 2}), /decides/);
+test('the phone\'s line over the cards never counts the AIs', () => {
+    assert.equal(pickHint({round: 1, rounds: 4, chat: false}), 'One or two are the AI\'s. Tap them.');
+    assert.equal(pickHint({round: 2, rounds: 4, chat: true}), 'One or two are the AI\'s. Ask around in the chat.');
+    assert.equal(pickHint({round: 3, rounds: 4, chat: true}), 'One or two are the AI\'s. Tap them.');
+    assert.match(pickHint({round: 4, rounds: 4, chat: true}), /decides/);
 });
 
 test('the phone\'s title over the answer box follows the round', () => {
     assert.deepEqual([1, 2, 3, 4].map(round => writingTitle({round, rounds: 4})),
-        ['Type a short answer', 'Write like an AI. Fool people.', 'Double points', 'This one decides it']);
+        ['Type a short answer', 'Type a short answer', 'Double points', 'This one decides it']);
     assert.equal(writingTitle({round: 3, rounds: 5}), 'Type a short answer');
 });
 
-test('a phone works out its own round from its pick and its own card', () => {
-    const data = {value: 500, cards: [{id: '1', picks: 2, wasAi: false}, {id: '2', picks: 1, wasAi: true}, {id: '3', picks: 0, wasAi: false}]};
-    const round = roundFor(data, {choice: '2', answers: ['1']});
-    assert.equal(round.picked.id, '2');
-    assert.equal(round.own.id, '1');
-    assert.equal(round.points, 1500);
-    assert.equal(roundFor(data, {choice: '1', answers: ['3']}).points, 0);
-    // No pick and no card (a late phone), or nothing told yet.
-    assert.deepEqual(roundFor(data, {choice: null, answers: [null]}), {picked: null, own: null, points: 0});
-    assert.deepEqual(roundFor(data, null), {picked: null, own: null, points: 0});
+test('a phone works out its own round from its picks and its own card', () => {
+    const data = {cards: [{id: '1', picks: 2, wasAi: false}, {id: '2', picks: 1, wasAi: true}, {id: '3', picks: 0, wasAi: true}]};
+    const round = roundFor(data, {choices: ['1', '2'], answers: [null]});
+    assert.deepEqual([round.picked.map(card => card.id), round.own, round.found, round.ais], [['1', '2'], null, 1, 2]);
+    assert.equal(roundFor(data, {choices: [], answers: ['1']}).own.id, '1');
+    // No picks and no card (a late phone), or nothing told yet.
+    for (const yours of [{choices: [], answers: [null]}, null]) assert.deepEqual(roundFor(data, yours), {picked: [], own: null, found: 0, ais: 2});
 });
 
 afterEach(() => {

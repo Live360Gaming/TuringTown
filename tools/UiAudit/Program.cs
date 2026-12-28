@@ -13,7 +13,7 @@ if (options is null)
                    plain       a night with no pauses: stage timings, console errors, one TV shot per stage
                    scenarios   screen lifecycle and reconnect scenarios
                    background  the TV in a headed browser, unfocused, in a background tab, minimised and hidden
-                   sizes       Turing Town with 4 players and 1 bot, and with 2 players and 2 bots: screenshots and coverage
+                   sizes       Turing Town with 4 players and with 2, and two bots: screenshots and coverage
                    smoke       one short Turing Town game: every screen comes up, no console errors (CI runs this)
                    all         capture, sizes, plain and scenarios (background needs a desktop session, so run it on its own)
                    serve       only start the server with the audit settings, until Ctrl+C (to look around by hand)

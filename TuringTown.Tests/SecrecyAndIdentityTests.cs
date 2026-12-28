@@ -77,9 +77,8 @@ public class SecrecyAndIdentityTests
         await h.FinishAsync(h.SpotAsync);
 
         ResultsData results = h.Results();
-        Assert.Equal(3, results.Roles.Count);
-        Assert.Equal(1, results.Roles.Count(r => r.WasBot));
-        Assert.Equal(h.BotId, results.Roles.Single(r => r.WasBot).PlayerId);
+        Assert.Equal(4, results.Roles.Count);
+        Assert.Equal(h.BotIds.Order(), results.Roles.Where(r => r.WasBot).Select(r => r.PlayerId).Order());
     }
 
     // ---------------------------------------------------------------- the secret: real names

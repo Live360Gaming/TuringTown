@@ -271,17 +271,13 @@
     "transcript": "Answer on your phone. Keep it short.",
     "hash": "4b8d6af5846d2b39"
   },
-  "tt_cue_pick": {
-    "transcript": "The AI wrote one of these. Tap it.",
-    "hash": "39b70dda44d00c74"
+  "tt_cue_tap": {
+    "transcript": "One or two are the AI's. Tap them, then lock in.",
+    "hash": "64f5b3d5f97cdd8d"
   },
-  "tt_cue_pick_two": {
-    "transcript": "The AI wrote two of these. Tap one.",
-    "hash": "71574040f86c4825"
-  },
-  "tt_cue_bluff": {
-    "transcript": "Fool a neighbor and you score too. Go on, lie.",
-    "hash": "8473781ec5e621ed"
+  "tt_cue_speed": {
+    "transcript": "Lock in sooner, score more. Wrong taps cost you.",
+    "hash": "1dbc16fd0c8d5be6"
   },
   "tt_cue_double": {
     "transcript": "Double points.",

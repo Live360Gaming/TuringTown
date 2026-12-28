@@ -98,7 +98,7 @@ test('a missing or blocked line is skipped without holding anything up', async (
 
 test('a line that never reports its end times out', async () => {
     const t = setup();
-    const done = t.service.play('tt_cue_pick');
+    const done = t.service.play('tt_cue_tap');
     t.tick();
     assert.equal(await done, 'timeout');
     assert.equal(t.log.duck, false);
@@ -106,13 +106,13 @@ test('a line that never reports its end times out', async () => {
 
 test('a closing screen only stops its own line, and muting does not stop playback', () => {
     const t = setup();
-    t.service.play('tt_cue_bluff');
+    t.service.play('tt_cue_speed');
     t.service.stopKey('tt_cue_write');
     assert.deepEqual(t.log.disposed, []);
     t.service.setMuted(true);
     assert.deepEqual(t.log.volumes, [0]);
-    t.service.stopKey('tt_cue_bluff');
-    assert.deepEqual(t.log.disposed, ['tt_cue_bluff']);
+    t.service.stopKey('tt_cue_speed');
+    assert.deepEqual(t.log.disposed, ['tt_cue_speed']);
 });
 
 test('the accused card picks exactly one ending line', () => {
