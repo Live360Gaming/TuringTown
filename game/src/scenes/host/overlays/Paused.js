@@ -18,7 +18,8 @@ export class Paused extends Scene {
     create() {
         const cx = HOST_CENTER_X;
         const cy = HOST_CENTER_Y;
-        this.add.rectangle(cx, cy, HOST_WIDTH, HOST_HEIGHT, 0x000000, 0.72).setInteractive();
+        // Dark enough that nobody can study the answers with the clock stopped.
+        this.add.rectangle(cx, cy, HOST_WIDTH, HOST_HEIGHT, 0x000000, 0.95).setInteractive();
         this.add.rectangle(cx, cy, 600, 300, PANEL).setStrokeStyle(3, HEX.cyan);
         this.add.text(cx, cy - 86, 'Paused', textStyle('title', {fontSize: '56px'})).setOrigin(0.5);
         this.status = this.add.text(cx, cy - 22, 'Everyone\'s phone is paused too.', textStyle('instruction', {fontSize: '24px'})).setOrigin(0.5);

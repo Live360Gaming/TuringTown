@@ -103,10 +103,16 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
     /// </summary>
     public static readonly TimeSpan ContentWait = TimeSpan.FromSeconds(4);
 
-    /// <summary>Waits up to <see cref="ContentWait"/> for <paramref name="content"/>. Returns whether it is ready.</summary>
-    public async Task<bool> ContentReadyAsync(Task content)
+    /// <summary>The same on a night with the real AI, which takes longer and is what the room came for.</summary>
+    public static readonly TimeSpan AiContentWait = TimeSpan.FromSeconds(9);
+
+    /// <summary>
+    /// Waits for <paramref name="content"/>, up to <see cref="AiContentWait"/> on a night with the real AI and
+    /// <see cref="ContentWait"/> otherwise. Returns whether it is ready.
+    /// </summary>
+    public async Task<bool> ContentReadyAsync(Task content, NightContext? night)
     {
-        if (!content.IsCompleted) await WaitAsync(ContentWait, content);
+        if (!content.IsCompleted) await WaitAsync(night is { UsesAi: true } ? AiContentWait : ContentWait, content);
         return content.IsCompleted;
     }
 
@@ -132,7 +138,7 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
             ct.ThrowIfCancellationRequested();
             if (signal is { IsCompleted: true } || remaining <= TimeSpan.Zero) return;
 
-            DateTimeOffset started = UtcNow;
+            DateTimeOffset started = GameNow;
             using CancellationTokenSource local = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Task delay = Task.Delay(remaining, time, local.Token);
 
@@ -152,10 +158,11 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
                 // We cancelled it ourselves because the signal arrived or the game was paused.
             }
 
-            if (first == delay || first == signal) return;
+            // A pause that came before the time was up can be noticed after it on a busy server, so the timer counts only without one.
+            if (first == signal || first == delay && !paused.IsCompleted) return;
 
-            // Paused: keep what was left for when the game resumes.
-            remaining -= UtcNow - started;
+            // Paused: keep what was left for when the game resumes. In game time, since this may run late, even after the resume.
+            remaining -= GameNow - started;
         }
     }
 
