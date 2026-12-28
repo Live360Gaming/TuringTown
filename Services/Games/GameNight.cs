@@ -59,6 +59,8 @@ public sealed partial class GameNight : IDisposable
     // Everything below is guarded by _gate.
     private readonly object _gate = new();
     private IGameEngine? _current;
+    // The next game's engine, made early so its content is written while something else is on the TV.
+    private (NightGameEntry Entry, IGameEngine Engine)? _next;
     private readonly HashSet<Guid> _unmasked = [];
 
     // What the games offered for the Finale: their highlights (with the game they came from) and award candidates.
@@ -180,7 +182,7 @@ public sealed partial class GameNight : IDisposable
             {
                 NightGameEntry entry = order[i];
                 // A game that failed is left out of the night (no points), and the night goes on.
-                if (await PlayAsync(entry)) played.Add(ToNightGame(entry));
+                if (await PlayAsync(entry, next: i + 1 < order.Count ? order[i + 1] : null)) played.Add(ToNightGame(entry));
 
                 if (i < order.Count - 1)
                     await ScoreboardAsync(played, ToNightGame(order[i + 1]));
@@ -199,6 +201,7 @@ public sealed partial class GameNight : IDisposable
         }
         finally
         {
+            DropPrepared();
             await EndAsync();
         }
     }
@@ -236,6 +239,7 @@ public sealed partial class GameNight : IDisposable
         }
 
         NightGameEntry[] order = plan.Order.Select(id => _catalog.First(c => c.Info.GameId == id)).ToArray();
+        Prepare(order[0]);
         string? line = PlanLine(plan.Line);
         // Every screen must look the same whether or not there is a Saboteur, so the AI's line may not talk about one.
         if (line is not null && _saboteurMode != SaboteurMode.Off && SaboteurTalk.IsMatch(line)) line = null;
@@ -255,7 +259,56 @@ public sealed partial class GameNight : IDisposable
     {
         _context.SetPlan(lineup.Order.Select(e => e.Info.Title).ToArray());
         _context.SetScore(Standings(), null);
+        Prepare(lineup.Order[0]);
         return lineup.Order;
+    }
+
+    /// <summary>
+    /// Makes a game's engine before its turn and lets it start writing its content (<see cref="IPreparesContent"/>).
+    /// Anything that goes wrong here only means the engine is made when the game starts.
+    /// </summary>
+    private void Prepare(NightGameEntry entry)
+    {
+        IGameEngine? engine = null;
+        try
+        {
+            engine = entry.Create();
+            (engine as IPreparesContent)?.Prepare();
+            lock (_gate) _next = (entry, engine);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Room {Room}: {Game} could not be prepared early", _room.Code, entry.Info.GameId);
+            engine?.Cancel();
+            engine?.Dispose();
+        }
+    }
+
+    /// <summary>The engine made early for <paramref name="entry"/>, or a new one.</summary>
+    private IGameEngine TakeEngine(NightGameEntry entry)
+    {
+        lock (_gate)
+        {
+            if (_next is { } next && ReferenceEquals(next.Entry, entry))
+            {
+                _next = null;
+                return next.Engine;
+            }
+        }
+        return entry.Create();
+    }
+
+    /// <summary>The night ended before the prepared game started: stop what it is writing.</summary>
+    private void DropPrepared()
+    {
+        IGameEngine? unused;
+        lock (_gate)
+        {
+            unused = _next?.Engine;
+            _next = null;
+        }
+        unused?.Cancel();
+        unused?.Dispose();
     }
 
     /// <summary>Whether tonight's setting may make anyone the Saboteur (see <see cref="RoomSettings.Saboteur"/>).</summary>
@@ -290,15 +343,15 @@ public sealed partial class GameNight : IDisposable
         return clean.Length == 0 ? null : clean;
     }
 
-    /// <summary>Plays one game. Returns false if it failed (the night skips it). A closed room throws OperationCanceledException.</summary>
-    private async Task<bool> PlayAsync(NightGameEntry entry)
+    /// <summary>Plays one game while <paramref name="next"/> is prepared. Returns false if it failed (the night skips it). A closed room throws OperationCanceledException.</summary>
+    private async Task<bool> PlayAsync(NightGameEntry entry, NightGameEntry? next)
     {
         // Paused in the last moment of the night's own screen: the game waits, since its clock is its own.
         await _clock.WhenRunning(_cts.Token);
         _room.ReviveAll();
         _context.StartGame(entry.Info.Title);
 
-        IGameEngine engine = entry.Create();
+        IGameEngine engine = TakeEngine(entry);
         lock (_gate)
             _current = engine;
         // From here a pause goes to the game. One that slipped in just before would hold the night's clock for good.
@@ -306,6 +359,8 @@ public sealed partial class GameNight : IDisposable
         // Cancel() sets the night's token before it reads Current: a cancel that landed between games, before this engine
         // was current, is seen here, so the next game never plays on in a closed room.
         if (_cts.IsCancellationRequested) engine.Cancel();
+        // The next game's content is written while this one is played.
+        else if (next is not null) Prepare(next);
 
         GameResult outcome;
         try

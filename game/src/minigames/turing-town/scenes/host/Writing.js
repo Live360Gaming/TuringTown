@@ -25,5 +25,6 @@ export class TuringTownHostWriting extends HostStage {
             textStyle('bodyOnArt', {fontSize: '24px', color: COLORS.gold})).setDepth(3);
         createTable(this);
         this.followProgress();
+        this.fillSilence('town_writing', 'turing-town', {after: 14000, every: 24000});
     }
 }

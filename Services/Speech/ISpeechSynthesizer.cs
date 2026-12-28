@@ -51,7 +51,9 @@ public sealed class KokoroSpeech(HttpClient http, SpeechClips clips, IOptions<Sp
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "A line could not be read aloud; the words are shown instead");
+            // One line, not a stack trace: while the service is starting or down this happens for every line.
+            logger.LogWarning("A line could not be read aloud ({Error}); the words are shown instead",
+                ex is OperationCanceledException ? $"not ready after {options.Value.TimeoutMs} ms" : ex.Message);
             return null;
         }
     }

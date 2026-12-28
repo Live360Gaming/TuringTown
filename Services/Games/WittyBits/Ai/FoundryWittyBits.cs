@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -12,12 +13,26 @@ namespace TuringTown.Services.Ai;
 /// </summary>
 public sealed class FoundryWittyPromptGenerator(ILlmClient llm, BotPrompts prompts, IOptions<AiOptions> options) : IWittyPromptGenerator
 {
+    // Where some of a game's prompts are set, drawn at random: without them the model writes about the same few things every
+    // night (the fridge, the dentist, the pirate).
+    private static readonly string[] Settings =
+    [
+        "a museum after closing", "a school play", "a lost-and-found box", "a very small airline", "a haunted house with bad reviews",
+        "a village talent show", "a submarine", "a petting zoo", "a wedding speech", "a lighthouse",
+        "a cooking show", "a knight's day off", "a lemonade stand", "a bowling team", "a moving company",
+        "a magician's assistant", "a camping trip", "an elevator", "a garage sale", "a ghost's to-do list",
+        "a weather forecast", "a dog show", "a time traveler's luggage", "a royal family of pigeons", "a self-help book",
+        "a bus that is always late", "a snow globe", "a detective with one clue", "a volcano's customer service line", "a new gym",
+        "a treasure map", "a choir with no singers", "an alien's first day at work", "a mattress store", "a school cafeteria",
+    ];
+
     public async Task<IReadOnlyList<WittyPrompt>> GenerateAsync(WittyPromptRequest request, CancellationToken ct)
     {
         string system = prompts.Render("witty-prompts-system", new Dictionary<string, string> { ["tone"] = prompts.Tone(request.Policy) });
         string user = prompts.Render("witty-prompts-task", new Dictionary<string, string>
         {
             ["count"] = request.Count.ToString(),
+            ["settings"] = string.Join("; ", CryptoRandomSource.Instance.Shuffled(Settings).Take(8)),
             ["tone_requirement"] = request.Policy.FamilyFriendly
                 ? "Every prompt must be suitable for the requested tone."
                 : "Include a few cheeky prompts marked mature, while following the safety rules.",

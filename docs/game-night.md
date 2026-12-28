@@ -192,7 +192,10 @@ The optional `GameNight` section (`GameNightOptions`):
    `ContinueGate` a Results screen the host continues from; take an `IRandomSource` for every pick, order and bot delay, so a test can pin them). Its `PlayAsync` ends when the game is over and returns a `GameResult`: awards to seats or to a side (see
    "Score" above). It never resets the room. Everything else is opt-in: implement only the capabilities
    in `Services/Games/EngineCapabilities.cs` the game has (`IHasPause`, `IHasTutorial`, `IAwaitsContinue` for a Results
-   screen the host continues from, `IHasChat`, `IRevealsSeats`, `IHasSecrets`, `IKnowsYourTurn`, `IWatchesPresence`).
+   screen the host continues from, `IHasChat`, `IRevealsSeats`, `IHasSecrets`, `IKnowsYourTurn`, `IWatchesPresence`, `IPreparesContent`).
+   With `IPreparesContent` the night makes the engine early and has it start writing its prompts or questions: the first game's
+   as soon as the order is known, the next one's while the current game plays. `PlayAsync` uses the same work, so it must not
+   rely on anything the constructor read about who is here. A prepared game the night never reaches is cancelled and disposed.
    The hub answers "That is not part of this game." for a capability a game lacks, and the night skips it.
    What players can do is the `IHasActions` capability: a list of `GameActionSpec` (name, who may send it, the stages
    it belongs to, the payload record, the "not now" text; see `ShoutOutActions`) and `HandleAsync`, which returns

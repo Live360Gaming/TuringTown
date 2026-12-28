@@ -58,13 +58,20 @@ also its fallback:
 | Role | Real | Offline / fallback | When |
 |---|---|---|---|
 | The AI team's coach: the order of the games, a line for the TV and, when the host lets it, whether tonight has a Saboteur (yes or no; the server picks who) | `FoundryGameNightPlanner` | `ScriptedGameNightPlanner` (random order, no Saboteur answer: the night's dice decide); the night also replaces an invalid or slow plan | Planning |
-| Witty Bits prompts (not a player: no persona, no context) | `FoundryWittyPromptGenerator` in `FallbackWittyPromptGenerator` | `BuiltInWittyPrompts` | Witty Bits tutorial |
-| Shout Out trivia (not a player; a second call answers each question cold and drops any it gets wrong) | `FoundryTriviaGenerator` in `FallbackTriviaGenerator` | `BuiltInTrivia` | Shout Out tutorial and category vote |
+| Witty Bits prompts (not a player: no persona, no context) | `FoundryWittyPromptGenerator` in `FallbackWittyPromptGenerator` | `BuiltInWittyPrompts` | before Witty Bits starts |
+| Shout Out trivia (not a player; a second call answers each question cold and drops any it gets wrong) | `FoundryTriviaGenerator` in `FallbackTriviaGenerator` | `BuiltInTrivia` | before Shout Out starts |
 | A Witty Bits bot: an answer, a vote, a chat line | `FoundryWittyBotAgent` in `FallbackWittyBotAgent` | `ScriptedWittyBotAgent` | Writing, Matchup |
 
 The prompt and trivia wrappers are only a time limit: a slow or failing generator gives nothing. The engine checks what
 any generator wrote (`WittyPromptValidator`, `BuiltInTrivia.Complete`) and fills in from the built-in content, so the
 checks hold offline too.
+
+**Was it the AI?** Each game logs one Information line per kind of content, for example `Turing Town prompts: AI-written (4 for
+4)`, `built-in for now (the AI was not done in time)` or `built-in (this night runs on the offline AI ...)`, and another when
+the AI's content comes in late. `GET /api/config` has `ai`: true when the server is set up for the real model
+(`Ai:Provider=Foundry`), and nothing more about it. The content is written ahead of each game (`IPreparesContent`, see
+[game-night.md](game-night.md)). To keep one night from looking like the last, the prompt calls are given a few settings
+drawn at random (`Corners` in `FoundryShowHost`, `Settings` in `FoundryWittyPromptGenerator`).
 
 - **Each bot plays alone.** The score counts the bots as one side, but no bot is told so: no prompt says how many bots
   there are, mentions another AI or a team, and `BotContext` has no bot count. A bot that knows it has a partner hunts for
@@ -286,6 +293,6 @@ fallbacks, latency and token counts; do not enable transcript archiving or live-
 `IShowHost` (`Services/Games/TuringTown/Ai/IShowHost.cs`) writes Turing Town's prompts. It is not a player: it is never told a
 role or an author. `ScriptedShowHost` is the offline version, `FoundryShowHost` the model-backed one, and
 `FallbackShowHost` gives nothing on a timeout or error, so the engine uses built-in prompts. Two calls per game:
-`Ai:Calls:Show` (the game's prompts, during the hook) and `Ai:Calls:ShowTopic` (the last prompt, from what the room wrote,
+`Ai:Calls:Show` (the game's prompts, before the game starts) and `Ai:Calls:ShowTopic` (the last prompt, from what the room wrote,
 while the round before it plays). Prompts:
 `show-system`, `show-task`, `show-topic-task`.

@@ -84,7 +84,7 @@ builder.Services.AddOptions<ContentSafetyOptions>().Bind(builder.Configuration.G
         "ContentSafety:Endpoint is missing or is not an absolute URL.")
     .ValidateOnStart();
 
-// Reading text aloud during a game (Shout Out's questions): off by default, the Kokoro speech service when set up.
+// Reading text aloud during a game (Shout Out's questions, Witty Bits' narrator): off by default, the Kokoro speech service when set up.
 builder.Services.AddOptions<SpeechOptions>().Bind(builder.Configuration.GetSection(SpeechOptions.SectionName))
     .ValidateDataAnnotations()
     .Validate(o => o.Provider != SpeechProvider.Kokoro || Uri.TryCreate(o.Endpoint, UriKind.Absolute, out _),
@@ -96,6 +96,8 @@ builder.Services.AddSingleton<ISpeechSynthesizer>(sp =>
     sp.GetRequiredService<IOptions<SpeechOptions>>().Value.Provider == SpeechProvider.Kokoro
         ? sp.GetRequiredService<KokoroSpeech>()
         : new NoSpeech());
+// The image with the voice in it runs the service itself (Speech:StartService); it does nothing otherwise.
+builder.Services.AddHostedService<SpeechServiceHost>();
 
 builder.Services.AddSingleton<BotPrompts>();
 builder.Services.AddSingleton<AiBudget>();

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 using TuringTown.Models;
+using TuringTown.Services.Games;
 
 namespace TuringTown.Services.Ai;
 
@@ -11,12 +12,25 @@ namespace TuringTown.Services.Ai;
 /// </summary>
 public sealed class FoundryShowHost(ILlmClient llm, BotPrompts prompts, IOptions<AiOptions> options) : IShowHost
 {
+    // Where a game's prompts are set. A model asked for "variety" comes back to the same few subjects every night; a few of
+    // these, drawn at random, move it somewhere else each time.
+    private static readonly string[] Corners =
+    [
+        "the back of a cupboard", "sharing a bathroom", "waiting in a line", "a long car ride", "a phone's photo roll",
+        "leftovers", "the last ten minutes before bed", "a neighbor you only half know", "gifts that missed", "laundry",
+        "things you say to get off the phone", "a shared couch", "the snack drawer", "small talk in an elevator", "getting dressed in a hurry",
+        "a group chat", "being a guest in someone's home", "a repair you did yourself", "the first hour of a day off", "pets and other people's pets",
+        "a kitchen at midnight", "borrowed things", "childhood rules", "a supermarket", "weather you complain about",
+        "passwords and forgotten logins", "birthday parties", "a hotel room", "board games with family", "the thing you always pack and never use",
+    ];
+
     public async Task<IReadOnlyList<string>> PlanAsync(ShowRequest request, CancellationToken ct)
     {
         string system = SystemPrompt(request.Policy);
         string user = prompts.Render("show-task", new Dictionary<string, string>
         {
             ["count"] = request.Count.ToString(),
+            ["corners"] = string.Join("; ", CryptoRandomSource.Instance.Shuffled(Corners).Take(request.Count + 2)),
             ["seed"] = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4))
         });
         JsonObject schema = AgentJson.Object(("prompts", new JsonObject { ["type"] = "array", ["items"] = AgentJson.String() }));

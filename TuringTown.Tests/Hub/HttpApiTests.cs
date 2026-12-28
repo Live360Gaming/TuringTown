@@ -97,6 +97,9 @@ public class HttpApiTests : IClassFixture<WebApplicationFactory<Program>>
         JsonElement config = await _factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/config");
 
         Assert.Contains(config.GetProperty("season").GetString(), new[] { "default", "christmas" });
+        // Whether a real model writes, as a plain yes or no, and nothing else about it. The tests run offline.
+        Assert.False(config.GetProperty("ai").GetBoolean());
+        Assert.Equal(["ai", "season"], config.EnumerateObject().Select(p => p.Name).Order());
     }
 
     [Fact]

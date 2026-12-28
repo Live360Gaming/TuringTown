@@ -80,6 +80,35 @@ public class WittyNarratorTests
     }
 
     [Fact]
+    public async Task The_line_is_read_aloud_and_its_clip_is_out_only_with_the_result_which_lasts_until_it_ends()
+    {
+        FakeSpeech speech = new(9000);
+        WittyHarness h = new(3, narrator: TestNarrator.Saying("Nobody expected {0} today."), speech: speech);
+        MatchupResultData result = await FirstResultAsync(h);
+
+        Assert.StartsWith("clip", result.QuipSpeech);
+        lock (speech.Read) Assert.Contains(result.Quip, speech.Read);
+        lock (h.Messages) Assert.DoesNotContain(h.Messages, m => m.Stage != WittyBitsStages.MatchupResult && m.Json.Contains("\"clip"));
+        GameState shown;
+        lock (h.States) shown = h.States.First(s => s.Stage == WittyBitsStages.MatchupResult);
+        // The harness moves the clock on in steps, so a little of it may be gone already.
+        Assert.True(shown.EndsAtUtcMs - h.Time.GetUtcNow().ToUnixTimeMilliseconds() > 9000, "the result must outlast the clip");
+        // A vote changed after the count is refused rather than lost.
+        Assert.Equal("Voting is closed.", await h.Engine.CastVoteAsync(h.Humans[0].Id, "a"));
+    }
+
+    [Fact]
+    public async Task A_clip_that_is_not_ready_in_time_leaves_the_line_to_be_read()
+    {
+        WittyHarness h = new(3, narrator: TestNarrator.Saying("Nobody expected {0} today."), speech: new FakeSpeech(null));
+        MatchupResultData result = await FirstResultAsync(h);
+        Assert.NotNull(result.Quip);
+        Assert.Null(result.QuipSpeech);
+        await h.ToAsync(WittyBitsStages.Writing, 2);
+        h.Engine.Cancel();
+    }
+
+    [Fact]
     public async Task Nothing_waits_for_a_narrator_that_never_answers()
     {
         TestNarrator stuck = new(_ => new TaskCompletionSource<IReadOnlyDictionary<string, string>>().Task);

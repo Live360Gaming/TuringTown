@@ -42,23 +42,28 @@ test('Turing Town teaches one thing at a time, and never says how many AIs a rou
     assert.match(TOWN.tap.tv, /^One or two/);
 });
 
-test('a cue heard once stays heard on this device', () => {
+test('a cue heard once stays heard until the night is over, also after a refresh', () => {
     const data = new Map();
-    const storage = {getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v)};
+    const storage = {getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k)};
     const book = createCueBook(storage);
     assert.equal(book.heard('a'), false);
     book.markHeard('a');
     assert.equal(book.heard('a'), true);
     assert.equal(createCueBook(storage).heard('a'), true);
     assert.equal(createCueBook(storage).heard('b'), false);
+    book.forget();
+    assert.equal(book.heard('a'), false);
+    assert.equal(createCueBook(storage).heard('a'), false);
 });
 
 test('missing, refusing or damaged storage only means a cue is said again', () => {
-    const refusing = {getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); }};
+    const refusing = {getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); }, removeItem: () => { throw new Error('no'); }};
     for (const storage of [null, refusing, {getItem: () => '{oops', setItem: () => {}}, {getItem: () => '{}', setItem: () => {}}]) {
         const book = createCueBook(storage);
         assert.equal(book.heard('a'), false);
         book.markHeard('a');
         assert.equal(book.heard('a'), true);
+        book.forget();
+        assert.equal(book.heard('a'), false);
     }
 });

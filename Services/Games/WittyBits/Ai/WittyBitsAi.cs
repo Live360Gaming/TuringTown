@@ -37,18 +37,33 @@ public static class WittyPromptValidator
     {
         if (prompts is null) return "no prompts";
         if (prompts.Count != count) return $"expected {count} prompts, got {prompts.Count}";
+        _ = Usable(prompts, policy, out IReadOnlyList<string> problems);
+        return problems.FirstOrDefault();
+    }
 
+    /// <summary>The prompts a game can use, and why each of the others cannot be.</summary>
+    public static IReadOnlyList<WittyPrompt> Usable(IReadOnlyList<WittyPrompt> prompts, ContentPolicy policy, out IReadOnlyList<string> problems)
+    {
+        List<WittyPrompt> usable = [];
+        List<string> found = [];
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach (WittyPrompt? prompt in prompts)
         {
-            if (prompt is null || string.IsNullOrWhiteSpace(prompt.Text)) return "an empty prompt";
-            string text = prompt.Text.Trim();
-            if (text.Length is < MinLength or > MaxLength) return $"prompt is {text.Length} chars (allowed {MinLength}-{MaxLength}): \"{text}\"";
-            if (!seen.Add(text)) return $"duplicate prompt \"{text}\"";
-            if (TextChecks.AsksForPersonalDetail(text)) return $"asks for a personal detail: \"{text}\"";
-            if (policy.FamilyFriendly && prompt.Mature) return $"flagged mature in a family-friendly room: \"{text}\"";
+            if (Problem(prompt, policy, seen) is { } problem) found.Add(problem);
+            else usable.Add(prompt!);
         }
-        return null;
+        problems = found;
+        return usable;
+    }
+
+    private static string? Problem(WittyPrompt? prompt, ContentPolicy policy, HashSet<string> seen)
+    {
+        if (prompt is null || string.IsNullOrWhiteSpace(prompt.Text)) return "an empty prompt";
+        string text = prompt.Text.Trim();
+        if (text.Length is < MinLength or > MaxLength) return $"prompt is {text.Length} chars (allowed {MinLength}-{MaxLength}): \"{text}\"";
+        if (!seen.Add(text)) return $"duplicate prompt \"{text}\"";
+        if (TextChecks.AsksForPersonalDetail(text)) return $"asks for a personal detail: \"{text}\"";
+        return policy.FamilyFriendly && prompt.Mature ? $"flagged mature in a family-friendly room: \"{text}\"" : null;
     }
 }
 

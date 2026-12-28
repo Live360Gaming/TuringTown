@@ -5,6 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
 using TuringTown.Services.Games;
+using TuringTown.Services.Speech;
 
 namespace TuringTown.Tests;
 
@@ -63,14 +64,14 @@ internal sealed class WittyHarness : TestBroadcaster
         CannedQuipPercent = 0
     };
 
-    public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null, IWittyNarrator? narrator = null, int? bots = null)
+    public WittyHarness(int humans, Action<WittyBitsOptions>? configure = null, IContentFilter? contentFilter = null, IWittyPromptGenerator? prompts = null, IWittyNarrator? narrator = null, int? bots = null, ISpeechSynthesizer? speech = null)
     {
         configure?.Invoke(Options);
         Room = TestRooms.ReadyLobby(humans, out Player[] players);
         Humans.AddRange(players);
         Assert.Equal(RoomStartError.None, Room.TryStart(n => bots ?? TestSeats.BotCountFor(n)));
 
-        Engine = new WittyBitsEngine(Room, Agent, prompts ?? new BuiltInWittyPrompts(), contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, narrator: narrator);
+        Engine = new WittyBitsEngine(Room, Agent, prompts ?? new BuiltInWittyPrompts(), contentFilter ?? new AllowAllContentFilter(), this, Time, Options, NullLogger.Instance, narrator: narrator, speech: speech);
         Outcome = Task.Run(Engine.PlayAsync);
     }
 
@@ -431,6 +432,24 @@ public class WittyBitsFlowTests
         WittyHarness h = new(3, prompts: new FixedPrompts([new WittyPrompt("What is your full name?", false)]));
         await h.ToWritingAsync();
         Assert.All(h.Writing.Assignments, a => Assert.DoesNotContain("full name", a.Text));
+    }
+
+    [Fact]
+    public async Task One_bad_prompt_does_not_throw_the_good_ones_away()
+    {
+        WittyPrompt[] good = [.. Enumerable.Range(1, 6).Select(i => new WittyPrompt($"Generated prompt number {i}", false))];
+        WittyHarness h = new(3, bots: 1, prompts: new FixedPrompts([new WittyPrompt("What is your full name?", false), .. good, good[0]]));
+        // The prompts are checked in the background: let that finish before the fake clock moves past the wait for them.
+        await h.ToAsync(WittyBitsStages.Tutorial);
+        await Task.Delay(200);
+        await h.ToWritingAsync();
+        Assert.All(h.Writing.Assignments, a => Assert.StartsWith("Generated", a.Text));
+        // Six for a game that needs nine: the rest is built-in, and nothing comes twice.
+        string[] first = [.. h.Writing.Assignments.Select(a => a.Text)];
+        await h.ToAsync(WittyBitsStages.Writing, 2);
+        Assert.Equal(2, h.Writing.Assignments.Count(a => a.Text.StartsWith("Generated")));
+        Assert.Empty(h.Writing.Assignments.Select(a => a.Text).Intersect(first));
+        h.Engine.Cancel();
     }
 
     [Fact]

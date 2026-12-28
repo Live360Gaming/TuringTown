@@ -78,8 +78,8 @@ test('the client calls only the shared hub methods; game actions go through Act'
 
 test('narration keys are unique across the night list and every game list, and each game keeps its own lines', () => {
     const night = JSON.parse(read(join(src, 'narration', 'manifest.json')));
-    const nightOnly = ['goodbye', 'lobby_join', 'lobby_wait', 'lobby_ready', 'night_start', 'scoreboard', 'highlights'];
-    assert.ok(night.every(entry => [...nightOnly, 'cue'].includes(entry.category)), 'the night list holds only the night\'s own lines (goodbyes, lobby, start, scoreboard and highlights gags, and its cues)');
+    const nightOnly = ['goodbye', 'lobby_join', 'lobby_wait', 'lobby_ready', 'night_start', 'scoreboard', 'highlights', 'warming_up'];
+    assert.ok(night.every(entry => [...nightOnly, 'cue'].includes(entry.category)), 'the night list holds only the night\'s own lines (goodbyes, lobby, start, scoreboard, highlights and waiting gags, and its cues)');
     const keys = night.map(entry => entry.key);
     for (const folder of folders) {
         const file = join(minigames, folder, 'data', 'narration.json');

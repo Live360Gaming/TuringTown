@@ -76,6 +76,20 @@ public interface IHasActions
     Task<string?> HandleAsync(GameCommand command, object? payload, CancellationToken ct);
 }
 
+/// <summary>
+/// The game writes content (prompts, questions) that takes a while with the real AI. The night makes such an engine early
+/// and calls <see cref="Prepare"/> while something else is on the TV, so it is ready when the game starts.
+/// </summary>
+public interface IPreparesContent
+{
+    /// <summary>
+    /// Starts writing the content, once (a second call does nothing); <see cref="IGameEngine.PlayAsync"/> uses the same work.
+    /// The room is still in another stage and people may come and go before the game starts, so it reads nothing about who is
+    /// here. It never throws, and what it started stops when the engine is cancelled or disposed.
+    /// </summary>
+    void Prepare();
+}
+
 /// <summary>The game wants to know when someone connects or drops.</summary>
 public interface IWatchesPresence
 {

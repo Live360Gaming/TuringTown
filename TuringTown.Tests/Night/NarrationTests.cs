@@ -19,10 +19,11 @@ public class NarrationTests
     {
         IReadOnlyList<NarrationEntry> entries = NarrationManifest.Entries;
 
-        Assert.Equal(103, entries.Select(e => e.Key).Distinct().Count());
-        Assert.Equal(103, entries.Count);
-        Assert.Equal([3, 3, 9, 8, 10, 4, 4, 12, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 11], new[] { "introduction", "ending", "goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "game_end", "scoreboard", "nobody_buzzed", "writing_hurry",
-            "bot_caught", "bots_escaped", "sweep", "close_matchup", "buzz_right", "buzz_wrong", "highlights", "cue" }.Select(c => entries.Count(e => e.Category == c)));
+        Assert.Equal(132, entries.Select(e => e.Key).Distinct().Count());
+        Assert.Equal(132, entries.Count);
+        Assert.Equal([3, 3, 9, 8, 10, 4, 4, 12, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 11, 4, 8, 4, 6, 4, 3], new[] { "introduction", "ending", "goodbye", "lobby_join", "lobby_wait", "lobby_ready", "night_start", "game_end", "scoreboard", "nobody_buzzed", "writing_hurry",
+            "bot_caught", "bots_escaped", "sweep", "close_matchup", "buzz_right", "buzz_wrong", "highlights", "cue",
+            "town_writing", "town_lineup", "witty_writing", "matchup_vote", "pick_categories", "warming_up" }.Select(c => entries.Count(e => e.Category == c)));
         Assert.All(entries, e => Assert.Matches($@"^[a-z-]+/narration/{e.Key}\.mp3$", e.File));
         Assert.All(entries, e => Assert.False(string.IsNullOrWhiteSpace(e.Transcript)));
     }

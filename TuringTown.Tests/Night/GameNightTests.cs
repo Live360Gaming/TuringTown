@@ -13,7 +13,7 @@ namespace TuringTown.Tests;
 public class GameNightTests
 {
     /// <summary>A game that goes straight to its Results stage and ends with whatever outcome the test gives it.</summary>
-    private sealed class FakeEngine(Room room, IRoomBroadcaster broadcaster, string key, Func<Room, GameResult> outcome) : IGameEngine, IAwaitsContinue
+    private sealed class FakeEngine(Room room, IRoomBroadcaster broadcaster, string key, Func<Room, GameResult> outcome) : IGameEngine, IAwaitsContinue, IPreparesContent
     {
         private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly CancellationTokenSource _cts = new();
@@ -21,6 +21,13 @@ public class GameNightTests
         public bool EveryoneAliveAtStart { get; private set; }
 
         public bool Cancelled => _cts.IsCancellationRequested;
+
+        /// <summary>The stage on the TV when the night let this game prepare.</summary>
+        public string? PreparedDuring { get; private set; }
+
+        public bool Disposed { get; private set; }
+
+        public void Prepare() => PreparedDuring = $"{room.State.GameId} {room.State.Stage}";
 
         public string GameKey => key;
 
@@ -50,7 +57,11 @@ public class GameNightTests
             return null;
         }
 
-        public void Dispose() => _cts.Dispose();
+        public void Dispose()
+        {
+            Disposed = true;
+            _cts.Dispose();
+        }
     }
 
     [Fact]
@@ -104,14 +115,17 @@ public class GameNightTests
         /// <param name="saboteur">The room's Saboteur setting (see <see cref="RoomSettings.Saboteur"/>).</param>
         /// <param name="random">The night's dice (null: the real ones).</param>
         public NightHarness(int humans, IGameNightPlanner planner, Func<Room, GameResult> a, Func<Room, GameResult> b,
-            string[]? lineup = null, bool finalReveal = true, SaboteurMode saboteur = SaboteurMode.Off, IRandomSource? random = null)
+            string[]? lineup = null, bool finalReveal = true, SaboteurMode saboteur = SaboteurMode.Off, IRandomSource? random = null, string? closeRoomWhileCreating = null)
         {
+            CloseRoomWhileCreating = closeRoomWhileCreating;
             Room = TestRooms.ReadyLobby(humans, out _);
             Assert.Equal(RoomSettingsError.None, Room.TryUpdateSettings(null, null, saboteur: saboteur));
             Assert.Equal(RoomStartError.None, Room.TryStart(TestSeats.BotCountFor));
 
             NightGameEntry Entry(string id, Func<Room, GameResult> outcome) => new(new PlannableGame(id, id.ToUpperInvariant(), "a game"), () =>
             {
+                lock (Created) Created.Add(id);
+                if (FailFirstCreateOf == id && Created.Count(c => c == id) == 1) throw new InvalidOperationException("not yet");
                 FakeEngine engine = new(Room, this, id, outcome);
                 lock (Engines) Engines[id] = engine;
                 // The room closes while this game is being made, before the night holds it as the current game.
@@ -128,8 +142,14 @@ public class GameNightTests
 
         public IReadOnlyList<PlayerSeat> Seats => Room.GetSeats();
 
-        /// <summary>A game id: the night is cancelled while that game is created, between two stages.</summary>
-        public string? CloseRoomWhileCreating { get; set; }
+        /// <summary>Every engine made, by game id.</summary>
+        public List<string> Created { get; } = [];
+
+        /// <summary>A game id: making it fails the first time.</summary>
+        public string? FailFirstCreateOf { get; set; }
+
+        /// <summary>A game id: the night is cancelled while that game is created. Set before the night starts.</summary>
+        public string? CloseRoomWhileCreating { get; }
 
         public async Task UntilAsync(Func<bool> condition, string what)
         {
@@ -563,21 +583,55 @@ public class GameNightTests
         h.Night.Cancel();
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
-        Assert.False(h.Engines.ContainsKey("b"));
+        lock (h.States) Assert.DoesNotContain(h.States, x => x.GameId == "b");
     }
 
     [Fact]
     public async Task Closing_the_room_between_games_cancels_the_game_about_to_start()
     {
-        // Cancel lands after the Planning reveal and before the next game is the night's current game: the game must still be
-        // cancelled, or it plays on in a closed room and the night never lets go of it.
-        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints) { CloseRoomWhileCreating = "a" };
+        // Cancel lands while the game is being made, before it is the night's current game: it must still be cancelled, or it
+        // writes (and plays) on in a closed room and the night never lets go of it. The night starts at once, so this is set first.
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints, closeRoomWhileCreating: "a");
         await h.UntilAsync(() => h.Engines.ContainsKey("a"), "game a created");
 
         await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(h.Engines["a"].Cancelled);
         Assert.Equal(NightStages.Lobby, h.Room.State.Stage);
         Assert.False(h.Engines.ContainsKey("b"));
+    }
+
+    [Fact]
+    public async Task Each_game_is_prepared_while_something_else_is_on_the_TV_and_the_same_engine_then_plays()
+    {
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints);
+        await h.AtAsync("a", CommonStages.Results);
+        Assert.Equal($"{GameIds.Night} {NightStages.Planning}", h.Engines["a"].PreparedDuring);
+        await h.UntilAsync(() => h.Engines.ContainsKey("b"), "game b made");
+        Assert.NotEqual("b", h.Room.State.GameId);
+
+        await h.PlayThroughAsync("a", "b");
+        Assert.Equal(["a", "b"], h.Created);
+        Assert.All(h.Engines.Values, e => Assert.True(e.Disposed));
+    }
+
+    [Fact]
+    public async Task A_closed_room_stops_and_drops_the_game_that_was_prepared()
+    {
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints);
+        await h.AtAsync("a", CommonStages.Results);
+        await h.UntilAsync(() => h.Engines.ContainsKey("b"), "game b made");
+        h.Night.Cancel();
+        await h.Night.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(h.Engines["b"].Cancelled);
+        Assert.True(h.Engines["b"].Disposed);
+    }
+
+    [Fact]
+    public async Task A_game_that_cannot_be_prepared_early_is_made_when_it_starts()
+    {
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints) { FailFirstCreateOf = "b" };
+        await h.PlayThroughAsync("a", "b");
+        Assert.Equal(["a", "b", "b"], h.Created);
     }
 
     [Fact]

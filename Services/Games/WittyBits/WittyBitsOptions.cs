@@ -18,7 +18,7 @@ public sealed class WittyBitsOptions
     public int LastBitWritingSeconds { get; set; } = 50;
 
     public int MatchupSeconds { get; set; } = 25;
-    public int MatchupResultSeconds { get; set; } = 5;
+    public int MatchupResultSeconds { get; set; } = 6;
     public int ResultsSeconds { get; set; } = 15;
 
     /// <summary>Paired rounds before the Last Bit. Round <i>n</i> scores <i>n</i> times the points.</summary>
@@ -91,6 +91,12 @@ public sealed class WittyBitsOptions
 
     /// <summary>How long a result waits, once the vote is over, for a line that is still being written.</summary>
     public int NarratorWaitMs { get; set; } = 1500;
+
+    /// <summary>
+    /// How long a result waits for the narrator's line to be read aloud (only with <c>Speech:Provider</c> on). A line that is
+    /// not ready by then is only shown.
+    /// </summary>
+    public int NarratorSpeechWaitMs { get; set; } = 2000;
 
     /// <summary>How often (0-100) the narrator quotes the answer with a canned remark when it has no line of its own.</summary>
     public int CannedQuipPercent { get; set; } = 30;

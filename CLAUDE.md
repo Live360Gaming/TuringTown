@@ -53,7 +53,7 @@ without generating: `NarrationTests` checks both against the MP3s and `tools/Nar
 A line can also use Chatterbox (`"provider": "chatterbox"`, an emotive model with an `exaggeration` setting, cloned
 from `refs/<name>.wav`), which needs the Python venv set up in WSL (`py/requirements.txt`); `npm run compare` puts the
 two side by side.
-`npm run serve` there is the speech service that reads Shout Out's questions aloud during a game (`Speech:Provider=Kokoro`,
+`npm run serve` there is the speech service that reads Shout Out's questions and Witty Bits' narrator aloud during a game (`Speech:Provider=Kokoro`,
 on in Development only; without the service the questions are just shown).
 
 CI (`.github/workflows/ci.yml`) also builds the Docker image and smoke-tests `/` and `/api/test` with
@@ -89,7 +89,7 @@ served under a sub-path).
 - **The game night** ([docs/game-night.md](docs/game-night.md)). `StartGame` starts a `Services/Games/GameNight` (one per
   room, via `GameCoordinator`): Planning → each game → Scoreboard → ... → Highlights → Finale → Lobby, Humans vs AI on points, on the
   same seats. Each game is an `IGameModule` (registered with `AddGames` in `Program.cs`, described by its `game.json`)
-  that makes an `IGameEngine` (play and cancel; everything else is an opt-in capability, `EngineCapabilities.cs`), which
+  that makes an `IGameEngine` (play and cancel; everything else is an opt-in capability, `EngineCapabilities.cs`; with `IPreparesContent` its content is written before its turn), which
   returns a `GameResult` and never resets the room. The optional **Saboteur** is one human, picked at random by the
   night (never by a model), who secretly plays for the AI; it is server only (`Player.IsSaboteur`) until the Finale.
 - **The games.** Turing Town (`Services/Games/TuringTown/TuringTownEngine`, spot the AI's answer:
@@ -117,7 +117,8 @@ served under a sub-path).
   connection and per address).
 - `Services/Storage/`: the `Storage` settings. Turing Town's `IGameArchive` (`Services/Games/TuringTown/GameArchive.cs`) saves
   transcripts only when `Storage:ArchiveTranscripts` is on (in memory, or Azure Blob).
-- `Services/Speech/`: `ISpeechSynthesizer` reads text aloud during a game (Shout Out's questions). It is `NoSpeech` unless
+- `Services/Speech/`: `ISpeechSynthesizer` reads text aloud during a game (Shout Out's questions, Witty Bits' narrator). In the `with-voice` image
+  `SpeechServiceHost` runs the service beside the app (off by default, docs/narration.md). It is `NoSpeech` unless
   `Speech:Provider=Kokoro`; clips stay in memory (`SpeechClips`) and are served by `GET /api/speech/{id}`.
 - Seasonal art: `SeasonProvider` (`Season:Mode`, Auto = Christmas in December) is served by `GET /api/config`.
   `core/season.js` loads it before the art, and a season's `assets/seasons/<season>/manifest.json` lists only the
@@ -181,7 +182,7 @@ served under a sub-path).
 - **TV text** goes on a plate when it sits on the art: `HostStage.platedText` or `drawPlate` (`core/ui/Plate.js`). Screens
   lay content out between `headerBottom` and `narrationTop` (the top of the narration caption while it shows), so
   nothing hides under the header or the caption. Captions go through `core/ui/Caption.js`, one at a time. A
-  town-cast gag (`sayGag`) is skipped while another line plays, and ends its caption at `gagBottom`: a screen with a
+  town-cast gag (`sayGag`, or `fillSilence` for a quiet stretch) waits a moment while another line plays, is skipped if it cannot end within the stage, and ends its caption at `gagBottom`: a screen with a
   button along the bottom places it with `reserveFooter()`, which raises the gag above it.
 - The main menu's buttons (`core/ui/MenuButton.js`) keep the painted art for the frame, icon and seasonal decorations
   and draw the words as live text on a screen over the art's own lettering. Its `TEXT_AREAS` table says where that

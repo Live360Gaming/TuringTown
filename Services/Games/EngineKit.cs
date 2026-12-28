@@ -34,6 +34,17 @@ internal sealed class EngineKit(Room room, IRoomBroadcaster broadcaster) : IDisp
         Lifetime.Dispose();
     }
 
+    /// <summary>
+    /// Work started before anyone waits for it (<see cref="IPreparesContent"/>): if the game never starts, its failure is
+    /// observed here. Whoever does wait for it still gets the exception.
+    /// </summary>
+    public static Task<T> Observed<T>(Task<T> work)
+    {
+        _ = work.ContinueWith(t => _ = t.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return work;
+    }
+
     /// <summary>The seat of a human player. Bots never call the hub: they act through the engine's own methods.</summary>
     public bool TryGetHuman(Guid playerId, out PlayerSeat seat) => room.TryGetSeat(playerId, out seat) && !seat.IsBot;
 

@@ -2,18 +2,22 @@ import {createAvatar} from '../../../../core/characters.js';
 import {HostStage} from '../../../../core/stage/HostStage.js';
 import {COLORS, HEX, textStyle} from '../../../../core/theme.js';
 import {addNameplate} from '../../../../core/ui/Nameplate.js';
-import {cardSlots, columnsFor, drawAnswerCard, drawCardFooter, drawPrompt, rowHeight} from '../../../../core/ui/AnswerCards.js';
+import {CAPTION_TOP, cardSlots, columnsFor, drawAnswerCard, drawCardFooter, drawPrompt, rowHeight} from '../../../../core/ui/AnswerCards.js';
 import {animate, countUp, fadeIn, knockOut} from '../../../../core/ui/motion.js';
+import {playSpeech} from '../../../../core/narration/index.js';
 
 // An answer that wins every vote crashes into the others and knocks them off the screen, once the votes have counted up.
 const CRASH_AT_MS = 900;
 
-// When the narrator's line about the favourite comes up.
+// When the narrator's line about the favourite comes up. The server keeps the result up long enough for the line read aloud
+// from here, or after the sweep's gag (WittyBitsEngine.Narrator.cs: QuipStartMs, QuipAfterGagStartMs).
 const QUIP_AT_MS = 1600;
+// The town cast's gags start early enough to be heard to the end.
+const SWEEP_GAG_AT_MS = CRASH_AT_MS + 500;
+const CLOSE_GAG_AT_MS = 1200;
 // How far the other favourites of a tie step back for it: still easy to read.
 const TIED_ALPHA = 0.7;
-// Where a two-line caption begins, and how far two big cards reach down with the strips under them.
-const QUIP_TOP = 584;
+// How far two big cards reach down with the strips under them.
 const BIG_CARD_H = 310;
 
 // A matchup won by one vote gets a town-cast gag now and then (every time would wear thin over a game).
@@ -30,7 +34,7 @@ export class WittyBitsHostMatchupResult extends HostStage {
     }
 
     build() {
-        const {round, lastBit, index, count, prompt, answers = [], quip = null, quipAnswerId = null, quipAfterGag = false} = this.session.state.data ?? {};
+        const {round, lastBit, index, count, prompt, answers = [], quip = null, quipAnswerId = null, quipAfterGag = false, quipSpeech = null} = this.session.state.data ?? {};
         this.setTitle(lastBit ? 'The Last Bit' : `Round ${round}: ${index + 1} of ${count}`);
         this.timerText.setVisible(false);
 
@@ -41,10 +45,10 @@ export class WittyBitsHostMatchupResult extends HostStage {
         // Under a long prompt the cards give way, so that the narrator's caption (two lines at most) covers no name or points.
         let top = promptBottom + (big ? 36 : 24);
         let rowH = null;
-        if (quip && big) top = Math.max(promptBottom + 12, Math.min(top, QUIP_TOP - BIG_CARD_H));
+        if (quip && big) top = Math.max(promptBottom + 12, Math.min(top, CAPTION_TOP - BIG_CARD_H));
         else if (quip) {
             const rows = Math.ceil(answers.length / columnsFor(answers.length));
-            const free = (QUIP_TOP - top - 51 - (rows - 1) * 56) / rows;
+            const free = (CAPTION_TOP - top - 51 - (rows - 1) * 56) / rows;
             rowH = Math.min(rowHeight(answers.length), Math.floor(free));
         }
         const slots = cardSlots(answers.length, top, {rowH});
@@ -84,6 +88,7 @@ export class WittyBitsHostMatchupResult extends HostStage {
         // The narrator on the room's favourite. In a tie, the other favourites step back so it is clear which one it is about.
         const tied = quip ? cards.filter((_, i) => answers[i].votes === best && answers[i].id !== quipAnswerId) : [];
         const sayQuip = (delayMs = 0) => this.showWords(quip, delayMs, () => {
+            if (quipSpeech) this.events.once('shutdown', playSpeech(this.game, quipSpeech));
             if (tied.length) animate(this, {targets: tied, alpha: TIED_ALPHA, duration: 300}, {final: () => tied.forEach(card => card.setAlpha(TIED_ALPHA))});
         });
 
@@ -96,9 +101,9 @@ export class WittyBitsHostMatchupResult extends HostStage {
                     this.playSound('crash_sfx');
                 },
             });
-            if (!quip || quipAfterGag) this.sayGag('sweep', 'witty-bits', CRASH_AT_MS + 700, quipAfterGag ? sayQuip : null);
+            if (!quip || quipAfterGag) this.sayGag('sweep', 'witty-bits', SWEEP_GAG_AT_MS, quipAfterGag ? sayQuip : null);
         } else if (!quip && isCloseCall(answers) && Math.random() < CLOSE_GAG_CHANCE) {
-            this.sayGag('close_matchup', 'witty-bits', 1700);
+            this.sayGag('close_matchup', 'witty-bits', CLOSE_GAG_AT_MS);
         }
         // Once the votes have counted up, or after the sweep's gag.
         if (quip && !quipAfterGag) sayQuip(QUIP_AT_MS);

@@ -42,5 +42,8 @@
   {"key": "highlights_moments", "category": "highlights", "speaker": "announcer", "file": "game-night/narration/highlights_moments.mp3", "title": "Highlights", "transcript": "Let's look back at tonight's best moments!", "durationMs": 2168},
   {"key": "highlights_me", "category": "highlights", "speaker": "mayor", "file": "game-night/narration/highlights_me.mp3", "title": "Highlights", "transcript": "Ah, the highlights. Several of them involve me, I assume.", "durationMs": 3161},
   {"key": "highlights_notes", "category": "highlights", "speaker": "neighbor", "file": "game-night/narration/highlights_notes.mp3", "title": "Highlights", "transcript": "Oh, I remember all of this. I took notes.", "durationMs": 3474},
-  {"key": "highlights_evidence", "category": "highlights", "speaker": "computer", "file": "game-night/narration/highlights_evidence.mp3", "title": "Highlights", "transcript": "Replaying the evidence. Please remain seated.", "durationMs": 3109}
+  {"key": "highlights_evidence", "category": "highlights", "speaker": "computer", "file": "game-night/narration/highlights_evidence.mp3", "title": "Highlights", "transcript": "Replaying the evidence. Please remain seated.", "durationMs": 3109},
+  {"key": "warm_shuffling", "category": "warming_up", "speaker": "announcer", "provider": "kokoro", "file": "game-night/narration/warm_shuffling.mp3", "title": "Warming up", "transcript": "Hold tight! We're shuffling the good stuff!", "durationMs": 2691},
+  {"key": "warm_previous", "category": "warming_up", "speaker": "mayor", "provider": "kokoro", "file": "game-night/narration/warm_previous.mp3", "title": "Warming up", "transcript": "A short delay. I blame the previous mayor.", "durationMs": 3657},
+  {"key": "warm_suspense", "category": "warming_up", "speaker": "computer", "provider": "kokoro", "file": "game-night/narration/warm_suspense.mp3", "title": "Warming up", "transcript": "Loading suspense. Please wait.", "durationMs": 3135}
 ]

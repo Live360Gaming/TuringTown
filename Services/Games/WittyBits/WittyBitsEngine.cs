@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using TuringTown.Models;
 using TuringTown.Services.Ai;
+using TuringTown.Services.Speech;
 
 namespace TuringTown.Services.Games;
 
@@ -13,7 +14,7 @@ namespace TuringTown.Services.Games;
 /// vote, and nothing here says whether that alias is a bot. Lock order is engine gate first, then the room's lock.
 /// Broadcasts are never sent while a lock is held.
 /// </summary>
-public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasActions, IHasChat
+public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutorial, IAwaitsContinue, IWatchesPresence, IKnowsYourTurn, IHasActions, IHasChat, IPreparesContent
 {
     private sealed class ContentUnavailableException : Exception { }
 
@@ -26,6 +27,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     private readonly IWittyBotAgent _agent;
     private readonly IWittyPromptGenerator _prompts;
     private readonly IWittyNarrator _narrator;
+    private readonly ISpeechSynthesizer _speech;
     private readonly IContentFilter _contentFilter;
     private readonly IRoomBroadcaster _broadcaster;
     private readonly GameClock _clock;
@@ -56,10 +58,18 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     private HashSet<string> _votable = [];
     private HashSet<Guid> _voters = [];
     private bool _lastBit;
+    // The vote has been counted, though the TV may show it a moment longer (while the narrator's line is being read aloud).
+    private bool _counted;
     private readonly Dictionary<Guid, string> _votes = [];
     // How each author's answer did in the matchup just scored, for their reaction at its result (cleared each matchup).
     private readonly Dictionary<Guid, (string Text, MoodEvent Outcome)> _ownResults = [];
     private readonly StageSignal _stageDone = new();
+
+    // The prompts being written (a few more than needed, as one or two may be refused), and how many of them came from the
+    // generator (set before the task completes).
+    private const int SparePrompts = 4;
+    private Task<IReadOnlyList<WittyPrompt>>? _generating;
+    private int _aiPrompts;
 
     private readonly TutorialGate _tutorial;
     private readonly ContinueGate _results;
@@ -75,7 +85,8 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         ILogger logger,
         NightContext? night = null,
         IRandomSource? random = null,
-        IWittyNarrator? narrator = null)
+        IWittyNarrator? narrator = null,
+        ISpeechSynthesizer? speech = null)
     {
         _random = random ?? CryptoRandomSource.Instance;
         _room = room;
@@ -83,6 +94,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         _agent = agent;
         _prompts = prompts;
         _narrator = narrator ?? new SilentWittyNarrator();
+        _speech = speech ?? new NoSpeech();
         _contentFilter = contentFilter;
         _broadcaster = broadcaster;
         _opt = options;
@@ -102,6 +114,12 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
     public void Dispose() => _kit.Dispose();
 
+    /// <summary>The prompts, written while the room is still elsewhere. The seats are the same all night, so their number is known.</summary>
+    public void Prepare() => _generating ??= EngineKit.Observed(GeneratePromptsAsync(PromptsNeeded(_room.GetSeats().Count)));
+
+    /// <summary>One prompt per player in each paired round, and the Last Bit's.</summary>
+    private int PromptsNeeded(int seats) => _opt.PairRounds * seats + 1;
+
     // ---------------------------------------------------------------- the game
 
     public async Task<GameResult> PlayAsync()
@@ -114,18 +132,25 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             _random.Shuffle(order.AsSpan());
             int n = order.Length;
 
-            // The prompts are written during the opening. That is short, so a slow AI does not hold the room up: a round
-            // whose prompts are not ready is played on built-in ones, and the AI's come in from the next round.
-            int total = _opt.PairRounds * n + 1;
-            Task<IReadOnlyList<WittyPrompt>> generating = GeneratePromptsAsync(total);
+            // The prompts are written before the game or, at the latest, during the opening. A slow AI does not hold the room
+            // up: a round whose prompts are not ready is played on built-in ones, and the AI's come in from the next round.
+            int total = PromptsNeeded(n);
+            Prepare();
+            Task<IReadOnlyList<WittyPrompt>> generating = _generating!;
             await _tutorial.RunAsync(_stages, _clock, TimeSpan.FromSeconds(_opt.TutorialMaxSeconds));
-            await _clock.ContentReadyAsync(generating);
+            bool ready = await _clock.ContentReadyAsync(generating, _night);
+            ContentLog.Report(_logger, _room.Code, "Witty Bits prompts", _night, ready, ready ? _aiPrompts : 0, total);
 
             HashSet<string> used = [];
             for (int round = 1; round <= _opt.PairRounds; round++)
             {
                 // Round r pairs each player with the one r seats along, so everyone answers two prompts a round.
                 int offset = (round - 1) % (n - 1) + 1;
+                if (!ready && generating.IsCompletedSuccessfully)
+                {
+                    ready = true;
+                    ContentLog.ReportLate(_logger, _room.Code, "Witty Bits prompts", _night, _aiPrompts);
+                }
                 IReadOnlyList<WittyPrompt> prompts = await NextPromptsAsync(generating, n, total, used);
                 WittyAssignment[] assignments = Enumerable.Range(0, n)
                     .Select(i => new WittyAssignment($"r{round}p{i}", prompts[i].Text, [order[i], order[(i + offset) % n]]))
@@ -191,25 +216,35 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     }
 
     /// <summary>
-    /// Prompts from the generator if they pass validation and the content filter, otherwise the built-in ones. If not
-    /// even those pass, the game cannot be played.
+    /// The generator's prompts that pass the checks and the content filter, topped up with built-in ones: one bad prompt, or
+    /// one too few, does not throw the rest away. If not even a built-in one passes, the game cannot be played.
     /// </summary>
     private async Task<IReadOnlyList<WittyPrompt>> GeneratePromptsAsync(int count)
     {
         ContentPolicy policy = _room.ContentPolicy;
         try
         {
-            IReadOnlyList<WittyPrompt> generated = await _prompts.GenerateAsync(new WittyPromptRequest(count, policy), _cts.Token);
+            IReadOnlyList<WittyPrompt> generated = await _prompts.GenerateAsync(new WittyPromptRequest(count + SparePrompts, policy), _cts.Token);
             // The one place generated prompts are checked, whichever generator wrote them. None: the AI gave up.
             if (generated.Count == 0)
                 _logger.LogWarning("Room {Room}: no Witty Bits prompts were generated", _room.Code);
-            else if (WittyPromptValidator.Problem(generated, policy, count) is { } problem)
+            else
             {
-                AiFallback.Count("witty_prompts_validation");
-                _logger.LogWarning("Room {Room}: Witty Bits prompts rejected: {Problem}", _room.Code, problem);
+                IReadOnlyList<WittyPrompt> usable = WittyPromptValidator.Usable(generated, policy, out IReadOnlyList<string> problems);
+                foreach (string problem in problems)
+                {
+                    AiFallback.Count("witty_prompts_validation");
+                    _logger.LogWarning("Room {Room}: a Witty Bits prompt was rejected: {Problem}", _room.Code, problem);
+                }
+                WittyPrompt[] good = [.. (await _contentFilter.WhereAllowedAsync(usable, p => [p.Text], policy, _cts.Token, gameContent: true)).Take(count)];
+                _aiPrompts = good.Length;
+                if (good.Length == count) return good;
+                if (good.Length > 0)
+                {
+                    AiFallback.Count("witty_prompts_topup");
+                    return [.. good, .. (await BuiltInPromptsAsync(count)).ExceptBy(good.Select(p => p.Text), p => p.Text).Take(count - good.Length)];
+                }
             }
-            else if (await AllAllowedAsync(generated, policy))
-                return generated;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_cts.IsCancellationRequested)
         {
@@ -234,9 +269,6 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         // A very big room: repeat the allowed prompts rather than stop the game.
         return Enumerable.Range(0, count).Select(i => fallback[i % fallback.Count]).ToArray();
     }
-
-    private async Task<bool> AllAllowedAsync(IReadOnlyList<WittyPrompt> prompts, ContentPolicy policy) =>
-        (await _contentFilter.CheckAllAsync([.. prompts.Select(p => p.Text)], policy, _cts.Token, gameContent: true)).All(allowed => allowed);
 
     private async Task RunWritingAsync(int round, bool lastBit, IReadOnlyList<WittyAssignment> assignments, TimeSpan duration)
     {
@@ -296,6 +328,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
             _votable = entries.Where(e => !e.Missing).Select(e => e.Id).ToHashSet();
             _voters = (lastBit ? seats : seats.Where(s => !authors.Contains(s.Id))).Select(s => s.Id).ToHashSet();
             _lastBit = lastBit;
+            _counted = false;
             _votes.Clear();
             _stageDone.Reset();
         }
@@ -319,11 +352,14 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
         if (present >= 2) await QuipReadyAsync(assignment.PromptId);
         MatchupResultData result = Score(round, lastBit, index, count, assignment.Text, entries, entryAuthors, seats);
 
+        SpeechClip? spoken = null;
         if (present >= 2 && Quip(assignment.PromptId, result.Answers) is { } quip)
-            result = result with { Quip = quip.Line, QuipAnswerId = quip.About.Id, QuipAfterGag = quip.About is { Sweep: true, Votes: > 1 } };
+        {
+            spoken = await SpokenAsync(quip.Line);
+            result = result with { Quip = quip.Line.Text, QuipAnswerId = quip.About.Id, QuipAfterGag = quip.About is { Sweep: true, Votes: > 1 }, QuipSpeech = spoken?.Id };
+        }
 
-        TimeSpan show = TimeSpan.FromSeconds(_opt.MatchupResultSeconds + (result.Quip is null ? 0 : _opt.NarratorExtraSeconds)
-            + (result.QuipAfterGag ? _opt.NarratorSweepExtraSeconds : 0));
+        TimeSpan show = ResultTime(result, spoken);
         await _stages.EnterAsync(WittyBitsStages.MatchupResult, round, index, show, result);
         // A bot that wrote one of the answers may react to how it did, now that the TV shows who wrote what.
         await _clock.RunStageAsync(show, null, ct => present < 2 ? [] : seats.Where(s => s.IsBot && authors.Contains(s.Id))
@@ -335,6 +371,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
     {
         lock (_gate)
         {
+            _counted = true;
             Dictionary<string, int> votes = entries.ToDictionary(e => e.Id, e => _votes.Values.Count(v => v == e.Id));
             int total = votes.Values.Sum();
             int present = entries.Count(e => !e.Missing);
@@ -679,7 +716,7 @@ public sealed partial class WittyBitsEngine : IGameEngine, IHasPause, IHasTutori
 
         lock (_gate)
         {
-            if (_room.State.Stage != WittyBitsStages.Matchup) return "Voting is closed.";
+            if (_room.State.Stage != WittyBitsStages.Matchup || _counted) return "Voting is closed.";
             if (!_voters.Contains(playerId)) return "You wrote one of these, so you sit this vote out.";
             if (entryId is null || !_votable.Contains(entryId)) return "Pick one of the answers.";
             if (_lastBit && _entryAuthors[entryId] == playerId) return "You cannot vote for your own answer.";

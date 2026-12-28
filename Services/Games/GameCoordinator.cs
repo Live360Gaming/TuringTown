@@ -36,7 +36,7 @@ public sealed class GameCoordinator(
             // The real AI while the limits allow, the scripted bots otherwise. The choice is made once, for the whole night.
             nightAi = ai.Select();
 
-            NightContext context = new();
+            NightContext context = new() { UsesAi = nightAi.UsesAi };
             // Every enabled game a night can play (see GameCatalog), each making a fresh engine on the night's AI.
             IReadOnlyList<NightGameEntry> games = catalog.EntriesFor(new GameContext(room, nightAi, context));
             GameNight gameNight = new(room, games, planner.For(nightAi), broadcaster, time, night.Value.Clone(),

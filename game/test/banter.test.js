@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {GagPicker, LobbyBanter} from '../src/core/narration/banter.js';
+import {fitsIn, GagPicker, LobbyBanter, sayWhenQuiet} from '../src/core/narration/banter.js';
 import {readFileSync, readdirSync, existsSync} from 'node:fs';
 
 /** A banter on a fake clock. `advance(ms)` runs the timers due by then. */
@@ -47,6 +47,47 @@ test('the picker deals every line once before any comes again, and never repeats
         picker.last = deal[2];
     }
     assert.equal(picker.pick([]), null);
+});
+
+test('the picker keeps to the lines that fit, and does not use up the ones that do not', () => {
+    const picker = new GagPicker(() => 0);
+    const pool = ['long', 'short'];
+    for (let i = 0; i < 3; i++) assert.equal(picker.pick(pool, key => key === 'short'), 'short');
+    assert.equal(picker.pick(pool, () => false), null);
+    assert.equal(picker.pick(pool), 'long');
+});
+
+test('a line fits when it ends before the stage does, and always in a stage with no set end', () => {
+    assert.equal(fitsIn(4000, 5000), true);
+    assert.equal(fitsIn(4000, 4100), false);
+    assert.equal(fitsIn(4000, null), true);
+});
+
+test('a gag waits for the line being said, gives up when that takes too long, and says nothing on a screen that is gone', () => {
+    const run = ({busyFor, liveFor = Infinity, key = 'gag'}) => {
+        let now = 0;
+        const said = [];
+        const waiting = [];
+        sayWhenQuiet({
+            busy: () => now < busyFor,
+            live: () => now < liveFor,
+            pick: () => key,
+            say: k => said.push(`${k}@${now}`),
+            skip: () => said.push('skipped'),
+            later: (callback, ms) => waiting.push([callback, ms]),
+        }, {maxMs: 1000, everyMs: 200});
+        while (waiting.length) {
+            const [callback, ms] = waiting.shift();
+            now += ms;
+            callback();
+        }
+        return said;
+    };
+    assert.deepEqual(run({busyFor: 0}), ['gag@0']);
+    assert.deepEqual(run({busyFor: 500}), ['gag@600']);
+    assert.deepEqual(run({busyFor: 5000}), ['skipped']);
+    assert.deepEqual(run({busyFor: 500, liveFor: 300}), []);
+    assert.deepEqual(run({busyFor: 0, key: null}), ['skipped']);
 });
 
 test('the lobby waits, then gags every so often; a join or ready line resets the wait', () => {

@@ -175,6 +175,18 @@
     "transcript": "Replaying the evidence. Please remain seated.",
     "hash": "7ee2971fb328c7d0"
   },
+  "warm_shuffling": {
+    "transcript": "Hold tight! We're shuffling the good stuff!",
+    "hash": "8689731cca97d39c"
+  },
+  "warm_previous": {
+    "transcript": "A short delay. I blame the previous mayor.",
+    "hash": "215a43c57cbf61d1"
+  },
+  "warm_suspense": {
+    "transcript": "Loading suspense. Please wait.",
+    "hash": "c96794dd4bfa3c0d"
+  },
   "cc_end_close": {
     "transcript": "Close enough is good enough. Except when it isn't.",
     "hash": "090e6b13deb26a8e"
@@ -263,6 +275,22 @@
     "transcript": "Incorrect. I will not forget this.",
     "hash": "490abf1c3f63406c"
   },
+  "so_pick_fast": {
+    "transcript": "Choose wisely! Or choose fast! Fast is more fun!",
+    "hash": "4304142d43d0e417"
+  },
+  "so_pick_mayor": {
+    "transcript": "I was hoping for a category about me. Perhaps next year.",
+    "hash": "40b5890f10ce3443"
+  },
+  "so_pick_friend": {
+    "transcript": "Ooh, pick the one your friend is terrible at. That's what I'd do.",
+    "hash": "013b7ff882233f81"
+  },
+  "so_pick_lonely": {
+    "transcript": "I know all of these. I know all of everything. It is lonely.",
+    "hash": "50b911dfca3185f9"
+  },
   "tt_hook": {
     "transcript": "There is AI in this town. Catch what it writes.",
     "hash": "0dde31264e80f80f"
@@ -330,6 +358,54 @@
   "tt_bots_delightful": {
     "transcript": "Humans fooled. Again. Delightful.",
     "hash": "56eb713183bb5167"
+  },
+  "tt_write_thumbs": {
+    "transcript": "Thumbs up! Thumbs down! Thumbs typing!",
+    "hash": "4af3e462fe9b94f0"
+  },
+  "tt_write_sentence": {
+    "transcript": "Take your time. I once spent four years on a single sentence.",
+    "hash": "c0b61f48a0bc21fe"
+  },
+  "tt_write_deleting": {
+    "transcript": "I can see somebody deleting. What was it? What did it say?",
+    "hash": "ed1202fde131ff87"
+  },
+  "tt_write_shoulder": {
+    "transcript": "I am not reading over your shoulder. I am reading over everyone's.",
+    "hash": "165f7222d280a018"
+  },
+  "tt_look_sweating": {
+    "transcript": "Look left! Look right! Somebody is sweating!",
+    "hash": "d022c5288cdd7d5a"
+  },
+  "tt_look_voice": {
+    "transcript": "Read them out loud! In a silly voice! It does not help!",
+    "hash": "bc1e7d9e729b85ee"
+  },
+  "tt_look_eyebrow": {
+    "transcript": "I would never accuse anyone. I simply point, and raise an eyebrow.",
+    "hash": "839a01f75246dbac"
+  },
+  "tt_look_who_me": {
+    "transcript": "In my experience, the guilty one always says: who, me?",
+    "hash": "1e39ec05702da884"
+  },
+  "tt_look_eyes": {
+    "transcript": "Go on, ask them about it. Watch their eyes.",
+    "hash": "b0ae4033ef734f0d"
+  },
+  "tt_look_quiet": {
+    "transcript": "It's always the quiet ones. Or the loud ones. I keep a list of both.",
+    "hash": "04e45fe33aeb41fb"
+  },
+  "tt_look_opinion": {
+    "transcript": "I have an opinion. I have been asked to keep it to myself.",
+    "hash": "41b8a4b309602547"
+  },
+  "tt_look_confess": {
+    "transcript": "Fascinating. They stare at the words, as if the words will confess.",
+    "hash": "7389e6fcda78ed3d"
   },
   "wb_welcome": {
     "transcript": "The funniest answer wins. Somewhere among you, an AI is trying very hard to be funny.",
@@ -410,5 +486,45 @@
   "wb_close_coin": {
     "transcript": "Margin of victory: one vote. Statistically, a coin toss.",
     "hash": "e5013cdceaf91409"
+  },
+  "wb_write_nobody": {
+    "transcript": "The clock is running! Comedy waits for nobody!",
+    "hash": "20c2d2cd96800970"
+  },
+  "wb_write_majority": {
+    "transcript": "I wrote a joke once. It passed with a large majority.",
+    "hash": "52a07091347b55ec"
+  },
+  "wb_write_giggled": {
+    "transcript": "Somebody just giggled at their own answer. I heard it.",
+    "hash": "ae2994ce3be1fba2"
+  },
+  "wb_write_study": {
+    "transcript": "I have studied one million jokes. I still do not know why the chicken left.",
+    "hash": "aff5c5f48664bc04"
+  },
+  "wb_vote_explain": {
+    "transcript": "Don't explain the joke! Just vote for it!",
+    "hash": "759322392c99df8d"
+  },
+  "wb_vote_walks_out": {
+    "transcript": "Jokes walk in! One joke walks out!",
+    "hash": "3f9a865efafa5e9f"
+  },
+  "wb_vote_heart": {
+    "transcript": "Vote with your heart. I always say that. Then I count.",
+    "hash": "6e4c943adbf1ab65"
+  },
+  "wb_vote_friends": {
+    "transcript": "No voting for your friends! I'll know. I always know.",
+    "hash": "2b9ef9d7fdd0b679"
+  },
+  "wb_vote_problems": {
+    "transcript": "Whoever wrote that needs a hug. Or an award.",
+    "hash": "85a216f207cf5fae"
+  },
+  "wb_vote_zero": {
+    "transcript": "I have read them all. I have laughed zero times. Please continue.",
+    "hash": "35b4c72ceb7852b4"
   }
 }

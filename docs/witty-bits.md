@@ -76,11 +76,15 @@ as in Turing Town. Offline, the scripted bot picks a reaction from a short pool 
 ## The narrator
 
 When a vote is over, the narrator says something about the room's favourite answer (one of them, in a tie) in a caption on
-the TV, once the votes have counted up. It is not spoken yet.
+the TV, once the votes have counted up. It is read aloud too when the server has a voice
+(`Speech:Provider`, [narration.md](narration.md#read-aloud-during-a-game)); the caption always stays.
 
 - `IWittyNarrator` gets a prompt and its answers once writing is over, one matchup ahead, and writes a line for **each** answer
   (`witty-narrator-system.md`, call `WittyNarrator`). They stay on the server; only the favourite's goes out, in `quip`.
   A result waits at most `NarratorWaitMs` for a line that is not ready.
+- Each line is read ahead, one at a time, while the room votes. A result waits at most `NarratorSpeechWaitMs` for the clip of
+  the line that is chosen, and lasts until it has been said. Its id goes out only with the result (`quipSpeech`). The vote is
+  counted before that wait, so a late change of vote is refused.
 - It is **never told who wrote an answer**, so it cannot hint at a bot. `NarratorGuard` refuses a line that brings up AI,
   bots or humans when the answer itself does not, or names a player; then come `ChatFilter` and `IContentFilter`.
 - With no line (offline, too slow, refused), the narrator sometimes quotes the answer with a canned remark (`CannedQuips`,
@@ -91,12 +95,12 @@ the TV, once the votes have counted up. It is not spoken yet.
 
 ## Prompts
 
-`IWittyPromptGenerator` writes `PairRounds × N + 1` prompts during the tutorial. That is only a few seconds, so after it the
-game waits at most `GameClock.ContentWait` (4 s): a round whose prompts are not ready is played on built-in ones, and the
-generated ones come in from the next round. `WittyPromptValidator` checks them (the
-count, 8-140 characters, no duplicates, no personal details, nothing mature in a family room) and every prompt passes
-`IContentFilter`; otherwise the built-in prompts (`BuiltInWittyPrompts`, with a few answers each for the scripted bots)
-are used. If not even those pass the content filter, the game reports `GameError` and the night skips it.
+`IWittyPromptGenerator` writes `PairRounds × N + 1` prompts, and a few spare ones, before the game starts (`IPreparesContent`,
+[game-night.md](game-night.md)). If they are still not ready after the tutorial, the game waits at most `GameClock.ContentWait`
+(4 s, or `AiContentWait`, 9 s, on a night with the real AI): a round whose prompts are not ready is played on built-in ones, and the
+generated ones come in from the next round. `WittyPromptValidator` checks each one (8-140 characters, no duplicates, no personal details, nothing mature in a family room) and it must pass
+`IContentFilter`. The good ones are used and topped up with built-in prompts (`BuiltInWittyPrompts`, with a few answers each for
+the scripted bots); a bad one no longer throws the rest away. If not even the built-in ones pass the content filter, the game reports `GameError` and the night skips it.
 
 ## Actions
 
@@ -118,7 +122,7 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 |---|---|---|
 | `TutorialMaxSeconds` | 30 | |
 | `WritingSeconds` / `LastBitWritingSeconds` | 75 / 50 | |
-| `MatchupSeconds` / `MatchupResultSeconds` / `ResultsSeconds` | 25 / 5 / 15 | |
+| `MatchupSeconds` / `MatchupResultSeconds` / `ResultsSeconds` | 25 / 6 / 15 | |
 | `PairRounds` | 2 | paired rounds before the Last Bit |
 | `AnswerMaxLength` | 80 | |
 | `MatchupPoints` / `SweepBonus` / `ForfeitPoints` | 1000 / 250 / 500 | each times the round |
@@ -136,6 +140,7 @@ The optional `WittyBits` section (`WittyBitsOptions`):
 | `NarratorExtraSeconds` | 2 | how much longer a result stays up when there is a line to read |
 | `NarratorSweepExtraSeconds` | 4 | how much longer again when the clean-sweep gag is spoken first |
 | `NarratorWaitMs` | 1500 | how long a result waits for a line that is still being written |
+| `NarratorSpeechWaitMs` | 2000 | how long a result waits for its line to be read aloud (with `Speech:Provider` on) |
 | `CannedQuipPercent` | 30 | how often a canned remark stands in for a missing line |
 
 ## Client
