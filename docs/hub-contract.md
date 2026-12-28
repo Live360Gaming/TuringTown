@@ -54,7 +54,7 @@ Client to server (a refused call throws a `HubException` with a readable message
 | `SetReady(bool ready)` | player | Lobby. Shown on the TV as a green ring and badge |
 | `ChangeCharacter(characterId)` | player | Lobby. Faces may repeat. Returns the caller's own `PlayerInfo` (the lobby roster is anonymous, so it does not carry the face) |
 | `CloseRoom()` | host | Any time. Ends the room for everyone (`RoomClosed`) |
-| `SetPaused(bool paused)` | host | A game that can pause (`IHasPause`). The stage clock stops and nobody can chat or vote until it resumes; the state then carries `pausedAtUtcMs`. Server only for now: no screen has a pause button or shows a pause |
+| `SetPaused(bool paused)` | host | During a night: the game being played (`IHasPause`) or the night's own screen. The stage clock stops and nobody can chat, vote or continue until it resumes; the state then carries `pausedAtUtcMs`. ESC on the TV sends it, and every screen shows the pause (`core/pause.js`) |
 | `TutorialStep(int step)` | host | Tutorial: shows that step on every screen |
 | `TutorialDone()` | host, or the leader player (to skip the intro) | Tutorial |
 | `Act(request)` | the host or a player | see above |
@@ -80,7 +80,7 @@ the server keeps it (the player is only away), and the phone keeps it apart, so 
 Join goes back into the same seat (a new seat is refused once a game has started).
 
 The TV keeps its room for its own tab (`core/hostSeat.js`, sessionStorage), so a refreshed TV goes back into the same
-room and the game's current screen. ESC on the TV asks first (`QuitConfirm`), in the lobby and in a game, since quitting
+room and the game's current screen. ESC on the TV pauses a game (Quit is on that screen) and in the lobby offers to quit; both ask first (`QuitConfirm`), since quitting
 the TV closes the room for everyone.
 
 A second device with the same seat takes it over (`SeatTaken`), and the first one stops without taking it back.

@@ -57,7 +57,9 @@ public sealed partial class ShoutOutEngine
             // ---- open for buzzing (after a moment to read the first time, and to get ready each time it reopens)
             TimeSpan read = first ? ReadTime(clip, _opt) : TimeSpan.FromMilliseconds(_opt.RebuzzDelayMs);
             TimeSpan open = TimeSpan.FromSeconds(first ? _opt.BuzzSeconds : _opt.RebuzzSeconds);
-            DateTimeOffset opensAt = _clock.UtcNow + read;
+            // In game time, which a pause holds; the screens get the real moment.
+            DateTimeOffset opensAt = _clock.GameNow + read;
+            long opensAtMs = _clock.EndsAt(read);
             Guid[] outNow;
             lock (_gate)
             {
@@ -70,7 +72,7 @@ public sealed partial class ShoutOutEngine
             }
 
             await _stages.EnterAsync(ShoutOutStages.Question, index + 1, attempts.Count, read + open,
-                new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow)
+                new TriviaQuestionData(index, count, doubled, category, question.Text, options, opensAtMs, outNow)
                 {
                     // Read aloud once, as the question first goes up.
                     Speech = first ? clip?.Id : null,
@@ -92,7 +94,7 @@ public sealed partial class ShoutOutEngine
             PlayerSeat seat = _room.TryGetSeat(who, out PlayerSeat s0) ? s0 : default;
             TimeSpan answerTime = TimeSpan.FromSeconds(_opt.AnswerSeconds);
             await _stages.EnterAsync(ShoutOutStages.Buzzed, index + 1, attempts.Count, answerTime,
-                new TriviaQuestionData(index, count, doubled, category, question.Text, options, _clock.ToUnixMs(opensAt), outNow, who, seat.Alias));
+                new TriviaQuestionData(index, count, doubled, category, question.Text, options, opensAtMs, outNow, who, seat.Alias));
 
             await _clock.RunStageAsync(answerTime, _signal.Task, ct => seat.IsBot
                 ? [BotAnswerAsync(who, question, options, plans.GetValueOrDefault(who), answerTime, ct)]
@@ -137,7 +139,7 @@ public sealed partial class ShoutOutEngine
     /// <summary>Buzzes in. The first buzz while buzzing is open wins; one before it opens freezes the player until a moment after it does.</summary>
     private bool TryBuzz(Guid playerId, out string? error)
     {
-        DateTimeOffset now = _clock.UtcNow;
+        DateTimeOffset now = _clock.GameNow;
         TaskCompletionSource signal;
         bool paced, byBot;
         double botShare;

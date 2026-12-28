@@ -138,7 +138,7 @@ With music playing, a line waits until the music has dipped (`MusicPlayer.msUnti
 Finale's) starts already low.
 
 The host's volume slider (Phaser's master volume) applies. Music ducks to `AUDIO_MIX.duckFactor` while a line plays.
-The host can pause a game only on the server; the client does not pause audio.
+Pausing the game (ESC on the TV, `core/pause.js`) holds the music, the voices and their timers, and they go on from the same spot.
 
 ## Adding or replacing a line
 

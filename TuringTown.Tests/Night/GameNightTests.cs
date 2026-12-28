@@ -53,6 +53,33 @@ public class GameNightTests
         public void Dispose() => _cts.Dispose();
     }
 
+    [Fact]
+    public async Task The_scoreboard_can_be_paused_and_goes_on_from_the_same_time_left()
+    {
+        NightHarness h = new(3, Plan("a", "b"), NoPoints, NoPoints);
+        await h.AtAsync("a", CommonStages.Results);
+        // A game that cannot pause says so.
+        Assert.NotNull(await h.Night.SetPausedAsync(true));
+        h.Continue();
+        await h.AtAsync(GameIds.Night, NightStages.Scoreboard);
+        long left = h.Room.State.EndsAtUtcMs!.Value - h.Time.GetUtcNow().ToUnixTimeMilliseconds();
+
+        Assert.Null(await h.Night.SetPausedAsync(true));
+        Assert.True(h.Night.IsPaused);
+        Assert.Equal("The game is paused.", h.Night.Continue(h.Room.State.StageSeq));
+        for (int i = 0; i < 10; i++)
+        {
+            h.Time.Advance(TimeSpan.FromMinutes(1));
+            await Task.Delay(1);
+        }
+        Assert.Equal(NightStages.Scoreboard, h.Room.State.Stage);
+
+        Assert.Null(await h.Night.SetPausedAsync(false));
+        Assert.Null(h.Room.State.PausedAtUtcMs);
+        Assert.Equal(left, h.Room.State.EndsAtUtcMs!.Value - h.Time.GetUtcNow().ToUnixTimeMilliseconds());
+        await h.AtAsync("b", CommonStages.Results);
+    }
+
     private sealed class FixedPlanner(Func<GameNightPlan> plan) : IGameNightPlanner
     {
         public List<GameNightPlanRequest> Requests { get; } = [];

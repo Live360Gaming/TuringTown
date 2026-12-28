@@ -112,7 +112,7 @@ export class PlayerStage extends Scene {
 
     /** Whether `visit` (this.visit when a call started) is still the screen on show. */
     isCurrent(visit) {
-        return visit === this.visit && visit.live && this.sys.isActive();
+        return visit === this.visit && visit.live && (this.sys.isActive() || this.sys.isPaused());
     }
 
     relayout() {

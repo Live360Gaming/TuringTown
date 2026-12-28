@@ -40,6 +40,7 @@ public sealed partial class GameNight : IDisposable
     private readonly IGameNightPlanner _planner;
     private readonly IRoomBroadcaster _broadcaster;
     private readonly GameClock _clock;
+    private readonly GameStages _stages;
     private readonly GameNightOptions _opt;
     private readonly ILogger _logger;
     private readonly Action<GameNight>? _onFinished;
@@ -90,6 +91,7 @@ public sealed partial class GameNight : IDisposable
         _broadcaster = broadcaster;
         _opt = options;
         _clock = new GameClock(time, _cts.Token);
+        _stages = new GameStages(room, broadcaster, _clock, GameIds.Night, _cts.Token);
         _logger = logger;
         _onFinished = onFinished;
         _context = context ?? new NightContext();
@@ -291,12 +293,16 @@ public sealed partial class GameNight : IDisposable
     /// <summary>Plays one game. Returns false if it failed (the night skips it). A closed room throws OperationCanceledException.</summary>
     private async Task<bool> PlayAsync(NightGameEntry entry)
     {
+        // Paused in the last moment of the night's own screen: the game waits, since its clock is its own.
+        await _clock.WhenRunning(_cts.Token);
         _room.ReviveAll();
         _context.StartGame(entry.Info.Title);
 
         IGameEngine engine = entry.Create();
         lock (_gate)
             _current = engine;
+        // From here a pause goes to the game. One that slipped in just before would hold the night's clock for good.
+        _clock.Resume();
         // Cancel() sets the night's token before it reads Current: a cancel that landed between games, before this engine
         // was current, is seen here, so the next game never plays on in a closed room.
         if (_cts.IsCancellationRequested) engine.Cancel();
@@ -481,8 +487,7 @@ public sealed partial class GameNight : IDisposable
     private async Task EnterStageAsync(string stage, TimeSpan duration, object data, IEnumerable<Guid>? unmask = null)
     {
         _cts.Token.ThrowIfCancellationRequested();
-        GameState state = _room.SetState(new GameState(GameIds.Night, stage, 0, 0, _clock.EndsAt(duration), data), unmask);
-        await _broadcaster.StateChanged(_room, state);
+        await _stages.EnterAsync(stage, 0, 0, duration, data, unmask);
     }
 
     private Task NewContinueSignal()
@@ -495,6 +500,29 @@ public sealed partial class GameNight : IDisposable
     }
 
     // ---------------------------------------------------------------- calls from the hub (return an error message, or null)
+
+    /// <summary>
+    /// The host pauses or resumes whatever is on: the game being played, or the night's own screen. In the moment between
+    /// the two it is refused, so a pause can never land on one clock and be lifted from the other.
+    /// </summary>
+    public async Task<string?> SetPausedAsync(bool paused)
+    {
+        try
+        {
+            return Current switch
+            {
+                null => await _stages.SetPausedAsync(paused),
+                IHasPause game => await game.SetPausedAsync(paused),
+                _ => "This game cannot be paused."
+            };
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            return "The game is over.";
+        }
+    }
+
+    public bool IsPaused => Current is { } game ? game is IHasPause { IsPaused: true } : _clock.IsPaused;
 
     /// <summary>
     /// The host or leader moves on: past a game's Results, past the Scoreboard to the next game, or from the Finale
@@ -511,6 +539,7 @@ public sealed partial class GameNight : IDisposable
             GameState state = _room.State;
             if (state.StageSeq != stageSeq) return "That part is already over.";
             if (_continuedSeq == stageSeq) return null;
+            if (state.PausedAtUtcMs is not null) return "The game is paused.";
 
             // A game that holds a screen (its Results) until someone continues.
             if (_current is IAwaitsContinue awaiting && awaiting.AwaitingContinue is { } held && held == state.Stage)

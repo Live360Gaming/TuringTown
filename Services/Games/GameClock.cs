@@ -16,6 +16,21 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
     // Completed when a pause starts (replaced on resume), and completed when the pause ends (replaced on pause).
     private TaskCompletionSource _paused = NewSignal();
     private TaskCompletionSource? _resumed;
+    private DateTimeOffset _pausedAt;
+    private TimeSpan _pausedFor;
+
+    /// <summary>
+    /// The current game time: it stands still while the game is paused. Compare moments kept across a pause (when buzzing
+    /// opens) in this time, never in <see cref="UtcNow"/>.
+    /// </summary>
+    public DateTimeOffset GameNow
+    {
+        get
+        {
+            lock (_pauseLock)
+                return (_resumed is null ? UtcNow : _pausedAt) - _pausedFor;
+        }
+    }
 
     public DateTimeOffset UtcNow => time.GetUtcNow();
 
@@ -43,6 +58,7 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
         {
             if (_resumed is not null) return false;
             _resumed = NewSignal();
+            _pausedAt = UtcNow;
             _paused.TrySetResult();
             return true;
         }
@@ -55,6 +71,7 @@ internal sealed class GameClock(TimeProvider time, CancellationToken gameToken)
         {
             if (_resumed is not { } resumed) return false;
             _resumed = null;
+            _pausedFor += UtcNow - _pausedAt;
             _paused = NewSignal();
             resumed.TrySetResult();
             return true;

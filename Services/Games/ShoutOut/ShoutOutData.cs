@@ -33,13 +33,15 @@ public sealed record TriviaQuestionData(
     long BuzzOpensAtUtcMs,
     IReadOnlyList<Guid> Out,
     Guid? BuzzerId = null,
-    string? BuzzerAlias = null)
+    string? BuzzerAlias = null) : IMovesWithPause
 {
     /// <summary>The question read aloud, for the TV to play (<c>/api/speech/{id}</c>): only as it first goes up, and only when a clip was made.</summary>
     public string? Speech { get; init; }
 
     /// <summary>How long after buzzing opens a player who pressed too early stays frozen, so their phone can show it.</summary>
     public int FreezeMs { get; init; }
+
+    public object MovedBy(long ms) => this with { BuzzOpensAtUtcMs = BuzzOpensAtUtcMs + ms };
 }
 
 /// <summary>One buzz on a question and how it went.</summary>

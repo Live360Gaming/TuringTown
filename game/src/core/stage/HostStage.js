@@ -85,8 +85,8 @@ export class HostStage extends Scene {
 
         attachCountdown(this, this.session, this.timerText, {onTick: ms => this.tickTimer(ms)});
 
-        // Quitting the TV ends the night for everyone, so it asks first, as the lobby does.
-        this.input.keyboard.on('keydown-ESC', () => openOverlay(this, 'QuitConfirm', {inGame: true}));
+        // ESC pauses the game on every screen (core/pause.js); quitting is on the pause screen.
+        this.input.keyboard.on('keydown-ESC', event => event.repeat || this.pauseGame());
 
         this.build();
     }
@@ -94,9 +94,19 @@ export class HostStage extends Scene {
     /** Create this screen's objects. */
     build() {}
 
+    /** Pauses the game for everyone. When it cannot be paused right now, ESC still offers to quit. */
+    async pauseGame() {
+        const visit = this.visit;
+        try {
+            await this.session.setPaused(true);
+        } catch {
+            if (this.isCurrent(visit) && !this.session.paused) openOverlay(this, 'QuitConfirm', {inGame: true});
+        }
+    }
+
     /** Whether `visit` (this.visit when a call started) is still the screen on show. */
     isCurrent(visit) {
-        return visit === this.visit && visit.live && this.sys.isActive();
+        return visit === this.visit && visit.live && (this.sys.isActive() || this.sys.isPaused());
     }
 
     /** The header title. A long one shrinks to fit between the progress bar and the timer, then ends in "…". */

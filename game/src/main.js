@@ -10,6 +10,7 @@ import {Player} from "./scenes/player/Player.js";
 import {PlayerLobby} from "./scenes/player/PlayerLobby.js";
 import {HostSettings} from "./scenes/host/overlays/HostSettings.js";
 import {QuitConfirm} from "./scenes/host/overlays/QuitConfirm.js";
+import {Paused} from "./scenes/host/overlays/Paused.js";
 import {PresenceToast} from "./scenes/host/overlays/PresenceToast.js";
 import {installTextDefaults} from "./core/theme.js";
 import {loadSeason} from "./core/season.js";
@@ -45,6 +46,8 @@ const config = {
         ...GAME_SCENES,
         // Overlays come after Host so they draw on top of it.
         HostSettings,
+        // Under QuitConfirm, which opens from it.
+        Paused,
         QuitConfirm,
         // Last, so the disconnect banners draw above every host screen and overlay.
         PresenceToast,
