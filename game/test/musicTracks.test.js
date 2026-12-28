@@ -23,10 +23,14 @@ test('a stage table gives its track, a function of the state, or silence', () =>
     assert.equal(trackFor({stage: 'constructor'}), null);
 });
 
-test('the results music follows the winner, from the humans\' side', () => {
-    assert.equal(turingTown({stage: 'Results', data: {winner: 'Humans'}}), TRACK.victory);
-    assert.equal(turingTown({stage: 'Results', data: {winner: 'Bots'}}), TRACK.defeat);
-    assert.equal(turingTown({stage: 'Results', data: {}}), null);
+test('from a game\'s results to the next game one track plays on, whoever won', () => {
+    for (const game of [turingTown, wittyBits, shoutOut]) assert.equal(game({stage: 'Results', data: {winner: 'Bots'}}), TRACK.between);
+    assert.equal(closeCall({stage: 'Podium'}), TRACK.between);
+    assert.equal(night({stage: 'Scoreboard'}), TRACK.between);
+    assert.equal(night({stage: 'Highlights'}), TRACK.between);
+});
+
+test('the Finale\'s music follows the winner, from the humans\' side', () => {
     assert.equal(night({stage: 'Finale', data: {winner: 'AI'}}), TRACK.defeat);
     assert.equal(night({stage: 'Finale', data: {winner: 'Humans'}}), TRACK.victory);
 });

@@ -8,6 +8,7 @@ import {addContinueButton} from '../../../../core/ui/continue.js';
 import {getNarration} from '../../../../core/narration/index.js';
 import {goodbyeKeys, goodbyeText} from '../../quips.js';
 import {drawTeamTotals} from '../../../../core/ui/standings.js';
+import {fitOneLine} from '../../../../core/ui/textFit.js';
 import {burst, fadeIn, popIn} from '../../../../core/ui/motion.js';
 import {REVEAL_MS, staggerDelays} from '../../../../core/ui/motionMath.js';
 
@@ -24,7 +25,7 @@ export class GameNightHostFinale extends HostStage {
     }
 
     build() {
-        const {winner, teams = {humans: 0, ai: 0}, roles = []} = this.session.state.data ?? {};
+        const {winner, teams = {humans: 0, ai: 0}, roles = [], names = []} = this.session.state.data ?? {};
         this.setTitle(HEADLINES[winner] ?? 'Game over');
 
         drawTeamTotals(this, teams, {cx: HOST_CENTER_X, y: this.headerBottom + 16, width: 600});
@@ -39,14 +40,23 @@ export class GameNightHostFinale extends HostStage {
         drawPlate(this.add.graphics(), HOST_CENTER_X - rowW / 2, 282, rowW, 216);
         // Everyone comes in left to right, the same way whatever they were; then the goodbye.
         const delays = staggerDelays(shown.length, {start: 300, step: 140, duration: 300, budget: REVEAL_MS - 300});
+        // The names players gave when they joined, seen here for the first time: a line under the alias, for everyone at the
+        // same height, so the column closes up when nobody gave one.
+        const realNames = new Map(names.map(({playerId, name}) => [playerId, name]));
+        const named = realNames.size > 0;
         shown.forEach((role, i) => {
             const player = byId.get(role.playerId);
             const x = startX + i * gap;
             popIn(this, createAvatar(this, x, 344, 100, player), {delay: delays[i], duration: 300});
-            fadeIn(this, addNameplate(this, x, 420, player, {maxWidth: gap - 8, fontSize: 18}), {delay: delays[i]});
+            fadeIn(this, addNameplate(this, x, named ? 412 : 420, player, {maxWidth: gap - 8, fontSize: 18}), {delay: delays[i]});
+            if (realNames.has(role.playerId)) {
+                const real = this.add.text(x, 440, '', textStyle('name', {fontSize: '20px', color: COLORS.gold})).setOrigin(0.5);
+                fitOneLine(real, realNames.get(role.playerId), gap - 12, 20, 14);
+                fadeIn(this, real, {delay: delays[i] + 150});
+            }
             const [label, color, hex] = role.wasBot ? ['AI', COLORS.green, HEX.green]
                 : role.saboteur ? ['SABOTEUR', COLORS.gold, HEX.gold] : ['HUMAN', COLORS.text, HEX.border];
-            const chip = this.platedText(x, 466, label, textStyle('meta', {fontSize: '22px', color}), {padX: 12, padY: 4, look: {fill: HEX.surface, edge: hex, edgeAlpha: 1, radius: 12}});
+            const chip = this.platedText(x, named ? 474 : 466, label, textStyle('meta', {fontSize: '22px', color}), {padX: 12, padY: 4, look: {fill: HEX.surface, edge: hex, edgeAlpha: 1, radius: 12}});
             // With many players a long role shrinks to its column.
             if (chip.width > gap - 34) chip.setFontSize(Math.max(14, Math.floor(22 * (gap - 34) / chip.width)));
             fadeIn(this, chip, {delay: delays[i] + 150});

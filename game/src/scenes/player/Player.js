@@ -8,7 +8,12 @@ import {COLORS, textStyle, textResolution} from "../../core/theme.js";
 import {measure} from "../../core/stage/playerMetrics.js";
 import {visibleArea, watchViewport} from "../../core/viewport.js";
 import {forgetLeftSeat, leftSeat, loadCredentials, saveCredentials} from "../../core/session.js";
+import {shrinkToFit} from "../../core/ui/textFit.js";
 import {beginVisit} from "../../core/stage/visit.js";
+import {NAME_MAX, savedName, saveName} from "../../core/playerName.js";
+
+// Bots have no name, so the room must not see one (or a missing one) before the night is over.
+const NAME_HINT = 'Your name stays secret until the end of the night.';
 
 // Players can be on a phone or a laptop, so unlike the Host this scene fills the whole window
 // (Phaser RESIZE mode) and lays itself out from the real screen size instead of a fixed resolution.
@@ -64,7 +69,21 @@ export class Player extends Scene {
             if (e.key === 'Enter') this.join();
         });
 
-        this.statusText = this.add.text(0, 0, '', textStyle('body', {color: COLORS.text, align: 'center', wordWrap: {width: 300, useAdvancedWrap: true}}))
+        // Optional. After the code in the page, so a phone's Next key goes from one to the other.
+        this.nameInput = this.add.dom(0, 0, 'input', {textAlign: 'center'});
+        const name = this.nameInput.node;
+        name.className = 'tt-input';
+        name.placeholder = 'Name (optional)';
+        name.setAttribute('aria-label', 'Your name (optional)');
+        name.maxLength = NAME_MAX;
+        name.autocomplete = 'off';
+        name.spellcheck = false;
+        name.value = savedName();
+        name.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') this.join();
+        });
+
+        this.statusText = this.add.text(0, 0, NAME_HINT, textStyle('body', {color: COLORS.text, align: 'center', wordWrap: {width: 300, useAdvancedWrap: true}}))
             .setOrigin(0.5)
             .setResolution(textResolution());
 
@@ -103,11 +122,15 @@ export class Player extends Scene {
 
         // A compact form, centred: it never needs to be wider than a code and a button.
         const w = Math.min(m.panelW - 2 * m.pad, 420);
-        this.titleText.setFontSize(m.type.title + 4);
+        shrinkToFit(this.titleText, w, m.type.title + 4, 18);
         this.statusText.setFontSize(m.type.body).setWordWrapWidth(w, true);
         const inputH = Math.max(m.button.height, Math.round(60 * m.u));
         const statusH = this.statusText.text ? this.statusText.height + gap : 0;
-        const contentH = this.titleText.height + gap + inputH + gap + statusH + m.button.height * 2 + m.space.md;
+        // On a short screen (the keyboard is up, a phone on its side) the two boxes share a row.
+        const row = m.compact;
+        const inputW = row ? (w - m.space.md) / 2 : w;
+        const inputsH = row ? inputH : 2 * inputH + m.space.md;
+        const contentH = this.titleText.height + gap + inputsH + gap + statusH + m.button.height * 2 + m.space.md;
         const cardW = w + 2 * m.pad;
         const cardH = Math.min(m.panelH, contentH + 2 * m.pad + m.space.md);
         const top = m.cy - cardH / 2;
@@ -116,13 +139,18 @@ export class Player extends Scene {
         let y = top + m.pad + m.space.sm;
         this.titleText.setPosition(m.cx, y + this.titleText.height / 2);
         y += this.titleText.height + gap;
-        this.codeInput.node.style.width = `${w}px`;
-        this.codeInput.node.style.height = `${inputH}px`;
-        this.codeInput.node.style.fontSize = `${Math.max(20, Math.round(30 * m.u))}px`;
+        for (const {node} of [this.codeInput, this.nameInput]) {
+            node.style.width = `${inputW}px`;
+            node.style.height = `${inputH}px`;
+        }
+        this.codeInput.node.style.fontSize = `${row ? 20 : Math.max(20, Math.round(30 * m.u))}px`;
+        this.nameInput.node.style.fontSize = `${row ? 16 : Math.max(18, Math.round(22 * m.u))}px`;
         // Placed by its top-left corner: Phaser's cached size (used to centre an element) can lag behind the CSS.
         this.codeInput.updateSize();
         this.codeInput.setOrigin(0, 0).setPosition(m.cx - w / 2, y);
-        y += inputH + gap;
+        this.nameInput.updateSize();
+        this.nameInput.setOrigin(0, 0).setPosition(row ? m.cx + w / 2 - inputW : m.cx - w / 2, row ? y : y + inputH + m.space.md);
+        y += inputsH + gap;
         if (statusH) {
             this.statusText.setPosition(m.cx, y + this.statusText.height / 2);
             y += statusH;
@@ -137,9 +165,8 @@ export class Player extends Scene {
         this.layout();
     }
 
-    /** The code box shakes once and its edge turns pink (style.css, .tt-refused) until the code is edited. */
-    showRefused() {
-        const input = this.codeInput.node;
+    /** The refused box shakes once and its edge turns pink (style.css, .tt-refused) until it is edited. */
+    showRefused(input = this.codeInput.node) {
         input.classList.remove('tt-refused');
         // Read the layout so the browser restarts the animation when the class comes back.
         void input.offsetWidth;
@@ -154,6 +181,7 @@ export class Player extends Scene {
 
     async join() {
         const roomCode = this.codeInput.node.value.trim().toUpperCase();
+        const name = this.nameInput.node.value.trim();
         if (!roomCode || this.joining) return;
 
         this.joining = true;
@@ -161,7 +189,7 @@ export class Player extends Scene {
         const visit = this.visit;
 
         try {
-            const joined = await this.network.post('/api/room/join', {roomCode});
+            const joined = await this.network.post('/api/room/join', {roomCode, name});
             // Went Back before the answer came: do not keep the seat (the server frees it when nobody connects).
             if (!visit.live) return;
 
@@ -172,6 +200,7 @@ export class Player extends Scene {
                 playerToken: joined.playerToken,
             };
             saveCredentials(credentials);
+            saveName(name);
             this.scene.start('PlayerLobby', credentials);
         } catch (err) {
             if (!visit.live) return;
@@ -189,7 +218,7 @@ export class Player extends Scene {
                 return;
             }
             this.setStatus(err.message);
-            this.showRefused();
+            this.showRefused(err.data?.code === 'invalid_name' ? this.nameInput.node : undefined);
         } finally {
             if (visit.live) this.joining = false;
         }

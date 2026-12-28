@@ -440,7 +440,7 @@ public sealed partial class GameNight : IDisposable
         string goodbye = NarrationManifest.PickGoodbye(_room.LastGoodbye);
         _room.LastGoodbye = goodbye;
         // Every bot becomes public with the Finale state itself (see Room.SetState).
-        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, standings, roles) { Goodbye = goodbye }, bots);
+        await EnterStageAsync(NightStages.Finale, duration, new FinaleData(winner, totals, standings, roles) { Goodbye = goodbye, Names = _room.RealNames() }, bots);
         lock (_gate)
             _unmasked.UnionWith(bots);
         await _clock.WaitAsync(duration, signal);

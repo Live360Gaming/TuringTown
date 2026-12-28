@@ -7,6 +7,8 @@ export const TRACKS = {
     tt_music_lobby: {file: 'turing-town/music/turingtown_lobby.mp3', loop: true, volume: 0.30},
     tt_music_questionnaire: {file: 'turing-town/music/turingtown_questionnaire.mp3', loop: true, volume: 0.22},
     tt_music_chat: {file: 'turing-town/music/turingtown_chat.mp3', loop: true, volume: 0.18},
+    // Made by tools/Music at a lower level than the rest, so it is turned up to match them.
+    music_between: {file: 'shared/music/between_games.mp3', loop: true, volume: 0.41},
     tt_music_victory: {file: 'turing-town/music/turingtown_victory.mp3', loop: false, volume: 0.45},
     tt_music_defeat: {file: 'turing-town/music/turingtown_defeat.mp3', loop: false, volume: 0.40},
 };
@@ -16,6 +18,9 @@ export const TRACK = {
     lobby: 'tt_music_lobby',
     questions: 'tt_music_questionnaire',
     chat: 'tt_music_chat',
+    /** A game is over and the next one is not on yet. */
+    between: 'music_between',
+    /** How the night ended: the Finale only. */
     victory: 'tt_music_victory',
     defeat: 'tt_music_defeat',
 };

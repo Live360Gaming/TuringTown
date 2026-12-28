@@ -6,8 +6,8 @@ import {stageTracks, TRACK} from '../../core/musicTracks.js';
 export const trackFor = stageTracks({
     Lobby: TRACK.lobby,
     Planning: TRACK.lobby,
-    Scoreboard: TRACK.lobby,
-    Highlights: TRACK.lobby,
+    Scoreboard: TRACK.between,
+    Highlights: TRACK.between,
     // The tracks are written from the humans' side.
     Finale: state => (state.data?.winner === 'AI' ? TRACK.defeat : TRACK.victory),
 });

@@ -16,12 +16,13 @@ Accept: application/json
 @roomCode = {{create.response.body.roomCode}}
 @hostToken = {{create.response.body.hostToken}}
 
-### Join the room as a player
+### Join the room as a player (the name is optional, and shown only at the Finale)
 POST {{TuringTown_HostAddress}}/api/room/join
 Content-Type: application/json
 
 {
-  "roomCode": "{{roomCode}}"
+  "roomCode": "{{roomCode}}",
+  "name": "Sam"
 }
 
 ### The room's settings and limits

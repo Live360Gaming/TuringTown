@@ -63,7 +63,7 @@ internal sealed partial class Boundaries
             "ClaimHost", "ReleaseHost", "IsHost", "IsHostClaimed", "IsLeader", "IsCurrentConnection", "ConnectionOf",
             "AnyoneConnected", "AwaySeats", "SetConnected", "SetDisconnected", "GetDisconnectCount", "GetLobbyKey",
             "TryAddPlayer", "TryRemovePlayer", "TryRemoveDisconnected", "TryChangeCharacter", "TrySetReady", "TryStart", "Close", "IsClosed",
-            "TryUpdateSettings", "TryGetPlayer", "TryGetSeat", "GetPlayerInfo", "GetRoster", "GetSeats",
+            "TryUpdateSettings", "TryGetPlayer", "TryGetSeat", "GetPlayerInfo", "GetRoster", "GetSeats", "RealNames",
             "Snapshot", "GetSnapshot", "SetState", "TryUpdateState", "RecordProgress", "ResetToLobby",
             "AssignSaboteur", "Eliminate", "ReviveAll", "GameMemory"
         ],

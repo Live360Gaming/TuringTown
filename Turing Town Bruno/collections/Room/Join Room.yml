@@ -10,7 +10,8 @@ http:
     type: json
     data: |-
       {
-        "RoomCode": "{{ROOM_CODE}}"
+        "RoomCode": "{{ROOM_CODE}}",
+        "Name": "Sam"
       }
   auth: inherit
 

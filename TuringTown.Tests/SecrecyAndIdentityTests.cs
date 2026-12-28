@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TuringTown.Models;
+using TuringTown.Services;
 using TuringTown.Services.Ai;
 using TuringTown.Services.Games;
+using TuringTown.Tests.Baselines;
 
 namespace TuringTown.Tests;
 
@@ -78,6 +80,73 @@ public class SecrecyAndIdentityTests
         Assert.Equal(3, results.Roles.Count);
         Assert.Equal(1, results.Roles.Count(r => r.WasBot));
         Assert.Equal(h.BotId, results.Roles.Single(r => r.WasBot).PlayerId);
+    }
+
+    // ---------------------------------------------------------------- the secret: real names
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_real_name_is_sent_with_the_finale_and_never_before_it(bool finale)
+    {
+        // The second player gave no name, which must not show before the Finale either.
+        string?[] names = ["Zebediah", null, "Quillonne"];
+        string[] games = finale ? ["turing-town", "witty-bits", "shout-out", "close-call"] : ["witty-bits"];
+        await using NightRun run = new(games, finalReveal: finale, names: i => names[i]);
+        await run.PlayAsync();
+
+        string[] sent;
+        lock (run.Broadcasts.Messages) sent = run.Broadcasts.Messages.ToArray();
+        Assert.NotEmpty(sent);
+        string[] withName = sent.Where(m => names.Any(n => n is not null && m.Contains(n, StringComparison.OrdinalIgnoreCase))).ToArray();
+        // Nor the field itself, so a client cannot tell that somebody left it empty.
+        Assert.Equal(withName, sent.Where(m => m.Contains("\"names\"", StringComparison.OrdinalIgnoreCase) || m.Contains("realName", StringComparison.OrdinalIgnoreCase)));
+
+        if (!finale)
+        {
+            // One game with no Finale: the names stay hidden for good.
+            Assert.Empty(withName);
+            return;
+        }
+        FinaleData data = Assert.IsType<FinaleData>(Assert.Single(run.States, s => s.Stage == NightStages.Finale).Data);
+        Assert.Single(withName);
+        Assert.Equal(new[] { new RealName(run.Players[0].Id, "Zebediah"), new RealName(run.Players[2].Id, "Quillonne") }.OrderBy(n => n.Name), data.Names.OrderBy(n => n.Name));
+        Assert.DoesNotContain(data.Names, n => data.Roles.Single(r => r.PlayerId == n.PlayerId).WasBot);
+
+        // The seat keeps its name for the next night, and nothing the lobby shows has it.
+        Assert.Equal(2, run.Room.RealNames().Count);
+        Assert.DoesNotContain("Zebediah", JsonSerializer.Serialize(new { a = run.Room.Snapshot(), b = run.Room.GetSnapshot(), c = run.Room.GetPlayerInfo(run.Players[0].Id) }, Json));
+    }
+
+    [Fact]
+    public void No_seat_a_game_reads_holds_a_real_name_and_it_goes_with_the_seat()
+    {
+        // Games, prompts, logs and the archive get seats, so the name cannot reach them.
+        Assert.DoesNotContain(typeof(PlayerSeat).GetProperties(), p => p.Name.Contains("Name", StringComparison.Ordinal));
+        Assert.DoesNotContain(typeof(PlayerInfo).GetProperties(), p => p.Name.Contains("Name", StringComparison.Ordinal));
+
+        Room room = new(RoomCode.CreateRandomRoomCode(), new GameOptions { MaxPlayers = 6, MinPlayers = 2 });
+        Assert.True(room.TryAddPlayer(out Player? player, out _, "Zebediah"));
+        Assert.Equal("Zebediah", Assert.Single(room.RealNames()).Name);
+        Assert.True(room.TryRemovePlayer(player!.Id));
+        Assert.Empty(room.RealNames());
+    }
+
+    [Theory]
+    [InlineData(null, true, null)]
+    [InlineData("   ", true, null)]
+    [InlineData("\u200B\u202E", true, null)]
+    [InlineData("  Sam   O'Neil ", true, "Sam O'Neil")]
+    [InlineData("Zoë", true, "Zoë")]
+    [InlineData("Call me Al", true, "Call me Al")]
+    [InlineData("12345678901234567890", false, null)]
+    [InlineData("A name that is far too long", false, null)]
+    [InlineData("a@example.com", false, null)]
+    [InlineData("www.example.com", false, null)]
+    public void A_name_is_tidied_and_contact_details_are_refused(string? typed, bool ok, string? name)
+    {
+        Assert.Equal(ok, PlayerName.TryRead(typed, out string? read));
+        if (ok) Assert.Equal(name, read);
     }
 
     // ---------------------------------------------------------------- identity

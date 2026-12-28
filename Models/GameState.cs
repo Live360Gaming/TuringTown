@@ -168,7 +168,13 @@ public readonly record struct FinaleData(
 {
     /// <summary>The goodbye line after "Thanks for playing!" (a narration key), the same on every screen.</summary>
     public string? Goodbye { get; init; }
+
+    /// <summary>The names the players gave when they joined. This is the only place they are ever sent; whoever gave none is not listed.</summary>
+    public IReadOnlyList<RealName> Names { get; init; } = [];
 }
+
+/// <summary>The name a player gave when they joined, shown at the Finale (see <see cref="Player.RealName"/>).</summary>
+public readonly record struct RealName(Guid PlayerId, string Name);
 
 /// <summary>
 /// Data for the Highlights before the Finale: each game's best moments, in the order the games were played, and a few

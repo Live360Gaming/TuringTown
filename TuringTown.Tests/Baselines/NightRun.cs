@@ -24,7 +24,7 @@ internal sealed class NightRun : IAsyncDisposable
     public GameCatalog Catalog { get; }
 
     /// <param name="games">The games the host picked, in order; empty lets the AI (the scripted planner) pick.</param>
-    public NightRun(IReadOnlyList<string> games, bool finalReveal = true, int humans = 3)
+    public NightRun(IReadOnlyList<string> games, bool finalReveal = true, int humans = 3, Func<int, string?>? names = null)
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureServices(s => s
             .AddSingleton<TimeProvider>(Time)
@@ -35,7 +35,7 @@ internal sealed class NightRun : IAsyncDisposable
         Coordinator = _factory.Services.GetRequiredService<GameCoordinator>();
         GameOptions options = _factory.Services.GetRequiredService<IOptions<GameOptions>>().Value;
 
-        Room = TestRooms.ReadyLobby(humans, out Player[] players, options, Catalog.LobbyGames());
+        Room = TestRooms.ReadyLobby(humans, out Player[] players, options, Catalog.LobbyGames(), names: names);
         Players = players;
 
         if (games.Count > 0)

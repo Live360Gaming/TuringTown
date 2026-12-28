@@ -120,7 +120,8 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
     /// <summary>
     /// Adds a new player if the room is in the lobby and below its player limit.
     /// </summary>
-    public bool TryAddPlayer(out Player? player, out RoomJoinError error)
+    /// <param name="realName">The name they gave, or null (see <see cref="Player.RealName"/>).</param>
+    public bool TryAddPlayer(out Player? player, out RoomJoinError error, string? realName = null)
     {
         // The check and the add share one lock so the limit can never be exceeded by concurrent joins.
         lock (_gate)
@@ -139,7 +140,7 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
                 return false;
             }
 
-            player = NewPlayer(isBot: false);
+            player = NewPlayer(isBot: false, realName);
             _players.Add(player);
             error = RoomJoinError.None;
             return true;
@@ -147,7 +148,7 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
     }
 
     // Must be called with the lock held.
-    private Player NewPlayer(bool isBot)
+    private Player NewPlayer(bool isBot, string? realName = null)
     {
         var (alias, color) = Aliases.PickRandom(_players.Select(p => p.Alias));
         return new Player
@@ -156,6 +157,7 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
             Token = isBot ? string.Empty : Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)),
             CharacterId = Characters.PickRandom(random),
             Alias = alias,
+            RealName = realName,
             Color = color,
             IsBot = isBot,
             // Bots only join when the night starts, when every human is ready: they are seated ready too, so the flag
@@ -393,6 +395,17 @@ public partial class Room(RoomCode rc, GameOptions options, IReadOnlyList<LobbyG
     {
         lock (_gate)
             return _players.OrderBy(p => p.Alias, StringComparer.Ordinal).Select(ToSeat).ToArray();
+    }
+
+    /// <summary>
+    /// The names players gave when they joined, for the Finale only (<see cref="FinaleData.Names"/>): bots have none, so a
+    /// name seen any earlier would mark its player as human.
+    /// </summary>
+    internal IReadOnlyList<RealName> RealNames()
+    {
+        lock (_gate)
+            return _players.Where(p => p.RealName is not null).OrderBy(p => p.Alias, StringComparer.Ordinal)
+                .Select(p => new RealName(p.Id, p.RealName!)).ToArray();
     }
 
     internal bool TryGetSeat(Guid id, out PlayerSeat seat)
