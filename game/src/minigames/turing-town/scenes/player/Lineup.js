@@ -167,9 +167,12 @@ export class TuringTownPlayerLineup extends PlayerStage {
 
     layout(m) {
         this.lockBtn.setVisible(!this.picks.locked && !(this.chat && (m.keyboard > 0 || m.height < ROOM_TO_LOCK_IN)));
-        const {content, footer} = this.frame(m, {extra: this.chat ? this.chat.rowHeight(m) : 0});
+        // On a phone on its side the button and the chat's box share one row: every row counts when the cards are tapped
+        // against the clock.
+        const oneRow = !!this.chat && m.columns === 2 && this.lockBtn.visible;
+        const {content, footer} = this.frame(m, {extra: this.chat && !oneRow ? this.chat.rowHeight(m) : 0});
         const gap = m.space.md;
-        const colsFor = width => width >= 520 ? Math.min(2, this.cards.length) : 1;
+        const colsFor = width => width >= (m.compact ? 400 : 520) ? Math.min(2, this.cards.length) : 1;
         const statusRoom = width => {
             this.fitBlock(this.promptText, m.type.heading, width);
             this.fitBlock(this.statusText, m.type.body, width);
@@ -183,7 +186,11 @@ export class TuringTownPlayerLineup extends PlayerStage {
             main = split.main;
             // The @mention list can grow up to the top of the card, then scrolls.
             this.mentions.setMaxHeight(Math.max(120, footer.y - content.y));
-            this.chat.layout(m, split.feed, footer);
+            this.chat.layout(m, split.feed, oneRow ? {...footer, x: split.feed.x, w: split.feed.w} : footer);
+            if (oneRow) {
+                this.lockBtn.resize(main.w, m.button.height, m.type.button).setPosition(main.cx, footer.y + footer.h / 2);
+                this.actionsBox = {...this.actionsBox, x: main.x, w: main.w};
+            }
         }
 
         // The status stays put over the cards, which scroll: a refusal must be seen wherever the list is. On a phone it
@@ -191,7 +198,9 @@ export class TuringTownPlayerLineup extends PlayerStage {
         const statusH = statusRoom(main.w);
         const used = statusH + gap;
         const box = {...main, y: main.y + used, h: Math.max(40, main.h - used)};
-        const total = layoutCardGrid(this, this.cards, box, colsFor(main.w), m, {before: [this.promptText]});
+        // The TV shows the prompt too, so where not everything fits the answers come first and the prompt ends the list.
+        const fits = this.promptText.height + gap + cardGridHeight(this.cards, box.w, colsFor(box.w), m) <= box.h;
+        const total = layoutCardGrid(this, this.cards, box, colsFor(main.w), m, {[fits ? 'before' : 'after']: [this.promptText]});
         // A short list is centred, and the status sits right over it.
         this.statusText.setPosition(main.cx, box.y + Math.max(0, (box.h - total) / 2) - gap - statusH / 2);
     }
