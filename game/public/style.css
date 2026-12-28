@@ -377,3 +377,26 @@ html, body {
         animation: none;
     }
 }
+
+/* The TV paused the game (core/ui/PauseCover.js): over the whole phone, under the link banner. */
+.tt-pause-cover {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    background: rgba(11, 13, 26, 0.96);
+    color: var(--tt-text);
+    font: 700 20px/1.4 var(--tt-font-ui);
+    text-align: center;
+    touch-action: none;
+}
+
+.tt-pause-cover strong {
+    color: var(--tt-cyan);
+    font: 400 48px/1.1 var(--tt-font-display);
+}

@@ -39,6 +39,11 @@ export class LiveSpeech {
         };
     }
 
+    /** Holds the clip where it is while the game is paused, or lets it go on. */
+    setPaused(paused) {
+        this.current?.hold?.(paused);
+    }
+
     stop() {
         if (!this.current) return;
         const clip = this.current;

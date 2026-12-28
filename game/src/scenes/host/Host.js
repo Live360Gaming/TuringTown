@@ -55,6 +55,7 @@ function loadTvArt(scene) {
     scene.load.setPath('audio');
     if (!scene.cache.audio.exists('crash_sfx')) scene.load.audio('crash_sfx', 'shared/sfx/crash_sfx.mp3');
     if (!scene.cache.audio.exists('message_sfx2')) scene.load.audio('message_sfx2', 'shared/sfx/message_sfx2.mp3');
+    for (const key of ['pause_sfx', 'resume_sfx']) if (!scene.cache.audio.exists(key)) scene.load.audio(key, `shared/sfx/${key}.mp3`);
 }
 
 export class Host extends Scene {

@@ -62,7 +62,12 @@ internal sealed class GameStages(Room room, IRoomBroadcaster broadcaster, GameCl
             {
                 if (!clock.Resume()) return null;
                 room.TryUpdateState(stage, s => s.PausedAtUtcMs is { } at
-                    ? s with { PausedAtUtcMs = null, EndsAtUtcMs = s.EndsAtUtcMs + (now - at) }
+                    ? s with
+                    {
+                        PausedAtUtcMs = null,
+                        EndsAtUtcMs = s.EndsAtUtcMs + (now - at),
+                        Data = s.Data is IMovesWithPause moving ? moving.MovedBy(now - at) : s.Data
+                    }
                     : s, out state);
             }
 

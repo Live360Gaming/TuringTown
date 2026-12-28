@@ -130,7 +130,9 @@ served under a sub-path).
   (`import.meta.glob`), so no core file names a game. What core needs to know about a game without its scenes (id, music,
   narration and secret-card hooks) is its `game.js`, found the same way by `minigames/games.js`. A game's actions are
   in its `api.js`, over `GameSession.act` (the hub's `Act`). `HostSettings` and
-  `QuitConfirm` are overlay scenes registered after `Host` so they draw on top.
+  `QuitConfirm` are overlay scenes registered after `Host` so they draw on top. ESC on the TV during a night pauses it for everyone
+  (`core/pause.js`, the `Paused` overlay, `PauseCover` on phones). A timer outside Phaser (`setTimeout`) that runs during a
+  game must use `core/pausableTimers.js`, and server code comparing moments must use `GameClock.GameNow`, or a pause breaks it.
 - `core/session.js` `GameSession` owns the hub connection, roster, state and chat, and lives on `game.registry`. Scenes
   read and listen to it; they **never create or stop the connection** (only `leaveToMenu` does). `core/director.js`
   starts the scene for each stage the server announces, found **by name**, `<GameId><Role><Stage>` (for example

@@ -7,11 +7,22 @@ import {gameFor} from '../../minigames/games.js';
 import {NarrationService} from './service.js';
 import {LiveSpeech} from './live.js';
 import {serverBase} from '../network.js';
+import {createPausableTimers} from '../pausableTimers.js';
 
 const REGISTRY_KEY = 'narration';
 const DUCK_OWNER = 'narration';
 const SPEECH_KEY = 'liveSpeech';
 const SPEECH_DUCK_OWNER = 'speech';
+
+// The voices' own timers (the gap between lines, a line's safety limit), which a paused game holds.
+const timers = createPausableTimers();
+
+/** Holds the voices' timers and the clip being read while the game is paused. Recorded lines stop with the game's sounds. */
+export function pauseVoices(game, paused) {
+    if (paused) timers.pause();
+    else timers.resume();
+    game.registry.get(SPEECH_KEY)?.setPaused(paused);
+}
 
 export function getNarration(game) {
     let narration = game.registry.get(REGISTRY_KEY);
@@ -37,8 +48,8 @@ export function getNarration(game) {
             },
             duck: on => getMusic(game).duck(on, DUCK_OWNER),
             duckLead: () => getMusic(game).msUntilDucked(),
-            setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-            clearTimeout: id => window.clearTimeout(id),
+            setTimeout: timers.set,
+            clearTimeout: timers.clear,
             gapMs: AUDIO_MIX.narrationGapMs,
             // Keys only, never anything about players.
             log: (event, key) => console.debug(`narration: ${event} ${key}`),
@@ -62,6 +73,10 @@ export function playSpeech(game, id) {
                         audio.addEventListener('ended', callback);
                         audio.addEventListener('error', callback);
                     },
+                    hold: paused => {
+                        if (paused) audio.pause();
+                        else if (audio.currentTime > 0) audio.play().catch(() => {});
+                    },
                     stop: () => {
                         audio.pause();
                         audio.removeAttribute('src');
@@ -73,7 +88,7 @@ export function playSpeech(game, id) {
             volume: () => Math.min(1, Math.max(0, (game.sound.mute ? 0 : game.sound.volume) * AUDIO_MIX.narrationVolume)),
             duck: on => getMusic(game).duck(on, SPEECH_DUCK_OWNER),
             duckLead: () => getMusic(game).msUntilDucked(),
-            setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+            setTimeout: timers.set,
         });
         game.registry.set(SPEECH_KEY, speech);
     }

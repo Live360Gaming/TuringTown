@@ -115,6 +115,24 @@ internal sealed class ShoutOutHarness : TestBroadcaster
 public class ShoutOutFlowTests
 {
     [Fact]
+    public async Task A_pause_while_the_question_is_read_does_not_open_the_buzzers_early()
+    {
+        ShoutOutHarness h = new(humans: 3);
+        await h.ToFirstQuestionAsync();
+        long opens = h.Question.BuzzOpensAtUtcMs;
+
+        Assert.Null(await h.Engine.SetPausedAsync(true));
+        h.Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal("The game is paused.", h.Engine.Buzz(h.Humans[0].Id));
+        Assert.Null(await h.Engine.SetPausedAsync(false));
+
+        Assert.Equal(opens + 30000, h.Question.BuzzOpensAtUtcMs);
+        Assert.Equal("Too early! You're frozen for a moment.", h.Engine.Buzz(h.Humans[0].Id));
+        await h.ToBuzzOpenAsync();
+        Assert.Null(h.Engine.Buzz(h.Humans[1].Id));
+    }
+
+    [Fact]
     public async Task The_first_buzz_answers_and_a_right_answer_scores()
     {
         ShoutOutHarness h = new(humans: 3);

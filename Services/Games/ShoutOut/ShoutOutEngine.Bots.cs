@@ -37,7 +37,7 @@ public sealed partial class ShoutOutEngine
             lock (plans) plans[bot] = plan;
             if (plan.BuzzAfter is not { } after) return;
 
-            TimeSpan wait = opensAt - _clock.UtcNow + after;
+            TimeSpan wait = opensAt - _clock.GameNow + after;
             if (wait > TimeSpan.Zero) await _clock.Delay(wait, ct);
             TryBuzz(bot, out _);
         }

@@ -11,6 +11,7 @@ import {hostSeat} from './hostSeat.js';
 import {leaveSession} from './leave.js';
 import {hideLinkBanner, showLinkBanner} from './ui/LinkBanner.js';
 import {keepRunning} from './background.js';
+import {followPause} from './pause.js';
 import {acceptsProgress, acceptsState, mergeYou, newerYours, presenceChanges, robotFor} from './sessionState.js';
 
 const REGISTRY_KEY = 'session';
@@ -78,6 +79,8 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.clockOffsetMs = 0;
         // When the stage on show began (our clock), or null when this client came in while it was already on.
         this.stageSeenAt = null;
+        // When this client saw the pause that is on now start, or null.
+        this.pausedSince = null;
         // Ids of players who have been revealed as bots. Empty until a bot is found.
         this.unmasked = new Set();
         // The order seats were first seen in, so everyone keeps their place (see seatedRoster).
@@ -99,6 +102,8 @@ export class GameSession extends Phaser.Events.EventEmitter {
         this.stopNarration = null;
         this.stopMusic = null;
         this.stopBackground = null;
+        // Stops following the pause (core/pause.js), on the TV and the phones.
+        this.stopPause = null;
     }
 
     /** The seat this session holds, as saved on this device (players only). */
@@ -303,6 +308,8 @@ Thanks for playing. Goodbye!`);
         }
         this.director = new GameDirector(this.game, this, this.lobbyKey);
         this.director.start();
+        this.stopPause?.();
+        this.stopPause = followPause(this.game, this);
         // The TV shows a banner whenever someone drops, on every screen (see scenes/host/overlays/PresenceToast).
         if (this.role === 'host') {
             this.game.scene.run('PresenceToast');
@@ -406,6 +413,12 @@ Thanks for playing. Goodbye!`);
         // A game is on again (a new try after a failed start), so the old failure no longer applies.
         if (state.stage !== 'Lobby') this.gameError = null;
         const newStage = this.state?.stageSeq !== state.stageSeq;
+        // The time spent paused is not time into the stage.
+        if (state.pausedAtUtcMs != null) this.pausedSince ??= Date.now();
+        else if (this.pausedSince !== null) {
+            if (this.stageSeenAt !== null) this.stageSeenAt += Date.now() - this.pausedSince;
+            this.pausedSince = null;
+        }
         this.state = state;
         if (newStage) this.stageSeenAt = this.joined ? Date.now() : null;
         // A count that arrived for this stage before the state did is kept.
@@ -510,12 +523,22 @@ Thanks for playing. Goodbye!`);
     /** Milliseconds left in the current stage, or null if the stage has no deadline. */
     msLeft() {
         const ends = this.state?.endsAtUtcMs;
-        return ends == null ? null : Math.max(0, ends - this.serverNow());
+        return ends == null ? null : Math.max(0, ends - (this.state.pausedAtUtcMs ?? this.serverNow()));
+    }
+
+    /** Whether the TV has paused the game (see core/pause.js). */
+    get paused() {
+        return this.state?.pausedAtUtcMs != null;
+    }
+
+    /** The TV pauses or resumes the game for everyone. */
+    setPaused(paused) {
+        return this.invoke('SetPaused', paused);
     }
 
     /** Milliseconds since the current stage began, or null when this client joined in the middle and cannot know. */
     msIntoStage() {
-        return this.stageSeenAt === null ? null : Math.max(0, Date.now() - this.stageSeenAt);
+        return this.stageSeenAt === null ? null : Math.max(0, (this.pausedSince ?? Date.now()) - this.stageSeenAt);
     }
 
     /** True when this player has been voted out and can only watch. */
@@ -534,6 +557,7 @@ Thanks for playing. Goodbye!`);
         this.typing.forEach(timer => clearTimeout(timer));
         this.typing.clear();
         this.director?.stop();
+        this.stopPause?.();
         if (this.role === 'host') {
             this.game.scene.stop('PresenceToast');
             this.stopMusic?.();

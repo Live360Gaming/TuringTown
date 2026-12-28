@@ -51,6 +51,12 @@ public sealed record GameState(string GameId, string Stage, int Round, int Step,
     public IReadOnlyList<Guid>? Unmasked { get; init; }
 }
 
+/// <summary>Stage data that names a moment of its own (when buzzing opens), which moves back with the deadline after a pause.</summary>
+public interface IMovesWithPause
+{
+    object MovedBy(long ms);
+}
+
 /// <summary>How many of the required seats have finished the stage <paramref name="StageSeq"/> (answers or votes in).</summary>
 public readonly record struct ProgressInfo(long StageSeq, int Done, int Total);
 

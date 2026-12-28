@@ -133,8 +133,8 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
             // Only the host can resume, so a game it paused must not stay frozen after the host is gone. A TV that is
             // still connected (a refresh that came back first, a second tab) keeps the game paused.
             bool hostLeft = !hostRoom.ReleaseHost(Context.ConnectionId);
-            if (hostLeft && games.TryGetEngine(hostRoom, out IGameEngine? engine) && engine is IHasPause { IsPaused: true } pausable)
-                await pausable.SetPausedAsync(false);
+            if (hostLeft && games.TryGetNight(hostRoom, out GameNight? night) && night is { IsPaused: true })
+                await night.SetPausedAsync(false);
         }
 
         await base.OnDisconnectedAsync(exception);
@@ -196,8 +196,13 @@ public sealed class GameHub(RoomManager roomManager, GameCoordinator games, Game
         }
     }
 
-    /// <summary>The host pauses (true) or resumes (false) the game: the stage clock stops and nobody can chat or vote.</summary>
-    public async Task SetPaused(bool paused) => Throw(await RequireEngine<IHasPause>(RequireHost()).SetPausedAsync(paused));
+    /// <summary>The host pauses (true) or resumes (false) the night: the stage clock stops and nobody can chat or vote.</summary>
+    public async Task SetPaused(bool paused)
+    {
+        Room room = RequireHost();
+        if (!games.TryGetNight(room, out GameNight? night) || night is null) throw new HubException("The game has not started.");
+        Throw(await night.SetPausedAsync(paused));
+    }
 
     /// <summary>Host reports which tutorial step is showing, so phones can follow along.</summary>
     public async Task TutorialStep(int step) => Throw(await RequireEngine<IHasTutorial>(RequireHost()).TutorialStepAsync(step));
